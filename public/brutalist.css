@@ -1,6 +1,6 @@
 /* CHEATLAB / Swiss Brutalist monochrome layer */
-:root{--ink:#0A0A0A;--paper:#FFFFFF;--stone:#EAEAEA;--g-90:#1A1A1A;--g-70:#4A4A4A;--g-50:#7A7A7A;--g-30:#B5B5B5;--g-15:#D9D9D9;--bg:var(--ink);--fg:var(--paper);--rule-color:rgba(255,255,255,.28);--focus:var(--paper);--brutal-max:1600px;color-scheme:dark}
-:root[data-theme="light"]{--bg:var(--paper);--fg:var(--ink);--rule-color:rgba(0,0,0,.24);--focus:var(--ink);color-scheme:light}
+:root{--ink:#0A0A0A;--paper:#FFFFFF;--stone:#EAEAEA;--g-90:#1A1A1A;--g-70:#4A4A4A;--g-50:#7A7A7A;--g-30:#B5B5B5;--g-15:#D9D9D9;--bg:var(--ink);--fg:var(--paper);--rule-color:rgba(255,255,255,.28);--focus:var(--paper);--brutal-max:1600px;--paper:#0A0A0A;--fog:#1A1A1A;--fog-2:#1A1A1A;--line:#4A4A4A;--ink:#FFFFFF;--mute:#B5B5B5;--accent:#FFFFFF;--accent-ink:#0A0A0A;--danger:#4A4A4A;--success:#7A7A7A;color-scheme:dark}
+:root[data-theme="light"]{--bg:#FFFFFF;--fg:#0A0A0A;--paper:#FFFFFF;--fog:#EAEAEA;--fog-2:#D9D9D9;--line:#B5B5B5;--ink:#0A0A0A;--mute:#4A4A4A;--accent:#0A0A0A;--accent-ink:#FFFFFF;--danger:#4A4A4A;--success:#7A7A7A;--rule-color:rgba(0,0,0,.24);--focus:#0A0A0A;color-scheme:light}
 [data-surface="ink"]{--bg:var(--ink);--fg:var(--paper);--rule-color:rgba(255,255,255,.28);--focus:var(--paper)}
 [data-surface="paper"]{--bg:var(--paper);--fg:var(--ink);--rule-color:rgba(0,0,0,.24);--focus:var(--ink)}
 [data-surface="stone"]{--bg:var(--stone);--fg:var(--ink);--rule-color:rgba(0,0,0,.24);--focus:var(--ink)}
@@ -15,7 +15,7 @@ button,input,textarea,select{font:inherit;border-radius:0!important}
 .app,.main{background:var(--bg)!important;color:var(--fg)!important}
 .rail{background:var(--bg)!important;color:var(--fg)!important;border-right:1px solid var(--rule-color)!important}
 .brand{min-height:64px;border-bottom:1px solid var(--rule-color);padding:12px 14px!important;gap:12px!important}
-.brand img{width:32px!important;height:32px!important;object-fit:contain;filter:grayscale(1) contrast(1.2);border:1px solid var(--fg)!important}
+.brand img{display:none!important}.brand-bitmap{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--fg);color:var(--fg);flex:0 0 34px}.brand-bitmap svg{display:block;width:28px;height:auto}
 .brand-name{font-family:"Inter Tight",Arial,sans-serif!important;font-size:17px!important;font-weight:700!important;letter-spacing:-.07em!important}
 .brand-name b{font-weight:400!important}
 .nav{gap:0!important;padding:12px 10px!important}
@@ -32,7 +32,7 @@ button,input,textarea,select{font:inherit;border-radius:0!important}
 .btn-primary:hover::before{transform:scaleX(1)}.btn-primary:hover{color:var(--paper)!important}
 .btn[aria-disabled="true"]{position:relative;opacity:.55;pointer-events:none}
 .btn[aria-disabled="true"]::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,transparent 49.5%,var(--fg) 49.8%,var(--fg) 50.2%,transparent 50.5%)}
-.view{max-width:var(--brutal-max);margin:0 auto;padding:clamp(20px,3vw,48px)!important}
+.view{max-width:var(--brutal-max);margin:0 auto;padding:clamp(20px,3vw,48px)!important;background:var(--bg);color:var(--fg)}
 .view h1,.view h2,.view h3{font-family:"Inter Tight",Arial,sans-serif!important;letter-spacing:-.065em!important;line-height:.98!important;font-weight:700!important}
 .view h1{font-size:clamp(34px,6vw,76px)!important;max-width:14ch}.view h2{font-size:clamp(24px,3vw,42px)!important}
 .view p,.view label,.view small{letter-spacing:-.015em}
