@@ -1,9 +1,9 @@
 /* CHEATLAB / Swiss Brutalist monochrome layer */
 :root{--ink:#0A0A0A;--paper:#FFFFFF;--stone:#EAEAEA;--g-90:#1A1A1A;--g-70:#4A4A4A;--g-50:#7A7A7A;--g-30:#B5B5B5;--g-15:#D9D9D9;--bg:var(--ink);--fg:var(--paper);--rule-color:rgba(255,255,255,.28);--focus:var(--paper);--brutal-max:1600px;--paper:#0A0A0A;--fog:#1A1A1A;--fog-2:#1A1A1A;--line:#4A4A4A;--ink:#FFFFFF;--mute:#B5B5B5;--accent:#FFFFFF;--accent-ink:#0A0A0A;--danger:#4A4A4A;--success:#7A7A7A;color-scheme:dark}
 :root[data-theme="light"]{--bg:#FFFFFF;--fg:#0A0A0A;--paper:#FFFFFF;--fog:#EAEAEA;--fog-2:#D9D9D9;--line:#B5B5B5;--ink:#0A0A0A;--mute:#4A4A4A;--accent:#0A0A0A;--accent-ink:#FFFFFF;--danger:#4A4A4A;--success:#7A7A7A;--rule-color:rgba(0,0,0,.24);--focus:#0A0A0A;color-scheme:light}
-[data-surface="ink"]{--bg:var(--ink);--fg:var(--paper);--rule-color:rgba(255,255,255,.28);--focus:var(--paper)}
-[data-surface="paper"]{--bg:var(--paper);--fg:var(--ink);--rule-color:rgba(0,0,0,.24);--focus:var(--ink)}
-[data-surface="stone"]{--bg:var(--stone);--fg:var(--ink);--rule-color:rgba(0,0,0,.24);--focus:var(--ink)}
+[data-surface="ink"]{--bg:#0A0A0A;--fg:#FFFFFF;--paper:#0A0A0A;--ink:#FFFFFF;--fog:#1A1A1A;--fog-2:#1A1A1A;--line:#4A4A4A;--mute:#B5B5B5;--rule-color:rgba(255,255,255,.28);--focus:#FFFFFF}
+[data-surface="paper"]{--bg:#FFFFFF;--fg:#0A0A0A;--paper:#FFFFFF;--ink:#0A0A0A;--fog:#EAEAEA;--fog-2:#D9D9D9;--line:#B5B5B5;--mute:#4A4A4A;--rule-color:rgba(0,0,0,.24);--focus:#0A0A0A}
+[data-surface="stone"]{--bg:#EAEAEA;--fg:#0A0A0A;--paper:#EAEAEA;--ink:#0A0A0A;--fog:#D9D9D9;--fog-2:#B5B5B5;--line:#7A7A7A;--mute:#4A4A4A;--rule-color:rgba(0,0,0,.24);--focus:#0A0A0A}
 *,*::before,*::after{box-sizing:border-box;border-radius:0!important;box-shadow:none!important}
 html{scroll-behavior:auto;background:var(--bg)}
 body{background:var(--bg)!important;color:var(--fg)!important;font-family:"Inter Tight",Inter,Arial,sans-serif!important;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 1;letter-spacing:-.025em;-webkit-font-smoothing:antialiased}
