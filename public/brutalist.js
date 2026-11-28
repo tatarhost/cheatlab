@@ -16,7 +16,7 @@
  const rail=document.querySelector('.rail'),foot=document.querySelector('.foot');
  if(rail)rail.dataset.surface='ink';
  if(header)header.dataset.surface='stone';
- if(view)view.dataset.surface='ink';
+ if(view)view.dataset.surface='paper';
  if(foot)foot.dataset.surface='paper';
  const sectionIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){setSurface(header,e.target.dataset.surface||'ink');setSurface(document.querySelector('[data-top]'),e.target.dataset.surface||'ink')}}),{rootMargin:'-1px 0px -80% 0px',threshold:0});
  document.querySelectorAll('[data-surface]').forEach(s=>sectionIO.observe(s));
