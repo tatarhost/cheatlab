@@ -2396,3 +2396,21 @@ a.stat-box:hover .stat-label { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .wifi-page { animation: none; }
 }
+
+/* CHEATLAB dark brutalist download layout */
+.download-page,.download-page *{border-radius:0!important}
+.download-page{max-width:1100px;margin:0 auto;padding:clamp(22px,5vw,64px)}
+.download-hero{display:grid;grid-template-columns:160px minmax(0,1fr);gap:14px 32px;align-items:center;min-height:340px}
+.download-kicker{grid-column:1/-1;font-size:11px;letter-spacing:.14em;color:#aaa}
+.download-app-icon{grid-column:1;grid-row:2/7;width:160px;height:160px;border:1px solid #444;background:#111;display:grid;place-items:center}
+.download-app-icon img{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important}
+.download-hero h1{grid-column:2;grid-row:2;margin:0;font-size:clamp(36px,6vw,76px);line-height:.95;letter-spacing:-.06em}
+.download-lead,.download-meta,.download-actions,.download-status{grid-column:2}
+.download-lead{max-width:680px;color:#aaa;line-height:1.6}
+.download-meta,.download-actions{display:flex;gap:10px;flex-wrap:wrap}
+.download-release,.download-detail{padding:18px;border:1px solid #383838;background:#101010}
+.download-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.download-detail{display:flex;gap:12px;align-items:flex-start}
+.download-detail p,.download-release p{color:#aaa;line-height:1.6}
+.download-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #383838}
+@media(max-width:700px){.download-hero{grid-template-columns:1fr;gap:12px}.download-kicker,.download-app-icon,.download-hero h1,.download-lead,.download-meta,.download-actions,.download-status{grid-column:1;grid-row:auto}.download-app-icon{width:96px;height:96px}.download-details{grid-template-columns:1fr}}
