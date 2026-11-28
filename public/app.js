@@ -6022,41 +6022,33 @@ async function route() {
 
 const THEME_KEY = 'cheatlab.theme';
 
-/** Classic black-and-white is the default; Aero uses the published animated GIF logo. */
+/** Strict monochrome theme: dark and paper-white inverse only. */
 function currentTheme() {
-  return document.documentElement.dataset.theme === 'aero' ? 'aero' : 'dark';
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
-
 function applyTheme(next) {
-  next = next === 'dark' ? 'dark' : 'aero';
+  next = next === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode */ }
   const icon = document.getElementById('themeIcon');
   const label = document.getElementById('themeLabel');
   const mobileBtn = document.getElementById('themeToggleMobile');
   if (icon) icon.setAttribute('href', next === 'dark' ? '#i-sun' : '#i-moon');
-  if (label) label.textContent = next === 'dark' ? 'Frutiger Aero' : 'Тёмная тема';
-  if (mobileBtn) mobileBtn.title = next === 'dark' ? 'Включить Frutiger Aero' : 'Включить тёмную тему';
+  if (label) label.textContent = next === 'dark' ? '(Paper)' : '(Ink)';
+  if (mobileBtn) mobileBtn.title = next === 'dark' ? 'Включить белую поверхность' : 'Включить чёрную поверхность';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', next === 'aero' ? '#b9edff' : '#0b0b0b');
-  document.querySelectorAll('img[data-classic-logo][data-aero-logo]').forEach((img) => {
-    img.src = next === 'aero' ? img.dataset.aeroLogo : img.dataset.classicLogo;
-  });
+  if (meta) meta.setAttribute('content', next === 'light' ? '#ffffff' : '#0a0a0a');
+  document.querySelectorAll('img[data-classic-logo][data-aero-logo]').forEach((img) => { img.src = img.dataset.classicLogo || img.src; });
   const favicon = document.querySelector('link[rel="icon"]');
-  if (favicon) favicon.href = next === 'aero'
-    ? 'https://raw.githubusercontent.com/tatarhost/cheatlab/main/190e4da86a7db43fe5ef27266e539296c78ad000968d946257e82f9e57bc6781.gif'
-    : 'assets/logo.png';
+  if (favicon) favicon.href = 'assets/logo.png';
 }
-
 function initTheme() {
   const buttons = [document.getElementById('themeToggle'), document.getElementById('themeToggleMobile')].filter(Boolean);
   let selected = 'dark';
-  try {
-    selected = localStorage.getItem('cheatlab.theme-user-choice') === '1' ? currentTheme() : 'dark';
-  } catch { selected = 'dark'; }
+  try { selected = localStorage.getItem('cheatlab.theme-user-choice') === '1' ? currentTheme() : 'dark'; } catch { selected = 'dark'; }
   applyTheme(selected);
   buttons.forEach((button) => button.addEventListener('click', () => {
-    const next = currentTheme() === 'aero' ? 'dark' : 'aero';
+    const next = currentTheme() === 'light' ? 'dark' : 'light';
     applyTheme(next);
     try { localStorage.setItem('cheatlab.theme-user-choice', '1'); } catch { /* private mode */ }
   }));
