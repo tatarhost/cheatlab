@@ -880,9 +880,9 @@ async function viewSettings() {
   const colorInput=$view.querySelector('#textColorSetting');
   if(colorInput)colorInput.addEventListener('input',()=>{localStorage.setItem('cheatlab.textColor',colorInput.value);applyCustomAppearance();});
   const bgInput=$view.querySelector('#customBackgroundFile');
-  if(bgInput)bgInput.addEventListener('change',async()=>{const file=bgInput.files?.[0];if(!file)return;if(!/^image\\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024){toast('Выбери PNG, JPG или WebP до 8 МБ');bgInput.value='';return;}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});await saveAppearanceAsset('background',{data,type:file.type,name:file.name});await applyCustomAppearance();toast('Свой фон применён');});
+  if(bgInput)bgInput.addEventListener('change',async()=>{const file=bgInput.files?.[0];if(!file)return;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024){toast('Выбери PNG, JPG или WebP до 8 МБ');bgInput.value='';return;}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});await saveAppearanceAsset('background',{data,type:file.type,name:file.name});await applyCustomAppearance();toast('Свой фон применён');});
   const fontInput=$view.querySelector('#customFontFile');
-  if(fontInput)fontInput.addEventListener('change',async()=>{const file=fontInput.files?.[0];if(!file)return;if(!/\\.(woff2?|ttf|otf)$/i.test(file.name)||file.size>5*1024*1024){toast('Шрифт должен быть WOFF, WOFF2, TTF или OTF до 5 МБ');fontInput.value='';return;}await saveAppearanceAsset('font',{data:await file.arrayBuffer(),type:file.type||'font/woff2',name:file.name});await applyCustomAppearance();toast('Свой шрифт применён');});
+  if(fontInput)fontInput.addEventListener('change',async()=>{const file=fontInput.files?.[0];if(!file)return;if(!/\.(woff2?|ttf|otf)$/i.test(file.name)||file.size>5*1024*1024){toast('Шрифт должен быть WOFF, WOFF2, TTF или OTF до 5 МБ');fontInput.value='';return;}await saveAppearanceAsset('font',{data:await file.arrayBuffer(),type:file.type||'font/woff2',name:file.name});await applyCustomAppearance();toast('Свой шрифт применён');});
   $view.querySelector('#removeCustomBackground')?.addEventListener('click',async()=>{await removeAppearanceAsset('background');await applyCustomAppearance();toast('Свой фон удалён');});
   $view.querySelector('#removeCustomFont')?.addEventListener('click',async()=>{await removeAppearanceAsset('font');await applyCustomAppearance();toast('Исходный шрифт восстановлен');});
   applyCustomAppearance().catch(()=>toast('Не удалось загрузить сохранённое оформление'));
@@ -4750,7 +4750,7 @@ async function viewMail(url) {
         error.textContent = '';
         try {
           const attachments = await Promise.all(selectedFiles.map(async file => ({
-            filename: file.name.replace(/[\\/\r\n\0]/g, '_').slice(0,180),
+            filename: file.name.replace(/[\/\r\n\0]/g, '_').slice(0,180),
             contentType: file.type || 'application/octet-stream',
             content: await toBase64(file),
           })));
