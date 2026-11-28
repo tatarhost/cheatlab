@@ -21,14 +21,16 @@
  const sectionIO={observe(){},disconnect(){}};
  const revealIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('is-revealed');revealIO.unobserve(e.target)}}),{threshold:.15});
  function scan(scope=document){scope.querySelectorAll?.('.view h1,.view h2,.view h3,.view p,.view .section-title').forEach((el,i)=>{if(el.dataset.revealInit)return;el.dataset.revealInit='1';el.classList.add('reveal-text');el.style.setProperty('--reveal-delay',Math.min(i%5,4)*40+'ms');revealIO.observe(el)});scope.querySelectorAll?.('.view .card,.view .panel,.view .row,.view .notice').forEach((el,i)=>{if(el.dataset.revealInit)return;el.dataset.revealInit='1';el.classList.add('reveal-block');el.style.setProperty('--reveal-delay',Math.min(i%4,3)*35+'ms');revealIO.observe(el)})}
- schedule();\n if(view){scan(view);new MutationObserver(()=>scan(view)).observe(view,{childList:true,subtree:true})}
+ schedule();
+ if(view){scan(view);new MutationObserver(()=>scan(view)).observe(view,{childList:true,subtree:true})}
  const logo=document.querySelector('.brand img');if(logo&&fine.matches)logo.parentElement.addEventListener('pointerenter',()=>{let n=0;const t=setInterval(()=>{n++;logo.style.transform=n<3?'translate('+(Math.random()<.5?-1:1)+'px,'+(Math.random()<.5?-1:1)+'px)':'none';if(n>=3){clearInterval(t);logo.style.transform='none'}},60)});
  if(fine.matches)addEventListener('pointermove',e=>{if(!motion||localStorage.getItem('cheatlab.cursor')==='off'||document.body.classList.contains('menu-open'))return;pointer={x:e.clientX,y:e.clientY,t:performance.now()};schedule()},{passive:true});
  function drawTrail(now){
   const c=tr.ctx;c.clearRect(0,0,tr.w,tr.h);
   if(!motion||localStorage.getItem('cheatlab.grid')==='off'){return}
   const step=Math.max(16,Math.min(64,Number(localStorage.getItem('cheatlab.gridSize'))||32)), cols=Math.ceil(tr.w/step), rows=Math.ceil(tr.h/step);
-  const strength=Math.max(3,Math.min(24,Number(localStorage.getItem('cheatlab.gridOpacity'))||8))/100;\n  c.lineWidth=1;c.strokeStyle='rgba(255,255,255,'+strength+')';
+  const strength=Math.max(3,Math.min(24,Number(localStorage.getItem('cheatlab.gridOpacity'))||8))/100;
+  c.lineWidth=1;c.strokeStyle='rgba(255,255,255,'+strength+')';
   c.beginPath();
   for(let x=0;x<=cols;x++){const px=x*step;c.moveTo(px,0);c.lineTo(px,tr.h)}
   for(let y=0;y<=rows;y++){const py=y*step;c.moveTo(0,py);c.lineTo(tr.w,py)}
