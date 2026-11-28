@@ -754,10 +754,9 @@ async function viewAuth(url) {
 }
 
 async function viewSettings() {
-  if (!signedIn()) { navigate('/auth'); return; }
-  const info = await api('/api/auth/settings');
-  const emailText = h('p', { class: 'hint', text: info.emailVerified ? `Подтверждённая почта: ${info.email}` : 'Почта пока не подтверждена.' });
-  const twoFactor = h('div', { class: 'row', style: 'display:flex;align-items:center;gap:12px;margin:14px 0' },
+  const info = signedIn() ? await api('/api/auth/settings') : null;
+  const emailText = info ? h('p', { class: 'hint', text: info.emailVerified ? `Подтверждённая почта: ${info.email}` : 'Почта пока не подтверждена.' }) : null;
+  const twoFactor = info ? h('div', { class: 'row', style: 'display:flex;align-items:center;gap:12px;margin:14px 0' },
     icon('shield', 'i i-lg'),
     h('div', {},
       h('strong', { text: info.twoFactorEnabled ? 'Двухфакторная защита включена' : 'Двухфакторная защита не настроена' }),
@@ -765,15 +764,15 @@ async function viewSettings() {
         ? 'При каждом входе CHEATLAB запрашивает одноразовый код из письма. Обязательную проверку отключить нельзя.'
         : 'Подтвердите почту ниже — после этого код будет требоваться при каждом входе.' })
     )
-  );
+  ) : null;
   const email = h('input', { class: 'input', type: 'email', name: 'email', required: true, maxlength: 254, autocomplete: 'email', placeholder: 'Новая почта' });
   const code = h('input', { class: 'input', type: 'text', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', placeholder: '6-значный код' });
   const status = h('p', { class: 'hint', role: 'status' });
   const error = h('p', { class: 'form-error', role: 'alert' });
   const submit = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Отправить код на почту');
-  const form = h('form', { class: 'panel auth-card', style: 'max-width:560px;display:grid;gap:14px' },
+  const form = info ? h('form', { class: 'panel auth-card', style: 'max-width:560px;display:grid;gap:14px' },
     h('h2', { text: info.emailVerified ? 'Изменить почту' : 'Добавить почту' }), email, code, error, status, submit
-  );
+  ) : null;
   let pending = null;
   code.hidden = true;
   form.addEventListener('submit', async (event) => {
@@ -796,14 +795,24 @@ async function viewSettings() {
     } finally { submit.disabled = false; }
   });
   const head = h('div', { class: 'page-head' }, h('div', {},
-    h('h1', { text: 'Настройки аккаунта' }),
-    h('p', { class: 'page-sub', text: `Аккаунт @${account?.nick || ''}` })
+    h('h1', { text: 'Настройки сайта' }),
+    h('p', { class: 'page-sub', text: 'Интерфейс, анимация и поведение CHEATLAB на этом устройстве.' })
   ));
-  $view.replaceChildren(head,
-    h('section', { class: 'panel', style: 'max-width:560px;margin-bottom:16px' },
-      h('h2', { text: 'Безопасность' }), emailText, twoFactor
-    ), form
+  const prefs = h('section', { class: 'panel site-preferences' },
+    h('h2', { text: 'Внешний вид' }),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Тёмная тема' }), h('small', { text: 'Монохромный чёрный интерфейс' })), h('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': 'Тёмная тема включена' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Показывать сетку' }), h('small', { text: 'Интерактивная квадратная сетка под курсором' })), h('input', { type: 'checkbox', id: 'gridSetting', checked: localStorage.getItem('cheatlab.grid') !== 'off' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Покадровая анимация' }), h('small', { text: 'Ступенчатые переходы и появления блоков' })), h('input', { type: 'checkbox', id: 'motionSetting', checked: localStorage.getItem('cheatlab.motion') !== 'off' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Эффекты курсора' }), h('small', { text: 'Подсветка ячеек рядом с указателем' })), h('input', { type: 'checkbox', id: 'cursorSetting', checked: localStorage.getItem('cheatlab.cursor') !== 'off' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Компактные карточки' }), h('small', { text: 'Меньше отступов в лентах публикаций' })), h('input', { type: 'checkbox', id: 'compactSetting', checked: localStorage.getItem('cheatlab.compact') === 'on' })),
+    h('p', { class: 'hint', text: 'Параметры сохраняются в браузере на этом устройстве.' })
   );
+  const accountPanel = info ? h('section', { class: 'panel account-settings' }, h('h2', { text: 'Безопасность аккаунта' }), emailText, twoFactor, form) : h('p', { class: 'hint', text: 'Войди в аккаунт, чтобы открыть настройки почты и безопасности.' });
+  $view.replaceChildren(head, prefs, accountPanel);
+  [['gridSetting','cheatlab.grid'],['motionSetting','cheatlab.motion'],['cursorSetting','cheatlab.cursor'],['compactSetting','cheatlab.compact']].forEach(([id,key]) => {
+    const control = $view.querySelector('#'+id); if (!control) return;
+    control.addEventListener('change', () => { localStorage.setItem(key, control.checked ? 'on' : 'off'); if (key === 'cheatlab.motion' || key === 'cheatlab.cursor' || key === 'cheatlab.grid') window.dispatchEvent(new CustomEvent('cheatlab:settings-change')); document.documentElement.classList.toggle('compact-ui', localStorage.getItem('cheatlab.compact') === 'on'); });
+  });
 }
 
 function uploadFile(itemId, file, onProgress) {
@@ -5972,8 +5981,6 @@ async function route() {
       await viewNew(url);
     } else if (path === '/me') {
       await viewMe();
-    } else if (path === '/ail') {
-      await viewAil();
     } else if (path === '/mcp') {
       await viewMcpPage({ $view, account, h, icon, api, toast, copy, when });
     } else if (path === '/mail') {
