@@ -52,3 +52,58 @@ button,input,textarea,select{font:inherit;border-radius:0!important}
 @media(min-width:1200px){.view>.grid,.view>.cards,.view>.items{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}}
 @media(max-width:699px){.view{padding:18px 12px 100px!important}.topbar{padding:8px 10px!important}.brand{min-height:52px}.nav-link{min-height:36px!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.reveal-text,.reveal-block{clip-path:none!important;opacity:1!important;translate:none!important}}
+
+/* ── CHEATLAB / Swiss grid refinement ───────────────────────────── */
+:root{
+ --mono-ink:#0A0A0A;--mono-paper:#FFFFFF;--mono-stone:#EAEAEA;
+ --mono-90:#1A1A1A;--mono-70:#4A4A4A;--mono-50:#7A7A7A;
+ --mono-30:#B5B5B5;--mono-15:#D9D9D9;
+ --grid-gutter:16px;--grid-columns:12;
+}
+html{background:var(--bg);scroll-padding-top:76px}
+body{background:var(--bg)!important}
+.app{min-height:100dvh}
+.main{min-width:0}
+.topbar{min-height:68px!important;border-bottom:1px solid var(--rule-color)!important;transition:background-color .12s steps(2),color .12s steps(2)}
+.topbar[data-surface="ink"]{--bg:#0A0A0A;--fg:#FFFFFF;--rule-color:rgba(255,255,255,.28);--focus:#FFFFFF}
+.topbar[data-surface="paper"],.topbar[data-surface="stone"]{--bg:#FFFFFF;--fg:#0A0A0A;--rule-color:rgba(0,0,0,.24);--focus:#0A0A0A}
+.view{width:100%;max-width:1600px;min-height:calc(100dvh - 132px);padding:clamp(28px,5vw,76px) clamp(16px,3vw,48px)!important}
+.view :is(h1,h2,h3){text-wrap:balance}
+.view h1{max-width:12ch!important;font-size:clamp(42px,7vw,92px)!important;line-height:.9!important;letter-spacing:-.085em!important}
+.view h2{font-size:clamp(28px,4vw,54px)!important;letter-spacing:-.075em!important}
+.view :is(.card,.panel,.notice,.row,.auth-card,.modal,.st,.mail-folder,.chat-panel){border-color:var(--rule-color)!important}
+.view :is(.card,.panel,.notice){transition:background-color 140ms steps(3),color 140ms steps(3),border-color 140ms steps(3),transform 140ms steps(3)}
+.view :is(.card,.panel):hover{border-color:var(--fg)!important}
+.view :is(button,a,input,textarea,select){border-radius:0!important}
+.view :is(input,textarea,select){min-height:42px}
+.view :is(.btn,.icon-btn){transition:background-color 140ms steps(4),color 140ms steps(4),transform 140ms steps(4)}
+.view .btn-primary::before{z-index:-1}
+.brand-bitmap{background:var(--bg);color:var(--fg);border:1px solid var(--fg)}
+.brand-bitmap svg{width:30px;height:30px}
+.rail{border-right:1px solid var(--rule-color)!important}
+.nav-link{border-bottom:1px solid transparent!important}
+.nav-link:hover,.nav-link.active,.nav-link[aria-current="page"]{transform:none!important}
+.search:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.foot{min-height:64px;padding:18px clamp(16px,3vw,48px)!important;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brutal-top{min-width:64px;min-height:40px;transition:background-color 100ms steps(2),color 100ms steps(2)}
+.brutal-top[data-surface="ink"]{--bg:#0A0A0A;--fg:#FFFFFF}
+.brutal-top[data-surface="paper"],.brutal-top[data-surface="stone"]{--bg:#FFFFFF;--fg:#0A0A0A}
+.reveal-text{will-change:clip-path}
+.reveal-block{will-change:opacity,translate}
+.u-anim::after{transform-origin:left}
+@media(min-width:700px) and (max-width:1199px){
+ :root{--grid-columns:8;--grid-gutter:12px}
+ .view{padding:clamp(28px,5vw,64px) 20px 72px!important}
+ .view>.grid,.view>.cards,.view>.items{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px}
+}
+@media(max-width:699px){
+ :root{--grid-columns:4;--grid-gutter:11px}
+ .view{padding:24px 12px 104px!important}
+ .view>.grid,.view>.cards,.view>.items{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+ .view h1{font-size:clamp(38px,12vw,62px)!important}
+ .topbar{min-height:58px!important}
+ .brutal-top{right:10px;bottom:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .reveal-text,.reveal-block{clip-path:none!important;opacity:1!important;translate:none!important;will-change:auto}
+}
