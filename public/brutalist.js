@@ -9,7 +9,7 @@
  function resize(l){l.dpr=Math.min(devicePixelRatio||1,2);l.w=innerWidth;l.h=innerHeight;l.el.width=Math.round(l.w*l.dpr);l.el.height=Math.round(l.h*l.dpr);l.el.style.width=l.w+'px';l.el.style.height=l.h+'px';l.ctx.setTransform(l.dpr,0,0,l.dpr,0,0)}
  [tr,wi].forEach(resize);addEventListener('resize',()=>[tr,wi].forEach(resize),{passive:true});
  const jobs=new Set();function schedule(){if(!raf&&!document.hidden&&motion)raf=requestAnimationFrame(tick)}
- function tick(now){raf=0;last=now;for(const fn of [...jobs])if(fn(now)===false)jobs.delete(fn);drawTrail(now);drawWipe(now);if(jobs.size||trail.length||wipe)schedule()}
+ function tick(now){raf=0;last=now;for(const fn of [...jobs])if(fn(now)===false)jobs.delete(fn);drawTrail(now);drawWipe(now);if(jobs.size||trail.length||wipe||(pointer&&now-pointer.t<850))schedule()}
  function activeSurface(){const el=document.elementFromPoint(innerWidth/2,80);return el?.closest('[data-surface]')?.dataset.surface||(root.dataset.theme==='light'?'paper':'ink')}
  function setSurface(el,s){if(!el)return;el.dataset.surface=s;el.style.setProperty('--bg',s==='ink'?'#0A0A0A':s==='stone'?'#EAEAEA':'#FFFFFF');el.style.setProperty('--fg',s==='ink'?'#FFFFFF':'#0A0A0A')}
  const header=document.querySelector('.site-header,.topbar');
