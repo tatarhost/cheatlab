@@ -44,7 +44,7 @@ document.write('<base href="' +
      browsers otherwise, and every deploy since can leave old code doing the
      work. Bump the query when the site (not the Worker) changes. -->
 <link rel="stylesheet" href="style.css?v=29">
-<link rel="stylesheet" href="brutalist.css?v=4">
+<link rel="stylesheet" href="brutalist.css?v=5">
 <script src="humancheck.js?v=3"></script>
 
 <!-- Applied before first paint: without this the page flashes white before
@@ -57,7 +57,8 @@ document.write('<base href="' +
       localStorage.setItem('cheatlab.theme-default-classic-v1', '1');
     }
     var t = localStorage.getItem('cheatlab.theme');
-    if (t !== 'dark' && t !== 'light') t = 'dark';
+    t = 'dark';
+    localStorage.setItem('cheatlab.theme', 'dark');
     document.documentElement.dataset.theme = t;
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0a0a0a');
@@ -267,7 +268,7 @@ document.write('<base href="' +
   <script src="studio.js?v=7"></script>
   <script src="app.js?v=57" type="module"></script>
   <script src="motion.js?v=3"></script>
-  <script src="brutalist.js?v=4"></script>
+  <script src="brutalist.js?v=5"></script>
   <script src="background-motion.js?v=2"></script>
   <script src="release.js?v=7"></script>
 </body>
