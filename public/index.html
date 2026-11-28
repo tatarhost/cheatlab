@@ -43,7 +43,8 @@ document.write('<base href="' +
 <!-- v=3 on both assets: GitHub Pages serves stale copies to returning
      browsers otherwise, and every deploy since can leave old code doing the
      work. Bump the query when the site (not the Worker) changes. -->
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="brutalist.css?v=1">
 <script src="humancheck.js?v=3"></script>
 
 <!-- Applied before first paint: without this the page flashes white before
@@ -56,10 +57,10 @@ document.write('<base href="' +
       localStorage.setItem('cheatlab.theme-default-classic-v1', '1');
     }
     var t = localStorage.getItem('cheatlab.theme');
-    if (t !== 'dark' && t !== 'aero') t = 'dark';
+    if (t !== 'dark' && t !== 'light') t = 'dark';
     document.documentElement.dataset.theme = t;
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', t === 'aero' ? '#b9edff' : '#090a0b');
+    if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0a0a0a');
   } catch (e) {}
 </script>
 </head>
@@ -266,6 +267,7 @@ document.write('<base href="' +
   <script src="studio.js?v=7"></script>
   <script src="app.js?v=57" type="module"></script>
   <script src="motion.js?v=3"></script>
+  <script src="brutalist.js?v=1"></script>
   <script src="background-motion.js?v=2"></script>
   <script src="release.js?v=7"></script>
 </body>
