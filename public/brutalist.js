@@ -1,7 +1,8 @@
 /* CHEATLAB brutalist motion controller */
 (() => {
  const root=document.documentElement,reduced=matchMedia('(prefers-reduced-motion: reduce)'),fine=matchMedia('(pointer: fine)');
- let motion=!reduced.matches&&localStorage.getItem('cheatlab.motion')!=='off',raf=0,last=0,trail=[],pointer=null,wipe=null;
+ let savedMotion='on';try{savedMotion=localStorage.getItem('cheatlab.motion')||'on'}catch{}
+ let motion=!reduced.matches&&savedMotion!=='off',raf=0,last=0,trail=[],pointer=null,wipe=null;
  const view=document.getElementById('view');
  function layer(id){const el=document.createElement('canvas');el.id=id;el.setAttribute('aria-hidden','true');document.body.append(el);return{el,ctx:el.getContext('2d'),w:0,h:0,dpr:1}}
  const tr=layer('trail-canvas'),wi=layer('wipe-canvas');
@@ -11,7 +12,12 @@
  function tick(now){raf=0;last=now;for(const fn of [...jobs])if(fn(now)===false)jobs.delete(fn);drawTrail(now);drawWipe(now);if(jobs.size||trail.length||wipe)schedule()}
  function activeSurface(){const el=document.elementFromPoint(innerWidth/2,80);return el?.closest('[data-surface]')?.dataset.surface||(root.dataset.theme==='light'?'paper':'ink')}
  function setSurface(el,s){if(!el)return;el.dataset.surface=s;el.style.setProperty('--bg',s==='ink'?'#0A0A0A':s==='stone'?'#EAEAEA':'#FFFFFF');el.style.setProperty('--fg',s==='ink'?'#FFFFFF':'#0A0A0A')}
- const header=document.querySelector('.site-header,.topbar'),topButton=null;
+ const header=document.querySelector('.site-header,.topbar');
+ const rail=document.querySelector('.rail'),foot=document.querySelector('.foot');
+ if(rail)rail.dataset.surface='ink';
+ if(header)header.dataset.surface='stone';
+ if(view)view.dataset.surface='ink';
+ if(foot)foot.dataset.surface='paper';
  const sectionIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){setSurface(header,e.target.dataset.surface||'ink');setSurface(document.querySelector('[data-top]'),e.target.dataset.surface||'ink')}}),{rootMargin:'-1px 0px -80% 0px',threshold:0});
  document.querySelectorAll('[data-surface]').forEach(s=>sectionIO.observe(s));
  const revealIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('is-revealed');revealIO.unobserve(e.target)}}),{threshold:.15});
@@ -28,5 +34,42 @@
  buttons.forEach(b=>b.addEventListener('click',()=>{motion=!motion;try{localStorage.setItem('cheatlab.motion',motion?'on':'off')}catch{}updateMotion()}));
  reduced.addEventListener?.('change',()=>{if(reduced.matches){motion=false;updateMotion()}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0;last=0}else schedule()});
- updateMotion();if(!document.querySelector('[data-top]')){const b=document.createElement('button');b.type='button';b.dataset.top='';b.dataset.surface='ink';b.className='brutal-top';b.textContent='(Top)';b.setAttribute('aria-label','Наверх');b.addEventListener('click',()=>scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'}));document.body.append(b)}
+ updateMotion();
+ // 7x9 bitmap glyph renderer. Horizontal runs become single SVG rectangles.
+ const glyphs={
+ A:['0111110','1100011','1100011','1111111','1100011','1100011','1100011','1100011','1100011'],
+ B:['1111110','1100011','1100011','1111110','1100011','1100011','1100011','1100011','1111110'],
+ C:['0111111','1100000','1100000','1100000','1100000','1100000','1100000','1100000','0111111'],
+ E:['1111111','1100000','1100000','1111110','1100000','1100000','1100000','1100000','1111111'],
+ H:['1100011','1100011','1100011','1111111','1100011','1100011','1100011','1100011','1100011'],
+ L:['1100000','1100000','1100000','1100000','1100000','1100000','1100000','1100000','1111111'],
+ T:['1111111','0011100','0011100','0011100','0011100','0011100','0011100','0011100','0011100'],
+ 0:['0111110','1100011','1100111','1101011','1110011','1100011','1100011','1100011','0111110'],
+ 1:['0011000','0111000','0011000','0011000','0011000','0011000','0011000','0011000','1111111'],
+ 2:['0111110','1100011','0000011','0000110','0001100','0011000','0110000','1100000','1111111'],
+ 3:['1111110','0000011','0000011','0001110','0000011','0000011','0000011','1100011','0111110'],
+ 4:['0000110','0001110','0011110','0110110','1100110','1111111','0000110','0000110','0000110'],
+ 5:['1111111','1100000','1100000','1111110','0000011','0000011','0000011','1100011','0111110'],
+ 6:['0011110','0110000','1100000','1111110','1100011','1100011','1100011','1100011','0111110'],
+ 7:['1111111','0000011','0000110','0001100','0011000','0011000','0011000','0011000','0011000'],
+ 8:['0111110','1100011','1100011','0111110','1100011','1100011','1100011','1100011','0111110'],
+ 9:['0111110','1100011','1100011','1100011','0111111','0000011','0000011','0000110','0111100'],
+ ' ':['0000000','0000000','0000000','0000000','0000000','0000000','0000000','0000000','0000000'],
+ '-':['0000000','0000000','0000000','0000000','1111111','0000000','0000000','0000000','0000000']
+ };
+ window.svgBitmapText=(text,bold=false,cell=4)=>{
+  const chars=String(text).toUpperCase().split(' '),gap=2;let x=0,rects=[];
+  for(let ci=0;ci<chars.length;ci++){
+   for(const ch of chars[ci]){
+    const rows=glyphs[ch]||glyphs[' '];
+    rows.forEach((row,y)=>{let start=-1;for(let xx=0;xx<=7;xx++){const on=xx<7&&row[xx]==='1';if(on&&start<0)start=xx;if((!on||xx===7)&&start>=0){rects.push('<rect x="'+(x+start*cell)+'" y="'+(y*cell)+'" width="'+((xx-start)*cell+(bold?cell*.18:0))+'" height="'+cell+'"/>');start=-1}}});
+    x+=7*cell+gap;
+   }
+   x+=cell*2;
+  }
+  const width=Math.max(1,x-gap),height=9*cell;
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor">'+rects.join('')+'</g></svg>';
+ };
+ if(logo&&!logo.parentElement.querySelector('.brand-bitmap')){const mark=document.createElement('span');mark.className='brand-bitmap';mark.innerHTML=window.svgBitmapText('CL',true,2);mark.setAttribute('aria-hidden','true');logo.parentElement.insertBefore(mark,logo);}
+ if(!document.querySelector('[data-top]')){const b=document.createElement('button');b.type='button';b.dataset.top='';b.dataset.surface='ink';b.className='brutal-top';b.textContent='(Top)';b.setAttribute('aria-label','Наверх');b.addEventListener('click',()=>scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'}));document.body.append(b)}
 })();
