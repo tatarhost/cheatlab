@@ -21,14 +21,14 @@
  const sectionIO={observe(){},disconnect(){}};
  const revealIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('is-revealed');revealIO.unobserve(e.target)}}),{threshold:.15});
  function scan(scope=document){scope.querySelectorAll?.('.view h1,.view h2,.view h3,.view p,.view .section-title').forEach((el,i)=>{if(el.dataset.revealInit)return;el.dataset.revealInit='1';el.classList.add('reveal-text');el.style.setProperty('--reveal-delay',Math.min(i%5,4)*40+'ms');revealIO.observe(el)});scope.querySelectorAll?.('.view .card,.view .panel,.view .row,.view .notice').forEach((el,i)=>{if(el.dataset.revealInit)return;el.dataset.revealInit='1';el.classList.add('reveal-block');el.style.setProperty('--reveal-delay',Math.min(i%4,3)*35+'ms');revealIO.observe(el)})}
- if(view){scan(view);new MutationObserver(()=>scan(view)).observe(view,{childList:true,subtree:true})}
+ schedule();\n if(view){scan(view);new MutationObserver(()=>scan(view)).observe(view,{childList:true,subtree:true})}
  const logo=document.querySelector('.brand img');if(logo&&fine.matches)logo.parentElement.addEventListener('pointerenter',()=>{let n=0;const t=setInterval(()=>{n++;logo.style.transform=n<3?'translate('+(Math.random()<.5?-1:1)+'px,'+(Math.random()<.5?-1:1)+'px)':'none';if(n>=3){clearInterval(t);logo.style.transform='none'}},60)});
  if(fine.matches)addEventListener('pointermove',e=>{if(!motion||localStorage.getItem('cheatlab.cursor')==='off'||document.body.classList.contains('menu-open'))return;pointer={x:e.clientX,y:e.clientY,t:performance.now()};schedule()},{passive:true});
  function drawTrail(now){
   const c=tr.ctx;c.clearRect(0,0,tr.w,tr.h);
   if(!motion||localStorage.getItem('cheatlab.grid')==='off'){return}
-  const step=32, cols=Math.ceil(tr.w/step), rows=Math.ceil(tr.h/step);
-  c.lineWidth=1;c.strokeStyle='rgba(255,255,255,.075)';
+  const step=Math.max(16,Math.min(64,Number(localStorage.getItem('cheatlab.gridSize'))||32)), cols=Math.ceil(tr.w/step), rows=Math.ceil(tr.h/step);
+  const strength=Math.max(3,Math.min(24,Number(localStorage.getItem('cheatlab.gridOpacity'))||8))/100;\n  c.lineWidth=1;c.strokeStyle='rgba(255,255,255,'+strength+')';
   c.beginPath();
   for(let x=0;x<=cols;x++){const px=x*step;c.moveTo(px,0);c.lineTo(px,tr.h)}
   for(let y=0;y<=rows;y++){const py=y*step;c.moveTo(0,py);c.lineTo(tr.w,py)}
@@ -38,8 +38,8 @@
    if(fade>0){for(let y=Math.max(0,Math.floor((pointer.y-radius)/step));y<=Math.min(rows,Math.ceil((pointer.y+radius)/step));y++){
     for(let x=Math.max(0,Math.floor((pointer.x-radius)/step));x<=Math.min(cols,Math.ceil((pointer.x+radius)/step));x++){
      const px=x*step,py=y*step,dist=Math.hypot(px-pointer.x,py-pointer.y);if(dist>radius)continue;
-     const a=(1-dist/radius)*fade;c.fillStyle='rgba(255,255,255,'+(a*.10)+')';c.fillRect(px+1,py+1,step-2,step-2);
-     if(dist<72){c.strokeStyle='rgba(255,255,255,'+(a*.45)+')';c.strokeRect(px+2,py+2,step-4,step-4)}
+     const a=(1-dist/radius)*fade;c.fillStyle='rgba(255,255,255,'+(a*strength*.85)+')';c.fillRect(px+1,py+1,step-2,step-2);
+     if(dist<72){c.strokeStyle='rgba(255,255,255,'+(a*.9)+')';c.strokeRect(px+2,py+2,step-4,step-4)}
     }
    }}
   }
