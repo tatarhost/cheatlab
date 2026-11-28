@@ -801,18 +801,25 @@ async function viewSettings() {
   const prefs = h('section', { class: 'panel site-preferences' },
     h('h2', { text: 'Внешний вид' }),
     h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Тёмная тема' }), h('small', { text: 'Монохромный чёрный интерфейс' })), h('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': 'Тёмная тема включена' })),
-    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Показывать сетку' }), h('small', { text: 'Интерактивная квадратная сетка под курсором' })), h('input', { type: 'checkbox', id: 'gridSetting', checked: localStorage.getItem('cheatlab.grid') !== 'off' })),
-    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Покадровая анимация' }), h('small', { text: 'Ступенчатые переходы и появления блоков' })), h('input', { type: 'checkbox', id: 'motionSetting', checked: localStorage.getItem('cheatlab.motion') !== 'off' })),
-    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Эффекты курсора' }), h('small', { text: 'Подсветка ячеек рядом с указателем' })), h('input', { type: 'checkbox', id: 'cursorSetting', checked: localStorage.getItem('cheatlab.cursor') !== 'off' })),
-    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Компактные карточки' }), h('small', { text: 'Меньше отступов в лентах публикаций' })), h('input', { type: 'checkbox', id: 'compactSetting', checked: localStorage.getItem('cheatlab.compact') === 'on' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Интерактивная сетка' }), h('small', { text: 'Постоянная тонкая сетка на фоне сайта' })), h('input', { type: 'checkbox', id: 'gridSetting', checked: localStorage.getItem('cheatlab.grid') !== 'off' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Реакция на курсор' }), h('small', { text: 'Подсветка квадратов вокруг указателя' })), h('input', { type: 'checkbox', id: 'cursorSetting', checked: localStorage.getItem('cheatlab.cursor') !== 'off' })),
+    h('div', { class: 'setting-range' }, h('label', { for: 'gridSizeSetting' }, h('strong', { text: 'Размер ячеек' }), h('small', { text: 'От мелкой сетки до крупных квадратов' })), h('input', { type: 'range', id: 'gridSizeSetting', min: '16', max: '64', step: '4', value: localStorage.getItem('cheatlab.gridSize') || '32' }), h('output', { id: 'gridSizeValue', text: (localStorage.getItem('cheatlab.gridSize') || '32') + ' px' })),
+    h('div', { class: 'setting-range' }, h('label', { for: 'gridOpacitySetting' }, h('strong', { text: 'Контраст сетки' }), h('small', { text: 'Яркость линий и подсветки' })), h('input', { type: 'range', id: 'gridOpacitySetting', min: '3', max: '24', step: '1', value: localStorage.getItem('cheatlab.gridOpacity') || '8' }), h('output', { id: 'gridOpacityValue', text: (localStorage.getItem('cheatlab.gridOpacity') || '8') + '%' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Покадровая анимация' }), h('small', { text: 'Ступенчатые появления и переходы элементов' })), h('input', { type: 'checkbox', id: 'motionSetting', checked: localStorage.getItem('cheatlab.motion') !== 'off' })),
+    h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Компактные карточки' }), h('small', { text: 'Уменьшенные отступы в списках' })), h('input', { type: 'checkbox', id: 'compactSetting', checked: localStorage.getItem('cheatlab.compact') === 'on' })),
     h('p', { class: 'hint', text: 'Параметры сохраняются в браузере на этом устройстве.' })
   );
   const accountPanel = info ? h('section', { class: 'panel account-settings' }, h('h2', { text: 'Безопасность аккаунта' }), emailText, twoFactor, form) : h('p', { class: 'hint', text: 'Войди в аккаунт, чтобы открыть настройки почты и безопасности.' });
   $view.replaceChildren(head, prefs, accountPanel);
   [['gridSetting','cheatlab.grid'],['motionSetting','cheatlab.motion'],['cursorSetting','cheatlab.cursor'],['compactSetting','cheatlab.compact']].forEach(([id,key]) => {
     const control = $view.querySelector('#'+id); if (!control) return;
-    control.addEventListener('change', () => { localStorage.setItem(key, control.checked ? 'on' : 'off'); if (key === 'cheatlab.motion' || key === 'cheatlab.cursor' || key === 'cheatlab.grid') window.dispatchEvent(new CustomEvent('cheatlab:settings-change')); document.documentElement.classList.toggle('compact-ui', localStorage.getItem('cheatlab.compact') === 'on'); });
+    control.addEventListener('change', () => { localStorage.setItem(key, control.checked ? 'on' : 'off'); window.dispatchEvent(new CustomEvent('cheatlab:settings-change')); document.documentElement.classList.toggle('compact-ui', localStorage.getItem('cheatlab.compact') === 'on'); });
   });
+  [['gridSizeSetting','cheatlab.gridSize','gridSizeValue',' px'],['gridOpacitySetting','cheatlab.gridOpacity','gridOpacityValue','%']].forEach(([id,key,out,suffix]) => {
+    const control=$view.querySelector('#'+id),value=$view.querySelector('#'+out); if(!control)return;
+    control.addEventListener('input',()=>{localStorage.setItem(key,control.value);if(value)value.textContent=control.value+suffix;window.dispatchEvent(new CustomEvent('cheatlab:settings-change'));});
+  });
+  document.documentElement.classList.toggle('compact-ui',localStorage.getItem('cheatlab.compact')==='on');
 }
 
 function uploadFile(itemId, file, onProgress) {
