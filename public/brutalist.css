@@ -239,3 +239,14 @@ p,.hint,.muted,.description{line-height:1.55}
 .reveal-block.is-revealed{opacity:1;transform:none}
 @media(max-width:760px){.site-preferences{grid-template-columns:1fr!important}.site-preferences>h2,.site-preferences>.hint{grid-column:1}.setting-row{min-height:64px!important}.account-settings{padding:14px!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}.reveal-text,.reveal-block{opacity:1!important;transform:none!important}}
+
+/* User-controlled local appearance settings */
+.appearance-upload{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,auto);align-items:center;gap:12px 20px;padding:16px 0;border-bottom:1px solid #303030;min-width:0}
+.appearance-upload label{display:grid;gap:5px;min-width:0}
+.appearance-upload label strong{font-size:13px;font-weight:650}
+.appearance-upload label small{font-size:11px;line-height:1.45;color:#999}
+.appearance-upload input[type=file]{max-width:100%;min-width:0;color:#bbb;font:11px ui-monospace,monospace}
+.appearance-upload input[type=color]{width:64px;height:38px;padding:2px;border:1px solid #555;background:#111;cursor:pointer}
+.appearance-upload button{grid-column:2;justify-self:start}
+.site-preferences>h2:not(:first-child){margin-top:24px;padding-top:20px;border-top:1px solid #444}
+@media(max-width:760px){.appearance-upload{grid-template-columns:1fr}.appearance-upload button{grid-column:1}}
