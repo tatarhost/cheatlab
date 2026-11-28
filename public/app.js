@@ -753,6 +753,50 @@ async function viewAuth(url) {
   $view.replaceChildren(form);
 }
 
+
+const APPEARANCE_DB = 'cheatlab-appearance-v1';
+function appearanceStore() {
+  return new Promise((resolve,reject) => {
+    const req=indexedDB.open(APPEARANCE_DB,1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('assets'))req.result.createObjectStore('assets');};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+}
+async function saveAppearanceAsset(key,value) {
+  const db=await appearanceStore();
+  await new Promise((resolve,reject)=>{const tx=db.transaction('assets','readwrite');tx.objectStore('assets').put(value,key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+async function readAppearanceAsset(key) {
+  const db=await appearanceStore();
+  const value=await new Promise((resolve,reject)=>{const tx=db.transaction('assets','readonly');const req=tx.objectStore('assets').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  db.close();return value;
+}
+async function removeAppearanceAsset(key) {
+  const db=await appearanceStore();
+  await new Promise((resolve,reject)=>{const tx=db.transaction('assets','readwrite');tx.objectStore('assets').delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+async function applyCustomAppearance() {
+  let style=document.getElementById('cheatlab-custom-appearance');
+  if(!style){style=document.createElement('style');style.id='cheatlab-custom-appearance';document.head.append(style);}
+  const bg=await readAppearanceAsset('background').catch(()=>null);
+  const font=await readAppearanceAsset('font').catch(()=>null);
+  const fontSize=localStorage.getItem('cheatlab.textSize')||'100';
+  const weight=localStorage.getItem('cheatlab.textWeight')||'500';
+  const spacing=localStorage.getItem('cheatlab.textSpacing')||'0';
+  const color=localStorage.getItem('cheatlab.textColor')||'#f3f3f3';
+  const dim=localStorage.getItem('cheatlab.bgDim')||'78';
+  let fontUrl='';
+  if(font?.data){if(window.__cheatlabFontUrl)URL.revokeObjectURL(window.__cheatlabFontUrl);window.__cheatlabFontUrl=URL.createObjectURL(new Blob([font.data],{type:font.type||'font/woff2'}));fontUrl=window.__cheatlabFontUrl;}
+  const image=bg?.data?String(bg.data).replace(/["\\\\]/g,'\\\\async function viewSettings() {'):'';
+  style.textContent=(fontUrl?'@font-face{font-family:CheatLabCustom;src:url("'+fontUrl+'");font-display:swap;}':'')+
+    ':root{--custom-text-color:'+color+';--custom-text-scale:'+fontSize+'%;--custom-text-weight:'+weight+';--custom-text-spacing:'+spacing+'px}'+
+    'body{color:var(--custom-text-color)!important;font-size:var(--custom-text-scale)!important;font-weight:var(--custom-text-weight)!important;letter-spacing:var(--custom-text-spacing)!important}'+
+    (fontUrl?'body,button,input,textarea,select{font-family:CheatLabCustom,Inter,Arial,sans-serif!important;}':'')+
+    (image?'body{background-image:linear-gradient(rgba(0,0,0,'+(Number(dim)/100)+'),rgba(0,0,0,'+(Number(dim)/100)+')),url("'+image+'")!important;background-size:cover!important;background-position:center!important;background-attachment:fixed!important;background-repeat:no-repeat!important;}':'');
+}
+
 async function viewSettings() {
   const info = signedIn() ? await api('/api/auth/settings') : null;
   const emailText = info ? h('p', { class: 'hint', text: info.emailVerified ? `Подтверждённая почта: ${info.email}` : 'Почта пока не подтверждена.' }) : null;
@@ -807,7 +851,15 @@ async function viewSettings() {
     h('div', { class: 'setting-range' }, h('label', { for: 'gridOpacitySetting' }, h('strong', { text: 'Контраст сетки' }), h('small', { text: 'Яркость линий и подсветки' })), h('input', { type: 'range', id: 'gridOpacitySetting', min: '3', max: '24', step: '1', value: localStorage.getItem('cheatlab.gridOpacity') || '8' }), h('output', { id: 'gridOpacityValue', text: (localStorage.getItem('cheatlab.gridOpacity') || '8') + '%' })),
     h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Покадровая анимация' }), h('small', { text: 'Ступенчатые появления и переходы элементов' })), h('input', { type: 'checkbox', id: 'motionSetting', checked: localStorage.getItem('cheatlab.motion') !== 'off' })),
     h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Компактные карточки' }), h('small', { text: 'Уменьшенные отступы в списках' })), h('input', { type: 'checkbox', id: 'compactSetting', checked: localStorage.getItem('cheatlab.compact') === 'on' })),
-    h('p', { class: 'hint', text: 'Параметры сохраняются в браузере на этом устройстве.' })
+    h('h2', { text: 'Свои материалы и типографика' }),
+    h('div', { class: 'appearance-upload' }, h('label', { for: 'customBackgroundFile' }, h('strong', { text: 'Свой фон сайта' }), h('small', { text: 'Загрузить JPG, PNG или WebP. Файл останется только в этом браузере.' })), h('input', { id: 'customBackgroundFile', type: 'file', accept: 'image/png,image/jpeg,image/webp' }), h('button', { type: 'button', class: 'btn btn-ghost', id: 'removeCustomBackground' }, 'Убрать свой фон')),
+    h('div', { class: 'appearance-upload' }, h('label', { for: 'customFontFile' }, h('strong', { text: 'Свой шрифт' }), h('small', { text: 'Загрузить WOFF2, WOFF, TTF или OTF' })), h('input', { id: 'customFontFile', type: 'file', accept: '.woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf' }), h('button', { type: 'button', class: 'btn btn-ghost', id: 'removeCustomFont' }, 'Вернуть исходный шрифт')),
+    h('div', { class: 'setting-range' }, h('label', { for: 'textSizeSetting' }, h('strong', { text: 'Размер текста' }), h('small', { text: 'Масштаб всего интерфейса' })), h('input', { id: 'textSizeSetting', type: 'range', min: '85', max: '125', step: '1', value: localStorage.getItem('cheatlab.textSize') || '100' }), h('output', { id: 'textSizeValue', text: (localStorage.getItem('cheatlab.textSize') || '100') + '%' })),
+    h('div', { class: 'setting-range' }, h('label', { for: 'textWeightSetting' }, h('strong', { text: 'Насыщенность текста' }), h('small', { text: 'От тонкого до жирного начертания' })), h('input', { id: 'textWeightSetting', type: 'range', min: '300', max: '800', step: '100', value: localStorage.getItem('cheatlab.textWeight') || '500' }), h('output', { id: 'textWeightValue', text: localStorage.getItem('cheatlab.textWeight') || '500' })),
+    h('div', { class: 'setting-range' }, h('label', { for: 'textSpacingSetting' }, h('strong', { text: 'Межбуквенный интервал' }), h('small', { text: 'Настройка расстояния между буквами' })), h('input', { id: 'textSpacingSetting', type: 'range', min: '-1', max: '3', step: '0.25', value: localStorage.getItem('cheatlab.textSpacing') || '0' }), h('output', { id: 'textSpacingValue', text: (localStorage.getItem('cheatlab.textSpacing') || '0') + ' px' })),
+    h('div', { class: 'appearance-upload' }, h('label', { for: 'textColorSetting' }, h('strong', { text: 'Цвет текста' }), h('small', { text: 'Свой цвет шрифта интерфейса' })), h('input', { id: 'textColorSetting', type: 'color', value: localStorage.getItem('cheatlab.textColor') || '#f3f3f3' })),
+    h('div', { class: 'setting-range' }, h('label', { for: 'bgDimSetting' }, h('strong', { text: 'Затемнение своего фона' }), h('small', { text: 'Сохраняет читаемость текста поверх изображения' })), h('input', { id: 'bgDimSetting', type: 'range', min: '0', max: '95', step: '5', value: localStorage.getItem('cheatlab.bgDim') || '78' }), h('output', { id: 'bgDimValue', text: (localStorage.getItem('cheatlab.bgDim') || '78') + '%' })),
+    h('p', { class: 'hint', text: 'Загруженные фон и шрифт хранятся локально в IndexedDB этого браузера. Они не отправляются на сервер.' })
   );
   const accountPanel = info ? h('section', { class: 'panel account-settings' }, h('h2', { text: 'Безопасность аккаунта' }), emailText, twoFactor, form) : h('p', { class: 'hint', text: 'Войди в аккаунт, чтобы открыть настройки почты и безопасности.' });
   $view.replaceChildren(head, prefs, accountPanel);
@@ -820,6 +872,20 @@ async function viewSettings() {
     control.addEventListener('input',()=>{localStorage.setItem(key,control.value);if(value)value.textContent=control.value+suffix;window.dispatchEvent(new CustomEvent('cheatlab:settings-change'));});
   });
   document.documentElement.classList.toggle('compact-ui',localStorage.getItem('cheatlab.compact')==='on');
+  const bindRange=(id,key,out,suffix)=>{const el=$view.querySelector('#'+id),o=$view.querySelector('#'+out);if(!el)return;el.addEventListener('input',()=>{localStorage.setItem(key,el.value);if(o)o.textContent=el.value+suffix;applyCustomAppearance();});};
+  bindRange('textSizeSetting','cheatlab.textSize','textSizeValue','%');
+  bindRange('textWeightSetting','cheatlab.textWeight','textWeightValue','');
+  bindRange('textSpacingSetting','cheatlab.textSpacing','textSpacingValue',' px');
+  bindRange('bgDimSetting','cheatlab.bgDim','bgDimValue','%');
+  const colorInput=$view.querySelector('#textColorSetting');
+  if(colorInput)colorInput.addEventListener('input',()=>{localStorage.setItem('cheatlab.textColor',colorInput.value);applyCustomAppearance();});
+  const bgInput=$view.querySelector('#customBackgroundFile');
+  if(bgInput)bgInput.addEventListener('change',async()=>{const file=bgInput.files?.[0];if(!file)return;if(!/^image\\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024){toast('Выбери PNG, JPG или WebP до 8 МБ');bgInput.value='';return;}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});await saveAppearanceAsset('background',{data,type:file.type,name:file.name});await applyCustomAppearance();toast('Свой фон применён');});
+  const fontInput=$view.querySelector('#customFontFile');
+  if(fontInput)fontInput.addEventListener('change',async()=>{const file=fontInput.files?.[0];if(!file)return;if(!/\\.(woff2?|ttf|otf)$/i.test(file.name)||file.size>5*1024*1024){toast('Шрифт должен быть WOFF, WOFF2, TTF или OTF до 5 МБ');fontInput.value='';return;}await saveAppearanceAsset('font',{data:await file.arrayBuffer(),type:file.type||'font/woff2',name:file.name});await applyCustomAppearance();toast('Свой шрифт применён');});
+  $view.querySelector('#removeCustomBackground')?.addEventListener('click',async()=>{await removeAppearanceAsset('background');await applyCustomAppearance();toast('Свой фон удалён');});
+  $view.querySelector('#removeCustomFont')?.addEventListener('click',async()=>{await removeAppearanceAsset('font');await applyCustomAppearance();toast('Исходный шрифт восстановлен');});
+  applyCustomAppearance().catch(()=>toast('Не удалось загрузить сохранённое оформление'));
 }
 
 function uploadFile(itemId, file, onProgress) {
