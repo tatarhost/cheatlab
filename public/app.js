@@ -775,7 +775,7 @@ async function viewSettings() {
   ) : null;
   let pending = null;
   code.hidden = true;
-  form.addEventListener('submit', async (event) => {
+  if (form) form.addEventListener('submit', async (event) => {
     event.preventDefault(); error.textContent = ''; status.textContent = ''; submit.disabled = true;
     try {
       if (!pending) {
@@ -5971,12 +5971,6 @@ async function route() {
       await viewGame(path.slice('/games/'.length));
     } else if (path === '/downloads') {
       await viewDownloads();
-    } else if (path === '/wifi') {
-      viewWifi();
-    } else if (path === '/radio') {
-      viewRadio();
-    } else if (/^\/radio\/[a-z0-9-]+$/i.test(path)) {
-      viewRadioPlayer(path.slice('/radio/'.length));
     } else if (path === '/new') {
       await viewNew(url);
     } else if (path === '/me') {
