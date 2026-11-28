@@ -2414,3 +2414,60 @@ a.stat-box:hover .stat-label { color: var(--ink); }
 .download-detail p,.download-release p{color:#aaa;line-height:1.6}
 .download-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #383838}
 @media(max-width:700px){.download-hero{grid-template-columns:1fr;gap:12px}.download-kicker,.download-app-icon,.download-hero h1,.download-lead,.download-meta,.download-actions,.download-status{grid-column:1;grid-row:auto}.download-app-icon{width:96px;height:96px}.download-details{grid-template-columns:1fr}}
+
+/* CHEATLAB phone layout repair — real single-column shell */
+@media (max-width: 900px) {
+  html,body { min-width:0!important;width:100%;overflow-x:hidden!important; }
+  body { padding-bottom:calc(76px + env(safe-area-inset-bottom))!important; }
+  .app { display:flex!important;flex-direction:column!important;min-height:100dvh!important;width:100%!important;min-width:0!important; }
+  .rail { position:relative!important;top:auto!important;align-self:stretch!important;width:100%!important;height:auto!important;min-height:0!important;flex:0 0 auto!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:12px!important;padding:10px 14px!important;margin:0!important;border:0!important;border-bottom:1px solid #383838!important;background:#080808!important; }
+  .brand { display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important; }
+  .brand img { width:32px!important;height:32px!important;padding:2px!important;flex:0 0 32px!important; }
+  .brand-name { font-size:15px!important;white-space:nowrap!important; }
+  .rail-account { margin:0 0 0 auto!important;min-width:0!important; }
+  .rail-account .rail-stat { width:auto!important;min-height:34px!important;padding:7px 10px!important;font-size:10px!important;white-space:nowrap!important; }
+  .rail-foot { display:none!important; }
+  body > .nav.mobile-floating-nav { bottom:calc(8px + env(safe-area-inset-bottom))!important;left:12px!important;right:12px!important;transform:none!important;width:auto!important;max-width:none!important;height:56px!important;min-height:56px!important;padding:5px 34px 5px 6px!important;gap:3px!important;background:#0d0d0d!important;border:1px solid #555!important; }
+  body > .nav.mobile-floating-nav > .nav-link { min-height:44px!important;padding:7px 10px!important;font-size:11px!important;gap:6px!important; }
+  body > .nav.mobile-floating-nav > .nav-link .i { width:15px!important;height:15px!important; }
+  .main { display:flex!important;flex:1 1 auto!important;width:100%!important;min-width:0!important;max-width:none!important; }
+  .topbar { position:sticky!important;top:0!important;z-index:25!important;display:flex!important;flex-wrap:wrap!important;gap:8px!important;width:100%!important;min-width:0!important;padding:9px 12px!important;border-bottom:1px solid #333!important;background:rgba(8,8,8,.97)!important; }
+  .search { order:1!important;flex:1 1 100%!important;width:100%!important;max-width:none!important;min-width:0!important;padding:0!important; }
+  .search input { min-width:0!important;font-size:14px!important; }
+  .topbar-actions { order:2!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;flex:1 1 100%!important;width:100%!important;min-width:0!important;margin:0!important;gap:6px!important; }
+  .topbar-actions .btn { min-height:36px!important;padding:8px 10px!important;font-size:10px!important; }
+  .theme-toggle-mobile { width:36px!important;height:36px!important;min-width:36px!important;padding:0!important;display:grid!important;place-items:center!important; }
+  .view { flex:1 1 auto!important;width:100%!important;max-width:none!important;min-width:0!important;padding:18px 14px 28px!important;margin:0!important;overflow-wrap:anywhere!important; }
+  .view > * { min-width:0!important;max-width:100%!important; }
+  .view h1 { font-size:clamp(28px,8vw,42px)!important;line-height:1.04!important;overflow-wrap:anywhere!important; }
+  .view h2 { font-size:clamp(21px,6vw,30px)!important;line-height:1.12!important; }
+  .view img,.view video,.view iframe { max-width:100%!important; }
+  .view pre,.view code,.view textarea { max-width:100%!important;overflow-x:auto!important; }
+  .view table { display:block!important;width:100%!important;max-width:100%!important;overflow-x:auto!important; }
+  .view input,.view select,.view textarea { min-width:0!important;max-width:100%!important; }
+  .view button,.view .btn { min-height:40px!important;max-width:100%!important;white-space:normal!important; }
+  .foot { display:flex!important;flex-wrap:wrap!important;gap:8px 12px!important;width:100%!important;padding:14px!important;font-size:10px!important; }
+  .foot-links { width:100%!important;margin:0!important;gap:12px!important; }
+  .site-preferences,.account-settings { width:100%!important;max-width:none!important;padding:14px!important; }
+  .site-preferences { grid-template-columns:minmax(0,1fr)!important; }
+  .site-preferences>h2,.site-preferences>.hint { grid-column:1!important; }
+  .setting-row { display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;width:100%!important;min-width:0!important; }
+  .setting-row span { flex:1 1 auto!important;min-width:0!important; }
+  .setting-row input[type=checkbox] { flex:0 0 38px!important; }
+  .appearance-upload { grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-width:0!important; }
+  .appearance-upload input[type=file] { width:100%!important;min-width:0!important;font-size:10px!important; }
+  .appearance-upload button { grid-column:1!important; }
+  .setting-range { grid-template-columns:minmax(0,1fr) auto!important;min-width:0!important; }
+  .setting-range input { min-width:0!important;width:100%!important; }
+  .download-page { padding:18px 0 28px!important; }
+  .download-hero h1 { font-size:clamp(34px,10vw,48px)!important; }
+}
+@media (max-width: 380px) {
+  .rail { padding:8px 10px!important; }
+  .brand img { width:28px!important;height:28px!important;flex-basis:28px!important; }
+  .brand-name { font-size:13px!important; }
+  .rail-account .rail-stat { padding:6px 7px!important;font-size:9px!important; }
+  .view { padding-left:11px!important;padding-right:11px!important; }
+  body > .nav.mobile-floating-nav > .nav-link { padding:7px 8px!important;font-size:10px!important; }
+  .topbar-actions .btn { flex:1 1 auto!important;justify-content:center!important; }
+}
