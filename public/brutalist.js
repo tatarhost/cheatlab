@@ -29,9 +29,13 @@
  function startWipe(){if(!motion||reduced.matches)return;wipe={start:performance.now(),phase:'in',size:innerWidth<700?32:48};schedule()}
  function drawWipe(now){if(!wipe)return;const c=wi.ctx,w=wi.w,h=wi.h,s=wipe.size,elapsed=now-wipe.start,progress=Math.min(1,elapsed/260),limit=Math.ceil(progress*(Math.ceil(w/s)+Math.ceil(h/s)));c.clearRect(0,0,w,h);wi.el.style.opacity='1';const shades=['#0A0A0A','#3A3A3A','#7A7A7A','#D9D9D9'];for(let y=0;y<Math.ceil(h/s);y++)for(let x=0;x<Math.ceil(w/s);x++){const on=x+y<=limit;if((wipe.phase==='in'&&on)||(wipe.phase==='out'&&!on)){c.fillStyle=shades[(x*3+y*5)%4];c.fillRect(x*s,y*s,s,s)}}if(elapsed>=260){if(wipe.phase==='in'){wipe.phase='out';wipe.start=now;dispatchEvent(new CustomEvent('cheatlab:wipe-peak'))}else{wipe=null;wi.el.style.opacity='0';c.clearRect(0,0,w,h)}}}
  let prev=location.hash;addEventListener('hashchange',()=>{if(location.hash!==prev){prev=location.hash;startWipe()}});
- const buttons=[document.getElementById('motionToggleDesktop'),document.getElementById('motionToggleMobile')].filter(Boolean);
- function updateMotion(){buttons.forEach(b=>{b.setAttribute('aria-pressed',String(motion));b.title=motion?'Отключить анимацию':'Включить анимацию';const s=b.querySelector('span');if(s)s.textContent=motion?'(Motion: on)':'(Motion: off)'});if(!motion){trail=[];jobs.clear();tr.ctx.clearRect(0,0,tr.w,tr.h)}else schedule()}
- buttons.forEach(b=>b.addEventListener('click',()=>{motion=!motion;try{localStorage.setItem('cheatlab.motion',motion?'on':'off')}catch{}updateMotion()}));
+ const motionButton=document.createElement('button');
+ motionButton.type='button';motionButton.id='brutalMotionToggle';motionButton.className='theme-toggle-mobile brutal-motion-toggle';
+ motionButton.setAttribute('aria-label','Переключить анимацию интерфейса');motionButton.setAttribute('aria-pressed',String(motion));
+ motionButton.innerHTML='<span class="brutal-motion-label">(Motion: on)</span>';
+ const actions=document.querySelector('.topbar-actions');if(actions)actions.insertBefore(motionButton,actions.firstChild);
+ function updateMotion(){motionButton.setAttribute('aria-pressed',String(motion));motionButton.title=motion?'Отключить анимацию интерфейса':'Включить анимацию интерфейса';motionButton.querySelector('.brutal-motion-label').textContent=motion?'(Motion: on)':'(Motion: off)';if(!motion){trail=[];jobs.clear();tr.ctx.clearRect(0,0,tr.w,tr.h);cancelAnimationFrame(raf);raf=0}else schedule()}
+ motionButton.addEventListener('click',()=>{motion=!motion;try{localStorage.setItem('cheatlab.motion',motion?'on':'off')}catch{}updateMotion()});
  reduced.addEventListener?.('change',()=>{if(reduced.matches){motion=false;updateMotion()}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0;last=0}else schedule()});
  updateMotion();
