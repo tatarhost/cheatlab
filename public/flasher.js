@@ -51,13 +51,37 @@ export async function viewFlasher({ $view, h, icon }) {
   const browserNotice = node('p', 'sp-flash-notice');
   deviceCard.append(browserNotice);
 
+  const baudRow = node('label', 'sp-flash-baud-row');
+  baudRow.append(node('span', '', 'Скорость прошивки (Baud rate)'));
+  const baudSelect = document.createElement('select');
+  baudSelect.className = 'sp-flash-baud-select';
+  const baudRates = [115200, 230400, 460800, 921600];
+  let savedBaud = '460800';
+  try { savedBaud = localStorage.getItem('cheatlab.sp-flasher.baud') || '460800'; } catch {}
+  for (const rate of baudRates) {
+    const option = document.createElement('option');
+    option.value = String(rate);
+    option.textContent = rate.toLocaleString('en-US') + ' baud';
+    baudSelect.append(option);
+  }
+  baudSelect.value = baudRates.includes(Number(savedBaud)) ? savedBaud : '460800';
+  baudSelect.addEventListener('change', () => {
+    try { localStorage.setItem('cheatlab.sp-flasher.baud', baudSelect.value); } catch {}
+  });
+  baudRow.append(baudSelect);
+  deviceCard.append(baudRow, node('p', 'sp-flash-muted',
+    'Начальное соединение с ROM — 115200 baud; выбранная скорость применяется для быстрой записи. При ошибках попробуй 115200 или 230400.'));
+
+
   const deviceActions = node('div', 'sp-flash-actions');
   const connectBtn = node('button', 'btn btn-primary', 'Подключить по USB');
   connectBtn.type = 'button';
+  const chooseBtn = node('button', 'btn btn-ghost', 'Выбрать другой порт');
+  chooseBtn.type = 'button';
   const disconnectBtn = node('button', 'btn btn-ghost', 'Отключить');
   disconnectBtn.type = 'button';
   disconnectBtn.disabled = true;
-  deviceActions.append(connectBtn, disconnectBtn);
+  deviceActions.append(connectBtn, chooseBtn, disconnectBtn);
   deviceCard.append(deviceActions);
 
   const firmwareCard = node('section', 'sp-flash-card');
@@ -132,6 +156,52 @@ export async function viewFlasher({ $view, h, icon }) {
   let loader = null;
   let chipName = '';
   let operationBusy = false;
+  let authorizedPorts = [];
+  let rememberedPort = null;
+  const PORT_STORE_KEY = 'cheatlab.sp-flasher.usb-port.v1';
+
+  function portIdentity(port) {
+    try {
+      const info = port?.getInfo?.() || {};
+      if (!info.usbVendorId || !info.usbProductId) return '';
+      return info.usbVendorId.toString(16).padStart(4, '0') + ':' +
+        info.usbProductId.toString(16).padStart(4, '0');
+    } catch {
+      return '';
+    }
+  }
+
+  async function refreshAuthorizedPorts() {
+    if (!('serial' in navigator)) return;
+    try {
+      authorizedPorts = await navigator.serial.getPorts();
+      let savedIdentity = '';
+      try { savedIdentity = localStorage.getItem(PORT_STORE_KEY) || ''; } catch {}
+      const matches = savedIdentity
+        ? authorizedPorts.filter((port) => portIdentity(port) === savedIdentity)
+        : [];
+      rememberedPort = matches.length === 1 ? matches[0] : null;
+      if (rememberedPort && !connectedPort) {
+        connectBtn.textContent = 'Подключить сохранённый M5Stick';
+        deviceStatus.textContent = 'СОХРАНЁННЫЙ ПОРТ НАЙДЕН';
+        deviceText.querySelector('span').textContent = 'Браузер помнит ранее разрешённый USB-порт';
+        browserNotice.textContent = 'Ранее выбранное устройство найдено. Его можно подключить повторно без нового выбора порта.';
+      }
+    } catch (error) {
+      log('Не удалось получить список ранее разрешённых портов: ' + (error.message || error));
+    }
+  }
+
+  function rememberPort(port) {
+    const identity = portIdentity(port);
+    if (!identity) {
+      log('USB-порт подключён, но браузер не сообщил VID/PID — автоматическое восстановление порта может быть недоступно.');
+      return;
+    }
+    try { localStorage.setItem(PORT_STORE_KEY, identity); } catch {}
+    rememberedPort = port;
+    log('USB-устройство сохранено в браузере (VID:PID ' + identity + ').');
+  }
 
   function log(message) {
     const line = String(message ?? '').replace(/\u0000/g, '').trimEnd();
@@ -153,6 +223,7 @@ export async function viewFlasher({ $view, h, icon }) {
   function setBusy(busy) {
     operationBusy = busy;
     connectBtn.disabled = busy || !('serial' in navigator) || !window.isSecureContext;
+    chooseBtn.disabled = busy || !('serial' in navigator) || !window.isSecureContext;
     disconnectBtn.disabled = busy || !connectedPort;
     flashBtn.disabled = busy || !loader || !manifest;
     eraseCheckbox.disabled = busy;
@@ -248,37 +319,43 @@ export async function viewFlasher({ $view, h, icon }) {
     } catch (error) {
       log('Предупреждение при отключении: ' + (error.message || error));
     }
-    deviceStatus.textContent = 'ОТКЛЮЧЕНО';
+    deviceStatus.textContent = rememberedPort ? 'СОХРАНЁННЫЙ ПОРТ ДОСТУПЕН' : 'ОТКЛЮЧЕНО';
     deviceText.querySelector('strong').textContent = 'M5StickS3';
-    deviceText.querySelector('span').textContent = 'Устройство не подключено';
+    deviceText.querySelector('span').textContent = rememberedPort
+      ? 'Порт сохранён — можно подключить его снова'
+      : 'Устройство отключено';
+    connectBtn.textContent = rememberedPort ? 'Подключить сохранённый M5Stick' : 'Подключить по USB';
     setBusy(false);
-    log('USB-порт освобождён.');
+    log('USB-порт освобождён. Разрешение браузера и сохранённый выбор оставлены.');
   }
 
-  connectBtn.addEventListener('click', async () => {
+  async function connectToPort(portPromise) {
     if (operationBusy) return;
     if (!browserSupport()) return;
     setBusy(true);
     try {
-      const { ESPLoader, Transport } = await loadEsptool();
-      log('Выбери последовательный порт M5StickS3 в системном окне.');
-      const port = await navigator.serial.requestPort();
+      const port = await portPromise;
+      if (!port) throw new Error('USB-порт не выбран.');
       connectedPort = port;
+      rememberPort(port);
+      const { ESPLoader, Transport } = await loadEsptool();
       transport = new Transport(port, true);
       const terminal = {
-        clean() { logBox.textContent = ''; },
+        clean() {},
         writeLine(data) { log(data); },
         write(data) { log(data); },
       };
+      const selectedBaud = Number(baudSelect.value) || 460800;
       loader = new ESPLoader({
         transport,
-        baudrate: 115200,
+        baudrate: selectedBaud,
+        romBaudrate: 115200,
         serialOptions: { bufferSize: 64 * 1024 },
         terminal,
         debugLogging: false,
       });
       deviceStatus.textContent = 'СВЯЗЬ С ESP32…';
-      log('Подключаемся и определяем микросхему…');
+      log('Подключаемся к ROM при 115200 baud; скорость записи: ' + selectedBaud + ' baud.');
       chipName = await loader.main();
       log('Обнаружен чип: ' + chipName);
       if (!/ESP32-S3/i.test(String(chipName))) {
@@ -286,10 +363,11 @@ export async function viewFlasher({ $view, h, icon }) {
       }
       deviceStatus.textContent = 'ESP32-S3 ПОДКЛЮЧЁН';
       deviceText.querySelector('strong').textContent = String(chipName);
-      deviceText.querySelector('span').textContent = 'Порт подключён · готов к проверке и прошивке';
+      deviceText.querySelector('span').textContent = 'Порт подключён · ' + selectedBaud + ' baud · готов к прошивке';
       log('Чип совместим. Можно начинать прошивку.');
       flashBtn.disabled = !manifest;
       connectBtn.textContent = 'Подключено';
+      authorizedPorts = await navigator.serial.getPorts().catch(() => authorizedPorts);
     } catch (error) {
       log('Ошибка подключения: ' + (error.message || error));
       if (transport) {
@@ -299,11 +377,41 @@ export async function viewFlasher({ $view, h, icon }) {
       loader = null;
       connectedPort = null;
       chipName = '';
-      deviceStatus.textContent = 'НЕ ПОДКЛЮЧЕНО';
-      deviceText.querySelector('span').textContent = 'Проверь кабель, порт и режим загрузки';
-      connectBtn.textContent = 'Подключить по USB';
+      deviceStatus.textContent = rememberedPort ? 'СОХРАНЁННЫЙ ПОРТ НЕ ОТКРЫЛСЯ' : 'НЕ ПОДКЛЮЧЕНО';
+      deviceText.querySelector('span').textContent = 'Проверь кабель, режим загрузки и скорость; при необходимости выбери другой порт';
+      connectBtn.textContent = rememberedPort ? 'Повторить подключение' : 'Подключить по USB';
     } finally {
       setBusy(false);
+    }
+  }
+
+  connectBtn.addEventListener('click', () => {
+    if (operationBusy || !browserSupport()) return;
+    const savedPort = rememberedPort &&
+      authorizedPorts.includes(rememberedPort) ? rememberedPort : null;
+    if (savedPort) {
+      log('Используем ранее сохранённый USB-порт.');
+      void connectToPort(Promise.resolve(savedPort));
+    } else {
+      // requestPort() must be invoked synchronously from this click before any await.
+      try {
+        log('Выбери M5StickS3 в системном окне USB-портов.');
+        const requestedPort = navigator.serial.requestPort();
+        void connectToPort(requestedPort);
+      } catch (error) {
+        log('Не удалось открыть список USB-портов: ' + (error.message || error));
+      }
+    }
+  });
+
+  chooseBtn.addEventListener('click', () => {
+    if (operationBusy || !browserSupport()) return;
+    // Keep the permission chooser directly inside the user gesture.
+    try {
+      const requestedPort = navigator.serial.requestPort();
+      void connectToPort(requestedPort);
+    } catch (error) {
+      log('Не удалось открыть список USB-портов: ' + (error.message || error));
     }
   });
 
@@ -380,6 +488,24 @@ export async function viewFlasher({ $view, h, icon }) {
 
   clearLogBtn.addEventListener('click', () => { logBox.textContent = ''; });
   browserSupport();
-  await loadManifest();
+  await Promise.all([loadManifest(), refreshAuthorizedPorts()]);
+  if ('serial' in navigator) {
+    navigator.serial.addEventListener('connect', (event) => {
+      authorizedPorts = [...authorizedPorts.filter((port) => port !== event.port), event.port];
+      refreshAuthorizedPorts();
+      log('USB-устройство подключено к компьютеру.');
+    });
+    navigator.serial.addEventListener('disconnect', (event) => {
+      authorizedPorts = authorizedPorts.filter((port) => port !== event.port);
+      if (connectedPort === event.port && !operationBusy) {
+        transport = null;
+        loader = null;
+        connectedPort = null;
+        deviceStatus.textContent = 'USB ОТКЛЮЧЁН';
+        deviceText.querySelector('span').textContent = 'Устройство отключилось. Сохранённое разрешение осталось в браузере.';
+        setBusy(false);
+      }
+    });
+  }
   setBusy(false);
 }
