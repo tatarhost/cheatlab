@@ -669,43 +669,87 @@ export async function handleAil(request, env) {
     });
   }
 
+  if (method === 'POST' && path === '/api/ail/transcribe') {
+    const who = await actor(request, env);
+    if (!who) return fail(401, 'Войдите в CHEATLAB или передайте x-ail-api-key.');
+    if (who.error) return who.error;
+    if (!env.AI) return fail(503, 'Workers AI binding is not available');
+    const allowed = await env.STORE.throttle('ail-audio:' + who.user.id, 'ai', { cap: 8, windowMs: 60_000 });
+    if (!allowed) return fail(429, 'Слишком много голосовых запросов. Подождите минуту.');
+    const contentType = (request.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('audio/wav')) return fail(415, 'Ожидается WAV PCM mono audio.');
+    const raw = await request.arrayBuffer();
+    if (raw.byteLength < 48 || raw.byteLength > 220_000) return fail(413, 'Аудиозапись должна быть короче пяти секунд.');
+    const model = env.AIL_TRANSCRIPTION_MODEL || '@cf/openai/whisper-large-v3-turbo';
+    try {
+      const result = await env.AI.run(model, {
+        audio: new Uint8Array(raw),
+        task: 'transcribe',
+        language: 'russian',
+      });
+      const transcript = typeof result?.text === 'string' ? result.text
+        : typeof result?.transcription === 'string' ? result.transcription : '';
+      if (!transcript.trim()) return fail(502, 'Не удалось распознать речь.');
+      return json({ text: transcript.trim(), model, provider: 'Cloudflare Workers AI' });
+    } catch (error) {
+      console.error('[ail] transcription failed', String(error?.message || error).slice(0, 400));
+      return fail(502, 'Не удалось распознать аудио в Workers AI.');
+    }
+  }
+
   if (method === 'POST' && path === '/api/ail/chat') {
     const who = await actor(request, env);
     if (!who) return fail(401, 'Войдите в CHEATLAB или передайте x-ail-api-key.');
     if (who.error) return who.error;
     if (!env.AI) return fail(503, 'Workers AI binding is not available');
-    const allowed = await env.STORE.throttle(`ail:${who.user.id}`, 'ai', { cap: 30, windowMs: 60_000 });
+    const allowed = await env.STORE.throttle('ail:' + who.user.id, 'ai', { cap: 20, windowMs: 60_000 });
     if (!allowed) return fail(429, 'Слишком много запросов. Подождите минуту.');
     let payload;
-    try { payload = await readPayload(request); }
+    try { payload = await readPayload(request, 4_800_000); }
     catch { return fail(400, 'Некорректный или слишком большой запрос.'); }
-    const message = str(payload.message, 12_000);
-    if (!message) return fail(400, 'Введите сообщение.');
-    const history = Array.isArray(payload.history) ? payload.history.slice(-10) : [];
+
+    const message = str(payload.message, 8_000);
+    const image = typeof payload.image === 'string' ? payload.image : '';
+    const imageOk = image.length <= 4_600_000
+      && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image);
+    if (!message && !imageOk) return fail(400, 'Добавьте вопрос или фотографию.');
+    if (image && !imageOk) return fail(400, 'Фотография должна быть JPEG, PNG или WebP и не больше 3.5 МБ.');
+
+    const history = Array.isArray(payload.history) ? payload.history.slice(-8) : [];
+    const model = imageOk
+      ? (env.AIL_VISION_MODEL || '@cf/google/gemma-4-26b-a4b-it')
+      : (env.AIL_INFERENCE_MODEL || '@cf/meta/llama-3.1-8b-instruct-fast');
+    const userContent = imageOk
+      ? [
+          { type: 'text', text: (message || 'Кратко опиши фото и помоги разобраться с заданием.') +
+            '\nОтвечай кратко: сначала главное, затем 1–3 коротких пояснения. Не выдумывай детали, которых не видно.' },
+          { type: 'image_url', image_url: { url: image } },
+        ]
+      : (message + '\nОтвечай кратко, понятным русским языком. Сначала дай главный ответ, затем короткое объяснение.');
     const messages = [
-      { role: 'system', content: 'Ты — AIL AI, помощник CHEATLAB. Отвечай на русском или английском в зависимости от языка пользователя. Хорошо помогай с программированием и обычными вопросами. Не утверждай, что ты обученная собственная модель AIL: сейчас используется подключённая базовая модель Cloudflare Workers AI.' },
+      { role: 'system', content: 'Ты — Spisal AI, краткий помощник. Отвечай на языке пользователя. Для учебных вопросов объясняй ход решения коротко, не ограничивайся голым ответом. Не утверждай, что ты обученная модель AIL: сейчас используется подключённая модель Cloudflare Workers AI.' },
       ...history.filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string')
-        .map(x => ({ role: x.role, content: x.content.slice(0, 8000) })),
-      { role: 'user', content: message },
+        .map(x => ({ role: x.role, content: x.content.slice(0, 2_500) })),
+      { role: 'user', content: userContent },
     ];
-    const model = env.AIL_INFERENCE_MODEL || '@cf/meta/llama-3.1-8b-instruct-fast';
     try {
-      const result = await env.AI.run(model, { messages, max_tokens: 1200, temperature: 0.35 });
+      const result = await env.AI.run(model, {
+        messages,
+        max_tokens: 420,
+        temperature: 0.25,
+      });
       const answer = typeof result?.response === 'string' ? result.response
         : typeof result?.output_text === 'string' ? result.output_text
         : typeof result?.result?.response === 'string' ? result.result.response : '';
-      if (!answer) return fail(502, 'Модель вернула пустой ответ.');
-      return json({ answer, model, provider: 'Cloudflare Workers AI', isAilTrainedModel: false });
+      if (!answer.trim()) return fail(502, 'Модель вернула пустой ответ.');
+      return json({ answer: answer.trim(), model, provider: 'Cloudflare Workers AI', isAilTrainedModel: false });
     } catch (error) {
-      const detail = String(error?.message || error || 'unknown inference error').slice(0, 500);
+      const detail = String(error?.message || error || 'unknown inference error').slice(0, 400);
       console.error('[ail] inference failed', JSON.stringify({
         model, name: error?.name || 'Error', message: detail,
-        status: error?.status || error?.statusCode || null,
-        code: error?.code || null,
+        status: error?.status || error?.statusCode || null, code: error?.code || null,
       }));
-      return fail(502, 'Cloudflare Workers AI не смог выполнить запрос.', {
-        model, reason: detail,
-      });
+      return fail(502, 'Cloudflare Workers AI не смог выполнить запрос.', { model, reason: detail });
     }
   }
 

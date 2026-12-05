@@ -2,8 +2,11 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
+#include <Preferences.h>
 #include <M5Unified.h>
 #include <esp_system.h>
+#include <esp_netif.h>
+#include <lwip/inet.h>
 #include <vector>
 #include "webui.h"
 #include "os_version.h"
@@ -15,6 +18,26 @@ static const IPAddress AP_MASK(255, 255, 255, 0);
 static const char *OS_VERSION = SPISAL_OS_VERSION;
 
 WebServer server(80);
+DNSServer portalDns;
+Preferences settingsStore;
+
+String upstreamSsid;
+String upstreamPassword;
+bool upstreamReady = false;
+bool natEnabled = false;
+
+static constexpr uint32_t MIC_SAMPLE_RATE = 16000;
+static constexpr size_t MIC_MAX_SAMPLES = 80000; // 5 seconds
+static int16_t micBlock[512];
+std::vector<int16_t> micPcm;
+bool micActive = false;
+bool micClipReady = false;
+
+bool easterEggPrompt = false;
+bool easterEggUnlocked = false;
+uint32_t secretHoldStarted = 0;
+uint32_t buttonAHoldStarted = 0;
+bool buttonALongHandled = false;
 
 String answerText = "Подключись к Wi-Fi SPISAL-OS и открой http://192.168.4.1";
 bool needsRedraw = true;
@@ -138,6 +161,9 @@ static void renderDisplay() {
   M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
   M5.Display.setCursor(7, 23);
   M5.Display.printf("PAGE %u/%u", (unsigned)(currentPage + 1), (unsigned)pageCount());
+  M5.Display.setTextColor(micActive ? TFT_RED : TFT_DARKGREY, TFT_BLACK);
+  M5.Display.setCursor(M5.Display.width() - 54, 23);
+  M5.Display.print(micActive ? "MIC ON" : "MIC OFF");
 
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
   const int linesPerPage = max(1, (M5.Display.height() - 48) / 17);
@@ -152,6 +178,211 @@ static void renderDisplay() {
   M5.Display.setCursor(7, M5.Display.height() - 15);
   M5.Display.print("A: PREV       B: NEXT");
   needsRedraw = false;
+}
+
+
+static void setApDns(esp_netif_dns_info_t dns) {
+  esp_netif_t *apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  if (!apNetif) {
+    Serial.println("[SPISAL] AP netif not found while setting DNS");
+    return;
+  }
+  esp_netif_dhcps_stop(apNetif);
+  const esp_err_t dnsResult = esp_netif_set_dns_info(apNetif, ESP_NETIF_DNS_MAIN, &dns);
+  const esp_err_t optionResult = esp_netif_dhcps_option(
+    apNetif, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &dns, sizeof(dns));
+  const esp_err_t dhcpResult = esp_netif_dhcps_start(apNetif);
+  Serial.printf("[SPISAL] AP DNS=%s DHCP option=%s DHCP=%s\n",
+    esp_err_to_name(dnsResult), esp_err_to_name(optionResult), esp_err_to_name(dhcpResult));
+}
+
+static bool enableInternetUplink() {
+  esp_netif_t *apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  esp_netif_t *staNetif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  if (!apNetif || !staNetif) {
+    Serial.println("[SPISAL] Internet sharing: Wi-Fi netif not found");
+    return false;
+  }
+
+  const esp_err_t natResult = esp_netif_napt_enable(apNetif);
+  if (natResult != ESP_OK) {
+    Serial.printf("[SPISAL] NAPT unavailable: %s\n", esp_err_to_name(natResult));
+    return false;
+  }
+
+  esp_netif_dns_info_t dns = {};
+  const esp_err_t dnsResult = esp_netif_get_dns_info(staNetif, ESP_NETIF_DNS_MAIN, &dns);
+  if (dnsResult != ESP_OK) {
+    esp_netif_napt_disable(apNetif);
+    Serial.printf("[SPISAL] Could not read upstream DNS: %s\n", esp_err_to_name(dnsResult));
+    return false;
+  }
+
+  esp_netif_set_default_netif(staNetif);
+  setApDns(dns);
+  portalDns.stop();
+  Serial.println("[SPISAL] Internet sharing enabled: AP clients route through Wi-Fi STA");
+  return true;
+}
+
+static void restoreLocalPortal() {
+  if (natEnabled) {
+    esp_netif_t *apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    if (apNetif) esp_netif_napt_disable(apNetif);
+    natEnabled = false;
+  }
+  esp_netif_t *apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  if (apNetif) esp_netif_set_default_netif(apNetif);
+  esp_netif_dns_info_t dns = {};
+  dns.ip.type = ESP_IPADDR_TYPE_V4;
+  ip4addr_aton("192.168.4.1", &dns.ip.u_addr.ip4);
+  setApDns(dns);
+  portalDns.start(53, "*", AP_IP);
+  upstreamReady = false;
+  Serial.println("[SPISAL] Local captive portal DNS enabled");
+}
+
+static void startMicCapture() {
+  if (micActive) return;
+  micPcm.clear();
+  micPcm.reserve(MIC_MAX_SAMPLES);
+  micClipReady = false;
+  M5.Mic.begin();
+  delay(40);
+  if (!M5.Mic.isEnabled()) {
+    Serial.println("[SPISAL] microphone start failed");
+    answerText = "Микрофон не запустился. Проверь M5StickS3.";
+    needsRedraw = true;
+    return;
+  }
+  micActive = true;
+  answerText = "MIC ON\nГовори до 5 секунд.\nУдержи A ещё раз, чтобы закончить.";
+  currentPage = 0;
+  needsRedraw = true;
+  Serial.println("[SPISAL] microphone enabled by explicit user action");
+}
+
+static void stopMicCapture() {
+  if (!micActive) return;
+  M5.Mic.end();
+  micActive = false;
+  micClipReady = !micPcm.empty();
+  answerText = micClipReady
+    ? "Голос записан.\nОтправляю на распознавание..."
+    : "Запись не получилась. Попробуй ещё раз.";
+  currentPage = 0;
+  needsRedraw = true;
+  Serial.printf("[SPISAL] microphone stopped; samples=%u\n", (unsigned)micPcm.size());
+}
+
+static void toggleMicCapture() {
+  if (micActive) stopMicCapture();
+  else startMicCapture();
+}
+
+static void captureMicBlock() {
+  if (!micActive) return;
+  if (M5.Mic.record(micBlock, 512, MIC_SAMPLE_RATE)) {
+    const size_t available = MIC_MAX_SAMPLES - micPcm.size();
+    const size_t count = min((size_t)512, available);
+    for (size_t i = 0; i < count; ++i) micPcm.push_back(micBlock[i]);
+    if (micPcm.size() >= MIC_MAX_SAMPLES) stopMicCapture();
+  }
+}
+
+static void appendLe16(std::vector<uint8_t> &out, uint16_t value) {
+  out.push_back((uint8_t)(value & 0xff));
+  out.push_back((uint8_t)((value >> 8) & 0xff));
+}
+
+static void appendLe32(std::vector<uint8_t> &out, uint32_t value) {
+  out.push_back((uint8_t)(value & 0xff));
+  out.push_back((uint8_t)((value >> 8) & 0xff));
+  out.push_back((uint8_t)((value >> 16) & 0xff));
+  out.push_back((uint8_t)((value >> 24) & 0xff));
+}
+
+static std::vector<uint8_t> buildMicWav() {
+  std::vector<uint8_t> wav;
+  const uint32_t dataBytes = (uint32_t)(micPcm.size() * sizeof(int16_t));
+  wav.reserve(44 + dataBytes);
+  wav.insert(wav.end(), {'R','I','F','F'});
+  appendLe32(wav, 36 + dataBytes);
+  wav.insert(wav.end(), {'W','A','V','E','f','m','t',' '});
+  appendLe32(wav, 16);
+  appendLe16(wav, 1);
+  appendLe16(wav, 1);
+  appendLe32(wav, MIC_SAMPLE_RATE);
+  appendLe32(wav, MIC_SAMPLE_RATE * 2);
+  appendLe16(wav, 2);
+  appendLe16(wav, 16);
+  wav.insert(wav.end(), {'d','a','t','a'});
+  appendLe32(wav, dataBytes);
+  const uint8_t *raw = reinterpret_cast<const uint8_t *>(micPcm.data());
+  wav.insert(wav.end(), raw, raw + dataBytes);
+  return wav;
+}
+
+static void handleWifiConfig() {
+  String ssid = server.arg("ssid");
+  String password = server.arg("password");
+  ssid.trim();
+  if (!ssid.length() || ssid.length() > 32 || password.length() > 63
+      || (password.length() > 0 && password.length() < 8)) {
+    server.send(400, "application/json; charset=utf-8",
+      "{\"ok\":false,\"error\":\"Проверь имя сети и пароль (пароль от 8 символов).\"}");
+    return;
+  }
+  settingsStore.putString("up_ssid", ssid);
+  settingsStore.putString("up_pass", password);
+  upstreamSsid = ssid;
+  upstreamPassword = password;
+  upstreamReady = false;
+  natEnabled = false;
+  WiFi.disconnect(false, false);
+  WiFi.begin(upstreamSsid.c_str(), upstreamPassword.c_str());
+  server.send(202, "application/json; charset=utf-8",
+    "{\"ok\":true,\"message\":\"Подключаюсь к сети. Точка SPISAL-OS останется включённой.\"}");
+  Serial.printf("[SPISAL] connecting upstream Wi-Fi SSID=%s\n", upstreamSsid.c_str());
+}
+
+static void handleWifiClear() {
+  settingsStore.remove("up_ssid");
+  settingsStore.remove("up_pass");
+  upstreamSsid = "";
+  upstreamPassword = "";
+  if (WiFi.status() == WL_CONNECTED) WiFi.disconnect(false, false);
+  restoreLocalPortal();
+  server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+}
+
+static void handleMicToggle() {
+  toggleMicCapture();
+  server.send(200, "application/json; charset=utf-8",
+    micActive ? "{\"ok\":true,\"micActive\":true}" : "{\"ok\":true,\"micActive\":false}");
+}
+
+static void handleMicClip() {
+  if (!micClipReady || micPcm.empty()) {
+    server.send(409, "application/json; charset=utf-8", "{\"error\":\"no recording ready\"}");
+    return;
+  }
+  std::vector<uint8_t> wav = buildMicWav();
+  WiFiClient client = server.client();
+  server.sendHeader("Content-Disposition", "inline; filename=spisal-voice.wav");
+  server.setContentLength(wav.size());
+  server.send(200, "audio/wav", "");
+  size_t sent = 0;
+  while (sent < wav.size() && client.connected()) {
+    const size_t n = client.write(wav.data() + sent, wav.size() - sent);
+    if (!n) break;
+    sent += n;
+    delay(0);
+  }
+  Serial.printf("[SPISAL] delivered microphone WAV bytes=%u/%u\n",
+    (unsigned)sent, (unsigned)wav.size());
+  micClipReady = false;
+  micPcm.clear();
 }
 
 static void addCorsHeaders() {
@@ -175,7 +406,12 @@ static void handleStatus() {
   json += wifiReady ? "true" : "false";
   json += ",\"connected\":";
   json += clients > 0 ? "true" : "false";
-  json += ",\"clients\":" + String(clients) + "}";
+  json += ",\"clients\":" + String(clients);
+  json += ",\"ssid\":\"SPISAL-OS\"";
+  json += ",\"staConnected\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false");
+  json += ",\"upstreamIp\":\"" + WiFi.localIP().toString() + "\"";
+  json += ",\"micActive\":" + String(micActive ? "true" : "false");
+  json += ",\"micReady\":" + String(micClipReady ? "true" : "false") + "}";
   server.send(200, "application/json; charset=utf-8", json);
 }
 
@@ -270,21 +506,45 @@ void setup() {
   // Start the access point only after the display has shown a visible boot
   // state. No captive DNS server is needed; open http://192.168.4.1 directly.
   Serial.println("[SPISAL] starting Wi-Fi AP");
-  WiFi.mode(WIFI_AP);
+  WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  settingsStore.begin("spisal-os", false);
+  upstreamSsid = settingsStore.getString("up_ssid", "");
+  upstreamPassword = settingsStore.getString("up_pass", "");
   bootStep("STARTING WI-FI", "Preparing access point", 38);
 
   const bool configOk = WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);
-  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 1);
-  Serial.printf("[SPISAL] AP config=%s, AP start=%s\n",
+  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 4);
+  Serial.printf("[SPISAL] AP config=%s, AP start=%s, SSID=%s, IP=%s\n",
                 configOk ? "OK" : "FAILED",
-                wifiReady ? "OK" : "FAILED");
+                wifiReady ? "OK" : "FAILED",
+                AP_SSID, WiFi.softAPIP().toString().c_str());
+  if (wifiReady) {
+    portalDns.start(53, "*", AP_IP);
+    Serial.println("[SPISAL] captive portal DNS started");
+  }
+  if (upstreamSsid.length()) {
+    Serial.printf("[SPISAL] saved uplink found: %s\n", upstreamSsid.c_str());
+    WiFi.begin(upstreamSsid.c_str(), upstreamPassword.c_str());
+  }
   bootStep("WI-FI INITIALIZED",
            wifiReady ? "Access point is ready" : "Access point start failed",
            72);
 
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/generate_204", HTTP_GET, handleRoot);
+  server.on("/gen_204", HTTP_GET, handleRoot);
+  server.on("/hotspot-detect.html", HTTP_GET, handleRoot);
+  server.on("/library/test/success.html", HTTP_GET, handleRoot);
+  server.on("/connecttest.txt", HTTP_GET, handleRoot);
+  server.on("/ncsi.txt", HTTP_GET, handleRoot);
+  server.on("/redirect", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/wifi", HTTP_POST, handleWifiConfig);
+  server.on("/api/wifi/clear", HTTP_POST, handleWifiClear);
+  server.on("/api/mic/toggle", HTTP_POST, handleMicToggle);
+  server.on("/api/mic/clip", HTTP_GET, handleMicClip);
   server.on("/api/text", HTTP_POST, handleText);
   server.on("/api/clear", HTTP_POST, handleClear);
   server.on("/api/text", HTTP_OPTIONS, handleOptions);
@@ -310,6 +570,19 @@ void setup() {
 void loop() {
   M5.update();
 
+  if (WiFi.status() == WL_CONNECTED && !upstreamReady) {
+    upstreamReady = true;
+    natEnabled = enableInternetUplink();
+    if (!natEnabled) {
+      upstreamReady = false;
+      Serial.println("[SPISAL] uplink connected but internet sharing could not be enabled; local portal stays active");
+    }
+  } else if (WiFi.status() != WL_CONNECTED && upstreamReady) {
+    restoreLocalPortal();
+  }
+
+  if (!upstreamReady) portalDns.processNextRequest();
+
   if (safeMode) {
     // Keep the diagnostic screen stable; no network or dynamic UI work runs.
     delay(10);
@@ -318,14 +591,60 @@ void loop() {
 
   if (serverReady) server.handleClient();
 
-  if (M5.BtnA.wasPressed() && currentPage > 0) {
-    currentPage--;
+  // A short A press turns the page. A deliberate 1.2 s hold toggles the
+  // on-device microphone. It is always OFF after boot.
+  const bool aPressed = M5.BtnA.isPressed();
+  const bool bPressed = M5.BtnB.isPressed();
+  if (aPressed && !bPressed) {
+    if (!buttonAHoldStarted) buttonAHoldStarted = millis();
+    if (!buttonALongHandled && millis() - buttonAHoldStarted >= 1200) {
+      if (!easterEggPrompt) toggleMicCapture();
+      buttonALongHandled = true;
+    }
+  } else if (!aPressed && buttonAHoldStarted) {
+    if (easterEggPrompt && !buttonALongHandled) {
+      easterEggPrompt = false;
+      easterEggUnlocked = true;
+      answerText = "SPISAL / NULL MODE\nYou found the quiet room.\nNo sound. No shortcuts. Just you.";
+      currentPage = 0;
+      needsRedraw = true;
+    } else if (!buttonALongHandled && !easterEggPrompt && currentPage > 0) {
+      currentPage--;
+      needsRedraw = true;
+    }
+    buttonAHoldStarted = 0;
+    buttonALongHandled = false;
+  }
+
+  // A+B held for 8 seconds only opens a confirmation prompt. A confirms,
+  // B cancels. There is no audio or speaker output.
+  if (aPressed && bPressed) {
+    if (!secretHoldStarted) secretHoldStarted = millis();
+    if (!easterEggPrompt && !easterEggUnlocked
+        && millis() - secretHoldStarted >= 8000) {
+      easterEggPrompt = true;
+      answerText = "SECRET FOUND\nRelease buttons, then tap A.\nTap B to cancel.";
+      currentPage = 0;
+      needsRedraw = true;
+      Serial.println("[SPISAL] Easter egg confirmation requested");
+    }
+  } else {
+    secretHoldStarted = 0;
+  }
+
+  if (easterEggPrompt && M5.BtnB.wasPressed()) {
+    easterEggPrompt = false;
+    answerText = "Easter egg cancelled.";
     needsRedraw = true;
   }
-  if (M5.BtnB.wasPressed() && currentPage + 1 < pageCount()) {
+
+  if (!easterEggPrompt && !easterEggUnlocked && M5.BtnB.wasPressed()
+      && currentPage + 1 < pageCount()) {
     currentPage++;
     needsRedraw = true;
   }
+
+  captureMicBlock();
   if (needsRedraw) renderDisplay();
-  delay(5);
+  delay(2);
 }
