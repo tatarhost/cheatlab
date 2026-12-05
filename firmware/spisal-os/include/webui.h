@@ -42,7 +42,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 <body>
 <main>
 <header>
-  <div><div class="brand">SPISAL OS</div><div class="sub">M5STICKS3 · PRIVATE AI TERMINAL</div></div>
+  <div><div class="brand">SPISAL OS</div><div class="sub">M5STICKS3 · NO-KEY AI TERMINAL</div></div>
   <div class="status" id="status">CONNECTING…</div>
 </header>
 
@@ -95,18 +95,9 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </section>
 </div>
 
-<section class="card">
-  <details>
-    <summary>НАСТРОЙКА AIL API KEY</summary>
-    <label for="key">Личный API-ключ CHEATLAB AIL</label>
-    <input id="key" type="password" autocomplete="off" placeholder="ail_…">
-    <div class="row"><button class="secondary" id="saveKey">СОХРАНИТЬ КЛЮЧ НА ТЕЛЕФОНЕ</button></div>
-    <p class="hint">Нужен один личный ключ из раздела AIL AI → API Keys в CHEATLAB. Он хранится только в браузере телефона и не записывается в прошивку. Endpoint и модель уже настроены через CHEATLAB Workers AI.</p>
-  </details>
-</section>
 
 <footer>
-  SPISAL OS 1.11 · AI использует интернет и ваш личный AIL API key. Фото и голос отправляются в CHEATLAB Workers AI только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.12 · AI работает без входа в CHEATLAB и без личного API-ключа. Фото и голос отправляются только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
@@ -115,20 +106,12 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 'use strict';
 const WORKER='https://cheatlab.tatarhost.workers.dev';
 const $=id=>document.getElementById(id);
-let apiKey='';
 let imageData=null;
 let history=[];
 let micClipProcessing=false;
 let lastMicReady=false;
-try{apiKey=localStorage.getItem('spisal.ail.api-key')||'';}catch(_){}
-$('key').value=apiKey;
 function toast(message){$('toast').textContent=message;}
 function escText(value){return String(value||'').trim();}
-function apiHeaders(extra){
-  const headers=Object.assign({},extra||{});
-  if(apiKey)headers['x-ail-api-key']=apiKey;
-  return headers;
-}
 async function localPost(path,body,contentType){
   const response=await fetch(path,{method:'POST',headers:contentType?{'Content-Type':contentType}:{},body:body});
   if(!response.ok)throw new Error('ESP HTTP '+response.status);
@@ -186,13 +169,12 @@ $('photo').addEventListener('change',async()=>{
   }catch(error){toast(error.message);}
 });
 async function askAI(message,photo){
-  if(!apiKey){toast('Сначала добавь личный AIL API key в настройках ниже.');document.querySelector('details').open=true;return;}
   const button=$('ask');button.disabled=true;
-  toast(photo?'Анализирую фотографию…':'Отправляю вопрос в AIL…');
+  toast(photo?'Gemma 4 анализирует фотографию…':'Отправляю вопрос в Spisal AI…');
   try{
-    const response=await fetch(WORKER+'/api/ail/chat',{
+    const response=await fetch(WORKER+'/api/spisal/chat',{
       method:'POST',
-      headers:apiHeaders({'Content-Type':'application/json'}),
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8)})
     });
     const data=await response.json().catch(()=>({}));
@@ -214,11 +196,6 @@ $('clear').addEventListener('click',async()=>{
   imageData=null;$('photo').value='';$('preview').style.display='none';
   try{await localPost('/api/clear','','');}catch(_){}
   toast('Поле очищено.');
-});
-$('saveKey').addEventListener('click',()=>{
-  apiKey=$('key').value.trim();
-  try{localStorage.setItem('spisal.ail.api-key',apiKey);}catch(_){}
-  toast(apiKey?'AIL API key сохранён на телефоне.':'Ключ удалён.');
 });
 $('micToggle').addEventListener('click',async()=>{
   try{
@@ -248,7 +225,6 @@ $('clearWifi').addEventListener('click',async()=>{
 });
 async function processMicClip(){
   if(micClipProcessing)return;
-  if(!apiKey){toast('Чтобы отправить голос в AI, сначала добавь AIL API key.');document.querySelector('details').open=true;return;}
   micClipProcessing=true;
   $('micProcess').disabled=true;
   try{
@@ -256,9 +232,9 @@ async function processMicClip(){
     if(!clipResponse.ok)throw new Error('Запись пока не готова.');
     const clip=await clipResponse.blob();
     toast('Распознаю голос…');
-    const transcriptResponse=await fetch(WORKER+'/api/ail/transcribe',{
+    const transcriptResponse=await fetch(WORKER+'/api/spisal/transcribe',{
       method:'POST',
-      headers:apiHeaders({'Content-Type':'audio/wav'}),
+      headers:{'Content-Type':'audio/wav'},
       body:clip
     });
     const transcriptData=await transcriptResponse.json().catch(()=>({}));
