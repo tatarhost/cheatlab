@@ -324,6 +324,16 @@ export async function handleAil(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+  if (method === 'GET' && path === '/api/spisal/status') {
+    return json({
+      ok: true,
+      provider: 'Cloudflare Workers AI',
+      model: env.SPISAL_MODEL || '@cf/google/gemma-4-26b-a4b-it',
+      vision: !!env.AI,
+      transcription: !!env.AI,
+    });
+  }
+
 
   // Public Spisal AI endpoints: no CHEATLAB account and no user API key.
   // Abuse is limited per source IP and globally before invoking Workers AI.
