@@ -11,7 +11,7 @@ static const char *AP_SSID = "SPISAL-OS";
 static const char *AP_PASSWORD = "s3study88";
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-static const char *OS_VERSION = "1.4";
+static const char *OS_VERSION = "1.5";
 
 WebServer server(80);
 DNSServer dnsServer;
@@ -221,15 +221,10 @@ void setup() {
   Serial.printf("[SPISAL OS %s] boot\n", OS_VERSION);
   Serial.printf("[SPISAL] reset reason=%d\n", (int)esp_reset_reason());
 
-  // Use the official M5Unified path with BOARD_ID=26 fixed at compile time.
-  // Unused peripherals are disabled so the first boot only initializes
-  // the LCD, buttons and power needed by this OS.
+  // Match M5Stack's official StickS3 Arduino quick-start:
+  // use the board's normal M5Unified auto-detection and default config.
+  // Do not force BOARD_ID or override power/peripheral initialization.
   auto cfg = M5.config();
-  cfg.internal_mic = false;
-  cfg.internal_spk = false;
-  cfg.internal_imu = false;
-  cfg.internal_rtc = false;
-  cfg.output_power = false;
   M5.begin(cfg);
 
   M5.Display.setRotation(1);
