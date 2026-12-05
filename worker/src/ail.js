@@ -351,7 +351,7 @@ export async function handleAil(request, env) {
       ? [
           { type: 'text', text: (message || 'Опиши фотографию и ответь на вопрос по ней.') +
             '\nОтвечай кратко и по-русски. Сначала главное, затем короткое объяснение. Не придумывай детали, которых не видно.' },
-          { type: 'image_url', image_url: { url: image } },
+          { type: 'image', image },
         ]
       : (message + '\nОтвечай кратко и понятным русским языком.');
     const messages = [
