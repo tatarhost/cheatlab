@@ -98,6 +98,10 @@ export async function viewFlasher({ $view, h, icon }) {
 
   const partsList = node('div', 'sp-flash-parts');
   firmwareCard.append(partsList);
+  const firmwareDownload = node('a', 'btn btn-ghost', 'Скачать полный BIN');
+  firmwareDownload.hidden = true;
+  firmwareDownload.setAttribute('download', 'spisal-os.bin');
+  firmwareCard.append(firmwareDownload);
 
   const eraseLabel = node('label', 'sp-flash-erase');
   const eraseCheckbox = document.createElement('input');
@@ -140,8 +144,9 @@ export async function viewFlasher({ $view, h, icon }) {
   guide.append(node('strong', '', 'Перед началом'));
   const guideList = node('ol', '');
   [
-    'Используй USB-C кабель с передачей данных, а не только зарядный.',
-    'Открой CHEATLAB в Chrome или Edge и разреши доступ к последовательному порту.',
+    'Подключи USB-C кабель с передачей данных.',
+    'Удерживай боковую кнопку Power примерно 2 секунды; отпусти её, когда зелёный индикатор начнёт мигать — это Download Mode.',
+    'Открой CHEATLAB в браузере с Web Serial и выбери USB-порт M5StickS3.',
     'Закрой Arduino IDE, Serial Monitor и другие программы, которые могут занять COM-порт.',
     'Не отключай устройство во время записи. После завершения оно перезапустится.',
   ].forEach((item) => guideList.append(node('li', '', item)));
@@ -227,6 +232,7 @@ export async function viewFlasher({ $view, h, icon }) {
     disconnectBtn.disabled = busy || !connectedPort;
     flashBtn.disabled = busy || !loader || !manifest || !connectedPort;
     eraseCheckbox.disabled = busy;
+    baudSelect.disabled = busy || Boolean(connectedPort);
   }
 
   function browserSupport() {
@@ -271,20 +277,19 @@ export async function viewFlasher({ $view, h, icon }) {
       if (data.product !== 'M5StickS3' || data.chip !== 'ESP32-S3') {
         throw new Error('Манифест не соответствует M5StickS3 / ESP32-S3.');
       }
-      if (!Array.isArray(data.files) || data.files.length !== 4) {
-        throw new Error('Неполный комплект прошивки: ожидались 4 бинарных файла.');
+      if (data.format !== 'merged-bin' || !Array.isArray(data.files) || data.files.length !== 1) {
+        throw new Error('Нужен единый полный образ Spisal OS (.bin). Обнови страницу и дождись новой сборки.');
       }
-      const required = new Set([0x0000, 0x8000, 0xe000, 0x10000]);
-      for (const part of data.files) {
-        if (!required.has(Number(part.address))) throw new Error('Неожиданный адрес файла ' + part.file);
-        required.delete(Number(part.address));
+      if (Number(data.files[0].address) !== 0x0000 || data.files[0].file !== 'spisal-os.bin') {
+        throw new Error('Некорректный адрес или имя полного BIN-образа.');
       }
-      if (required.size) throw new Error('В комплекте не хватает системных образов.');
       manifest = data;
       firmwareStatus.textContent = 'СБОРКА ДОСТУПНА';
       firmwareVersion.textContent = (data.version || 'Spisal OS') + ' · ' + (data.build || 'latest');
       renderParts();
-      log('Найдена сборка ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
+      firmwareDownload.href = new URL(data.files[0].file, new URL(MANIFEST_PATH, document.baseURI)).href;
+      firmwareDownload.hidden = false;
+      log('Найдена единая полная сборка ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
       flashBtn.disabled = !loader || operationBusy;
       return true;
     } catch (error) {
@@ -370,6 +375,7 @@ export async function viewFlasher({ $view, h, icon }) {
       authorizedPorts = await navigator.serial.getPorts().catch(() => authorizedPorts);
     } catch (error) {
       log('Ошибка подключения: ' + (error.message || error));
+      log('Проверь Download Mode: USB подключён, удерживай боковую Power до мигания зелёного LED и отпусти. Для проверки выбери 115200 baud.');
       if (transport) {
         try { await transport.disconnect(); } catch {}
       }
@@ -433,7 +439,7 @@ export async function viewFlasher({ $view, h, icon }) {
       for (const part of manifest.files) {
         const fileUrl = new URL(part.file, base);
         const response = await fetch(fileUrl, { cache: 'no-store' });
-        if (!response.ok) throw new Error('Не удалось загрузить ' + part.file + ' (HTTP ' + response.status + ').');
+        if (!response.ok) throw new Error('Не удалось загрузить полный BIN ' + part.file + ' (HTTP ' + response.status + ').');
         const data = new Uint8Array(await response.arrayBuffer());
         if (!data.length) throw new Error('Файл ' + part.file + ' пустой.');
         if (part.size && data.byteLength !== Number(part.size)) {
@@ -467,7 +473,7 @@ export async function viewFlasher({ $view, h, icon }) {
         },
       });
       setProgress(100, 'Проверка завершена');
-      log('Запись завершена. esptool-js проверил записанные образы.');
+      log('Единый BIN записан. esptool-js выполнил проверку записи.');
       try {
         await loader.after('hard_reset');
         log('Устройство перезапущено.');

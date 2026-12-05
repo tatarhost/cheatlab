@@ -7,17 +7,68 @@
 #include "webui.h"
 
 static const char *AP_SSID = "SPISAL-OS";
-static const char *AP_PASSWORD = "s3study88"; // Change this before sharing the firmware.
+static const char *AP_PASSWORD = "s3study88";
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
+static const char *OS_VERSION = "1.1";
 
 WebServer server(80);
 DNSServer dnsServer;
 
 String answerText = "Подключись к Wi-Fi SPISAL-OS и открой http://192.168.4.1";
 bool needsRedraw = true;
+bool wifiReady = false;
 size_t currentPage = 0;
 std::vector<String> wrappedLines;
+
+static void drawBootScreen(const char *stage, int progress, const char *detail) {
+  const int width = M5.Display.width();
+  const int height = M5.Display.height();
+  const int safeProgress = constrain(progress, 0, 100);
+
+  M5.Display.fillScreen(TFT_BLACK);
+  M5.Display.setFont(&fonts::efontJA_16);
+  M5.Display.setTextSize(1.0f);
+  M5.Display.setTextWrap(false);
+
+  M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
+  M5.Display.setCursor(10, 9);
+  M5.Display.print("SPISAL OS");
+
+  M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+  M5.Display.setCursor(10, 34);
+  M5.Display.print(stage);
+
+  M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
+  M5.Display.setCursor(10, 53);
+  M5.Display.print(detail);
+
+  const int barX = 10;
+  const int barY = min(78, height - 46);
+  const int barW = max(20, width - 20);
+  M5.Display.drawRect(barX, barY, barW, 9, TFT_DARKGREY);
+  const int fillW = max(0, (barW - 4) * safeProgress / 100);
+  if (fillW > 0) M5.Display.fillRect(barX + 2, barY + 2, fillW, 5, TFT_CYAN);
+
+  M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+  M5.Display.setCursor(10, barY + 15);
+  M5.Display.printf("BOOT %u%%", (unsigned)safeProgress);
+
+  M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
+  M5.Display.setCursor(10, height - 15);
+  M5.Display.printf("M5STICKS3  /  V%s", OS_VERSION);
+}
+
+static void bootStep(const char *stage, const char *detail, int targetProgress) {
+  static int currentProgress = 0;
+  const int target = constrain(targetProgress, currentProgress, 100);
+  for (int p = currentProgress; p <= target; p += 5) {
+    drawBootScreen(stage, p, detail);
+    delay(22);
+  }
+  if (currentProgress != target) drawBootScreen(stage, target, detail);
+  currentProgress = target;
+}
 
 static int utf8UnitLength(uint8_t c) {
   if ((c & 0x80) == 0) return 1;
@@ -30,7 +81,6 @@ static int utf8UnitLength(uint8_t c) {
 static void wrapText() {
   wrappedLines.clear();
   String line;
-  int count = 0;
   M5.Display.setFont(&fonts::efontJA_16);
   M5.Display.setTextSize(1.0f);
   const int maxWidth = M5.Display.width() - 14;
@@ -43,25 +93,22 @@ static void wrapText() {
     if (unit == "\n") {
       wrappedLines.push_back(line);
       line = "";
-      count = 0;
       continue;
     }
 
     if (line.length() && M5.Display.textWidth(line + unit) > maxWidth) {
       wrappedLines.push_back(line);
       line = unit;
-      count = 1;
     } else {
       line += unit;
-      count++;
     }
   }
   if (line.length() || wrappedLines.empty()) wrappedLines.push_back(line);
   if (wrappedLines.size() > 600) wrappedLines.resize(600);
 
   const int linesPerPage = max(1, (M5.Display.height() - 48) / 17);
-  const size_t pageCount = max((size_t)1, (wrappedLines.size() + linesPerPage - 1) / linesPerPage);
-  if (currentPage >= pageCount) currentPage = pageCount - 1;
+  const size_t pages = max((size_t)1, (wrappedLines.size() + linesPerPage - 1) / linesPerPage);
+  if (currentPage >= pages) currentPage = pages - 1;
 }
 
 static size_t pageCount() {
@@ -84,7 +131,6 @@ static void renderDisplay() {
   M5.Display.printf("PAGE %u/%u", (unsigned)(currentPage + 1), (unsigned)pageCount());
 
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
-  M5.Display.setCursor(7, 43);
   const int linesPerPage = max(1, (M5.Display.height() - 48) / 17);
   const size_t first = currentPage * linesPerPage;
   const size_t last = min(wrappedLines.size(), first + linesPerPage);
@@ -113,9 +159,14 @@ static void handleRoot() {
 
 static void handleStatus() {
   addCorsHeaders();
-  String json = "{\"device\":\"M5StickS3\",\"name\":\"Spisal OS\",\"ip\":\"192.168.4.1\",\"connected\":";
-  json += WiFi.softAPgetStationNum() > 0 ? "true" : "false";
-  json += ",\"clients\":" + String(WiFi.softAPgetStationNum()) + "}";
+  const uint8_t clients = WiFi.softAPgetStationNum();
+  String json = "{\"device\":\"M5StickS3\",\"name\":\"Spisal OS\",\"version\":\"";
+  json += OS_VERSION;
+  json += "\",\"ip\":\"192.168.4.1\",\"ready\":";
+  json += wifiReady ? "true" : "false";
+  json += ",\"connected\":";
+  json += clients > 0 ? "true" : "false";
+  json += ",\"clients\":" + String(clients) + "}";
   server.send(200, "application/json; charset=utf-8", json);
 }
 
@@ -161,20 +212,23 @@ void setup() {
   M5.begin(cfg);
   M5.Display.setRotation(1);
   M5.Display.setBrightness(160);
-  M5.Display.fillScreen(TFT_BLACK);
-  M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
-  M5.Display.setFont(&fonts::efontJA_16);
-  M5.Display.setTextSize(1.0f);
-  M5.Display.setCursor(10, 28);
-  M5.Display.println("SPISAL OS");
-  M5.Display.setCursor(10, 52);
-  M5.Display.println("Starting Wi-Fi...");
 
+  bootStep("STARTING SYSTEM", "Initializing M5StickS3", 15);
+
+  WiFi.mode(WIFI_OFF);
+  delay(80);
   WiFi.mode(WIFI_AP);
-  WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);
-  bool apOk = WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 4);
+  WiFi.setSleep(false);
+  bootStep("STARTING WI-FI", "Preparing access point", 38);
 
-  dnsServer.start(53, "*", AP_IP);
+  const bool configOk = WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);
+  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 4);
+  bootStep("WI-FI INITIALIZED", wifiReady ? "Access point is ready" : "Access point start failed", 72);
+
+  if (wifiReady) {
+    dnsServer.start(53, "*", AP_IP);
+  }
+
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/text", HTTP_POST, handleText);
@@ -184,9 +238,12 @@ void setup() {
   server.onNotFound(handleNotFound);
   server.begin();
 
-  answerText = apOk
-    ? "Wi-Fi готов.\nСеть: SPISAL-OS\nПароль: s3study88\nСайт: 192.168.4.1"
-    : "Не удалось запустить Wi-Fi точку.";
+  bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
+  answerText = wifiReady
+    ? "Spisal OS 1.1 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
+    : "Spisal OS запущена, но Wi-Fi не стартовал.\nПерезагрузи M5StickS3 и проверь питание.";
+  bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR", wifiReady ? "Open 192.168.4.1 on phone" : "Restart the device", 100);
+  delay(650);
   needsRedraw = true;
 }
 

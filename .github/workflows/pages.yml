@@ -66,28 +66,42 @@ jobs:
               ("boot_app0.bin", "Arduino OTA data init", 0xE000),
               ("firmware.bin", "Spisal OS application", 0x10000),
           ]
-          files = []
+
+          pieces = []
           for filename, label, address in layout:
               data = (output / filename).read_bytes()
               if not data:
                   raise SystemExit(f"{filename} is empty")
-              files.append({
-                  "file": filename,
-                  "name": label,
-                  "address": address,
-                  "size": len(data),
-                  "sha256": hashlib.sha256(data).hexdigest(),
-              })
+              pieces.append((filename, label, address, data))
 
+          image_end = max(address + len(data) for _, _, address, data in pieces)
+          merged = bytearray(b"\\xff") * image_end
+          for filename, label, address, data in pieces:
+              merged[address:address + len(data)] = data
+          merged_path = output / "spisal-os.bin"
+          merged_path.write_bytes(merged)
+
+          files = [{
+              "file": merged_path.name,
+              "name": "Полный образ Spisal OS",
+              "address": 0x0000,
+              "size": len(merged),
+              "sha256": hashlib.sha256(merged).hexdigest(),
+          }]
           manifest = {
               "product": "M5StickS3",
               "chip": "ESP32-S3",
-              "version": "Spisal OS 1.0",
+              "format": "merged-bin",
+              "version": "Spisal OS 1.1",
               "build": os.environ.get("GITHUB_SHA", "local")[:12],
               "flashSize": "8MB",
               "flashMode": "qio",
               "flashFreq": "80m",
               "files": files,
+              "components": [
+                  {"file": filename, "address": address, "size": len(data)}
+                  for filename, _, address, data in pieces
+              ],
           }
           (output / "manifest.json").write_text(
               json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
