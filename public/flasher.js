@@ -1,0 +1,374 @@
+const ESPTOOL_CDN = 'https://esm.sh/esptool-js@0.7.1?bundle';
+const MANIFEST_PATH = 'firmware/spisal-os/manifest.json';
+
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return '—';
+  if (bytes < 1024) return bytes + ' Б';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+  return (bytes / 1024 / 1024).toFixed(2) + ' МБ';
+}
+
+function prettyAddress(value) {
+  return '0x' + Number(value).toString(16).toUpperCase().padStart(6, '0');
+}
+
+export async function viewFlasher({ $view, h, icon }) {
+  const page = h('section', { class: 'sp-flasher' });
+  const head = h('div', { class: 'view-head' },
+    h('div', {},
+      h('h1', { text: 'Spisal OS Flasher' }),
+      h('p', { class: 'hint', text: 'Прошивка M5StickS3 через USB прямо из браузера CHEATLAB.' })
+    )
+  );
+
+  const deviceCard = node('section', 'sp-flash-card');
+  const cardTitle = node('div', 'sp-flash-card-title');
+  cardTitle.append(node('span', 'sp-flash-eyebrow', 'УСТРОЙСТВО'));
+  const deviceStatus = node('span', 'sp-flash-status', 'Проверяем браузер…');
+  cardTitle.append(deviceStatus);
+  deviceCard.append(cardTitle);
+
+  const deviceInfo = node('div', 'sp-flash-device');
+  const deviceGlyph = node('div', 'sp-flash-device-glyph', 'S3');
+  const deviceText = node('div', 'sp-flash-device-text');
+  deviceText.append(node('strong', '', 'M5StickS3'));
+  deviceText.append(node('span', '', 'ESP32-S3-PICO-1-N8R8 · 8 MB Flash · 8 MB PSRAM'));
+  deviceInfo.append(deviceGlyph, deviceText);
+  deviceCard.append(deviceInfo);
+
+  const browserNotice = node('p', 'sp-flash-notice');
+  deviceCard.append(browserNotice);
+
+  const deviceActions = node('div', 'sp-flash-actions');
+  const connectBtn = node('button', 'btn btn-primary', 'Подключить по USB');
+  connectBtn.type = 'button';
+  const disconnectBtn = node('button', 'btn btn-ghost', 'Отключить');
+  disconnectBtn.type = 'button';
+  disconnectBtn.disabled = true;
+  deviceActions.append(connectBtn, disconnectBtn);
+  deviceCard.append(deviceActions);
+
+  const firmwareCard = node('section', 'sp-flash-card');
+  const firmwareTitle = node('div', 'sp-flash-card-title');
+  firmwareTitle.append(node('span', 'sp-flash-eyebrow', 'ПРОШИВКА'));
+  const firmwareStatus = node('span', 'sp-flash-status', 'Загрузка манифеста…');
+  firmwareTitle.append(firmwareStatus);
+  firmwareCard.append(firmwareTitle);
+  const firmwareMeta = node('div', 'sp-flash-firmware-meta');
+  const firmwareName = node('strong', '', 'Spisal OS для M5StickS3');
+  const firmwareVersion = node('span', '', 'Проверяем опубликованную сборку…');
+  firmwareMeta.append(firmwareName, firmwareVersion);
+  firmwareCard.append(firmwareMeta);
+
+  const partsList = node('div', 'sp-flash-parts');
+  firmwareCard.append(partsList);
+
+  const eraseLabel = node('label', 'sp-flash-erase');
+  const eraseCheckbox = document.createElement('input');
+  eraseCheckbox.type = 'checkbox';
+  eraseCheckbox.checked = false;
+  eraseLabel.append(eraseCheckbox, node('span', '', 'Полностью очистить Flash перед прошивкой'));
+  firmwareCard.append(eraseLabel);
+  firmwareCard.append(node('p', 'sp-flash-muted',
+    'Полная очистка удалит сохранённые настройки и данные. Обычно её не требуется включать.'));
+
+  const progressCard = node('section', 'sp-flash-card');
+  const progressHead = node('div', 'sp-flash-progress-head');
+  const progressLabel = node('strong', '', 'Ожидание');
+  const progressPercent = node('span', '', '0%');
+  progressHead.append(progressLabel, progressPercent);
+  progressCard.append(progressHead);
+  const progressTrack = node('div', 'sp-flash-progress-track');
+  const progressFill = node('div', 'sp-flash-progress-fill');
+  progressTrack.append(progressFill);
+  progressCard.append(progressTrack);
+  const flashBtn = node('button', 'btn btn-primary sp-flash-start', 'Прошить Spisal OS');
+  flashBtn.type = 'button';
+  flashBtn.disabled = true;
+  progressCard.append(flashBtn);
+
+  const logCard = node('section', 'sp-flash-card sp-flash-log-card');
+  const logHead = node('div', 'sp-flash-card-title');
+  logHead.append(node('span', 'sp-flash-eyebrow', 'ЖУРНАЛ ПРОШИВКИ'));
+  const clearLogBtn = node('button', 'btn btn-ghost btn-small', 'Очистить');
+  clearLogBtn.type = 'button';
+  logHead.append(clearLogBtn);
+  logCard.append(logHead);
+  const logBox = node('pre', 'sp-flash-log');
+  logBox.setAttribute('role', 'log');
+  logBox.setAttribute('aria-live', 'polite');
+  logBox.textContent = 'Spisal OS Flasher готов.\n';
+  logCard.append(logBox);
+
+  const guide = node('section', 'sp-flash-guide');
+  guide.append(node('strong', '', 'Перед началом'));
+  const guideList = node('ol', '');
+  [
+    'Используй USB-C кабель с передачей данных, а не только зарядный.',
+    'Открой CHEATLAB в Chrome или Edge и разреши доступ к последовательному порту.',
+    'Закрой Arduino IDE, Serial Monitor и другие программы, которые могут занять COM-порт.',
+    'Не отключай устройство во время записи. После завершения оно перезапустится.',
+  ].forEach((item) => guideList.append(node('li', '', item)));
+  guide.append(guideList);
+
+  page.append(head, deviceCard, firmwareCard, progressCard, logCard, guide);
+  $view.replaceChildren(page);
+
+  let manifest = null;
+  let connectedPort = null;
+  let transport = null;
+  let loader = null;
+  let chipName = '';
+  let operationBusy = false;
+
+  function log(message) {
+    const line = String(message ?? '').replace(/\u0000/g, '').trimEnd();
+    if (!line) return;
+    logBox.textContent += line + '\n';
+    if (logBox.textContent.length > 24000) {
+      logBox.textContent = logBox.textContent.slice(-18000);
+    }
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function setProgress(percent, label) {
+    const safe = Math.max(0, Math.min(100, Number(percent) || 0));
+    progressFill.style.width = safe + '%';
+    progressPercent.textContent = Math.round(safe) + '%';
+    if (label) progressLabel.textContent = label;
+  }
+
+  function setBusy(busy) {
+    operationBusy = busy;
+    connectBtn.disabled = busy || !('serial' in navigator) || !window.isSecureContext;
+    disconnectBtn.disabled = busy || !connectedPort;
+    flashBtn.disabled = busy || !loader || !manifest;
+    eraseCheckbox.disabled = busy;
+  }
+
+  function browserSupport() {
+    if (!window.isSecureContext) {
+      browserNotice.textContent = 'USB-прошивка требует HTTPS. Открой CHEATLAB на защищённом адресе https://cheatlab.fun.';
+      return false;
+    }
+    if (!('serial' in navigator)) {
+      browserNotice.textContent = 'Этот браузер не поддерживает Web Serial. Используй Chrome или Edge на компьютере Windows; Firefox не подходит для прошивки из браузера.';
+      deviceStatus.textContent = 'БРАУЗЕР НЕ ПОДДЕРЖИВАЕТ USB';
+      return false;
+    }
+    browserNotice.textContent = 'USB Serial доступен. Разрешение на порт появится после нажатия кнопки.';
+    deviceStatus.textContent = 'ГОТОВ К ПОДКЛЮЧЕНИЮ';
+    return true;
+  }
+
+  function renderParts() {
+    partsList.replaceChildren();
+    if (!manifest || !Array.isArray(manifest.files)) return;
+    for (const part of manifest.files) {
+      const row = node('div', 'sp-flash-part');
+      row.append(
+        node('span', '', part.name || part.file),
+        node('code', '', prettyAddress(part.address)),
+        node('small', '', formatBytes(part.size))
+      );
+      partsList.append(row);
+    }
+  }
+
+  async function loadManifest() {
+    firmwareStatus.textContent = 'Проверяем сборку…';
+    try {
+      const url = new URL(MANIFEST_PATH, document.baseURI);
+      url.searchParams.set('v', String(Date.now()));
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error(response.status === 404
+        ? 'Сборка ещё не опубликована. Запусти Pages workflow после добавления изменений.'
+        : 'HTTP ' + response.status);
+      const data = await response.json();
+      if (data.product !== 'M5StickS3' || data.chip !== 'ESP32-S3') {
+        throw new Error('Манифест не соответствует M5StickS3 / ESP32-S3.');
+      }
+      if (!Array.isArray(data.files) || data.files.length !== 4) {
+        throw new Error('Неполный комплект прошивки: ожидались 4 бинарных файла.');
+      }
+      const required = new Set([0x0000, 0x8000, 0xe000, 0x10000]);
+      for (const part of data.files) {
+        if (!required.has(Number(part.address))) throw new Error('Неожиданный адрес файла ' + part.file);
+        required.delete(Number(part.address));
+      }
+      if (required.size) throw new Error('В комплекте не хватает системных образов.');
+      manifest = data;
+      firmwareStatus.textContent = 'СБОРКА ДОСТУПНА';
+      firmwareVersion.textContent = (data.version || 'Spisal OS') + ' · ' + (data.build || 'latest');
+      renderParts();
+      log('Найдена сборка ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
+      flashBtn.disabled = !loader || operationBusy;
+      return true;
+    } catch (error) {
+      manifest = null;
+      firmwareStatus.textContent = 'СБОРКА НЕ НАЙДЕНА';
+      firmwareVersion.textContent = error.message || 'Не удалось загрузить список файлов.';
+      partsList.replaceChildren(node('p', 'sp-flash-error', error.message || 'Ошибка загрузки прошивки.'));
+      log('Прошивка недоступна: ' + (error.message || error));
+      flashBtn.disabled = true;
+      return false;
+    }
+  }
+
+  async function loadEsptool() {
+    if (window.__cheatlabEspToolModule) return window.__cheatlabEspToolModule;
+    log('Загружаем официальный esptool-js 0.7.1…');
+    const mod = await import(ESPTOOL_CDN);
+    if (!mod.ESPLoader || !mod.Transport) throw new Error('esptool-js загрузился без ESPLoader / Transport.');
+    window.__cheatlabEspToolModule = mod;
+    log('esptool-js загружен.');
+    return mod;
+  }
+
+  async function disconnectDevice() {
+    const oldTransport = transport;
+    transport = null;
+    loader = null;
+    connectedPort = null;
+    chipName = '';
+    try {
+      if (oldTransport) await oldTransport.disconnect();
+    } catch (error) {
+      log('Предупреждение при отключении: ' + (error.message || error));
+    }
+    deviceStatus.textContent = 'ОТКЛЮЧЕНО';
+    deviceText.querySelector('strong').textContent = 'M5StickS3';
+    deviceText.querySelector('span').textContent = 'Устройство не подключено';
+    setBusy(false);
+    log('USB-порт освобождён.');
+  }
+
+  connectBtn.addEventListener('click', async () => {
+    if (operationBusy) return;
+    if (!browserSupport()) return;
+    setBusy(true);
+    try {
+      const { ESPLoader, Transport } = await loadEsptool();
+      log('Выбери последовательный порт M5StickS3 в системном окне.');
+      const port = await navigator.serial.requestPort();
+      connectedPort = port;
+      transport = new Transport(port, true);
+      const terminal = {
+        clean() { logBox.textContent = ''; },
+        writeLine(data) { log(data); },
+        write(data) { log(data); },
+      };
+      loader = new ESPLoader({
+        transport,
+        baudrate: 115200,
+        serialOptions: { bufferSize: 64 * 1024 },
+        terminal,
+        debugLogging: false,
+      });
+      deviceStatus.textContent = 'СВЯЗЬ С ESP32…';
+      log('Подключаемся и определяем микросхему…');
+      chipName = await loader.main();
+      log('Обнаружен чип: ' + chipName);
+      if (!/ESP32-S3/i.test(String(chipName))) {
+        throw new Error('Обнаружен ' + chipName + ', но Spisal OS предназначена для ESP32-S3 / M5StickS3.');
+      }
+      deviceStatus.textContent = 'ESP32-S3 ПОДКЛЮЧЁН';
+      deviceText.querySelector('strong').textContent = String(chipName);
+      deviceText.querySelector('span').textContent = 'Порт подключён · готов к проверке и прошивке';
+      log('Чип совместим. Можно начинать прошивку.');
+      flashBtn.disabled = !manifest;
+      connectBtn.textContent = 'Подключено';
+    } catch (error) {
+      log('Ошибка подключения: ' + (error.message || error));
+      if (transport) {
+        try { await transport.disconnect(); } catch {}
+      }
+      transport = null;
+      loader = null;
+      connectedPort = null;
+      chipName = '';
+      deviceStatus.textContent = 'НЕ ПОДКЛЮЧЕНО';
+      deviceText.querySelector('span').textContent = 'Проверь кабель, порт и режим загрузки';
+      connectBtn.textContent = 'Подключить по USB';
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  disconnectBtn.addEventListener('click', disconnectDevice);
+
+  flashBtn.addEventListener('click', async () => {
+    if (!loader || !manifest || operationBusy) return;
+    const message = eraseCheckbox.checked
+      ? 'Будет полностью стёрта Flash-память M5StickS3, включая сохранённые настройки. Продолжить?'
+      : 'Будут заменены загрузчик, таблица разделов и приложение Spisal OS. Продолжить?';
+    if (!window.confirm(message)) return;
+
+    setBusy(true);
+    setProgress(0, 'Подготовка файлов');
+    try {
+      const base = new URL(MANIFEST_PATH, document.baseURI);
+      base.pathname = base.pathname.slice(0, base.pathname.lastIndexOf('/') + 1);
+      const prepared = [];
+      for (const part of manifest.files) {
+        const fileUrl = new URL(part.file, base);
+        const response = await fetch(fileUrl, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Не удалось загрузить ' + part.file + ' (HTTP ' + response.status + ').');
+        const data = new Uint8Array(await response.arrayBuffer());
+        if (!data.length) throw new Error('Файл ' + part.file + ' пустой.');
+        if (part.size && data.byteLength !== Number(part.size)) {
+          throw new Error('Размер ' + part.file + ' не совпадает с манифестом.');
+        }
+        prepared.push({ data, address: Number(part.address), name: part.name || part.file });
+        log('Подготовлен ' + part.file + ' · ' + formatBytes(data.byteLength) + ' · ' + prettyAddress(part.address));
+      }
+
+      const totalBytes = prepared.reduce((sum, item) => sum + item.data.byteLength, 0);
+      let writtenBefore = 0;
+      log('Начинаем запись ' + prepared.length + ' образов; всего ' + formatBytes(totalBytes) + '.');
+      setProgress(0, 'Запись прошивки');
+      await loader.writeFlash({
+        fileArray: prepared.map(({ data, address }) => ({ data, address })),
+        flashMode: manifest.flashMode || 'qio',
+        flashFreq: manifest.flashFreq || '80m',
+        flashSize: manifest.flashSize || '8MB',
+        eraseAll: Boolean(eraseCheckbox.checked),
+        compress: true,
+        reportProgress: (fileIndex, written, total) => {
+          const earlier = prepared.slice(0, fileIndex).reduce((sum, item) => sum + item.data.byteLength, 0);
+          const overall = Math.min(100, ((earlier + written) / totalBytes) * 100);
+          setProgress(overall, 'Запись: ' + (prepared[fileIndex]?.name || 'образ'));
+        },
+      });
+      setProgress(100, 'Проверка завершена');
+      log('Запись завершена. esptool-js проверил записанные образы.');
+      try {
+        await loader.after('hard_reset');
+        log('Устройство перезапущено.');
+      } catch (resetError) {
+        log('Запись завершена, но автоматический перезапуск не сработал: ' + (resetError.message || resetError));
+      }
+      await disconnectDevice();
+      setProgress(100, 'Готово');
+      deviceStatus.textContent = 'ПРОШИВКА ЗАВЕРШЕНА';
+      log('Spisal OS установлена. После перезапуска появится Wi-Fi SPISAL-OS.');
+    } catch (error) {
+      log('Ошибка прошивки: ' + (error.message || error));
+      setProgress(0, 'Ошибка');
+      deviceStatus.textContent = 'ОШИБКА ПРОШИВКИ';
+      setBusy(false);
+    }
+  });
+
+  clearLogBtn.addEventListener('click', () => { logBox.textContent = ''; });
+  browserSupport();
+  await loadManifest();
+  setBusy(false);
+}
