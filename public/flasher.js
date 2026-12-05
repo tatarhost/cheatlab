@@ -130,9 +130,13 @@ export async function viewFlasher({ $view, h, icon }) {
   const logCard = node('section', 'sp-flash-card sp-flash-log-card');
   const logHead = node('div', 'sp-flash-card-title');
   logHead.append(node('span', 'sp-flash-eyebrow', 'ЖУРНАЛ ПРОШИВКИ'));
+  const logActions = node('div', 'sp-flash-log-actions');
+  const serialMonitorBtn = node('button', 'btn btn-ghost btn-small', 'Serial 115200');
+  serialMonitorBtn.type = 'button';
   const clearLogBtn = node('button', 'btn btn-ghost btn-small', 'Очистить');
   clearLogBtn.type = 'button';
-  logHead.append(clearLogBtn);
+  logActions.append(serialMonitorBtn, clearLogBtn);
+  logHead.append(logActions);
   logCard.append(logHead);
   const logBox = node('pre', 'sp-flash-log');
   logBox.setAttribute('role', 'log');
@@ -164,6 +168,8 @@ export async function viewFlasher({ $view, h, icon }) {
   let authorizedPorts = [];
   let rememberedPort = null;
   let serialConnectEvents = 0;
+  let monitorReader = null;
+  let monitorPort = null;
   const PORT_STORE_KEY = 'cheatlab.sp-flasher.usb-port.v1';
 
   function portIdentity(port) {
@@ -209,14 +215,83 @@ export async function viewFlasher({ $view, h, icon }) {
     log('USB-устройство сохранено в браузере (VID:PID ' + identity + ').');
   }
 
-  function log(message) {
-    const line = String(message ?? '').replace(/\u0000/g, '').trimEnd();
-    if (!line) return;
-    logBox.textContent += line + '\n';
+  function appendLogText(value) {
+    if (!value) return;
+    logBox.textContent += String(value).replace(/\u0000/g, '');
     if (logBox.textContent.length > 24000) {
       logBox.textContent = logBox.textContent.slice(-18000);
     }
     logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function log(message) {
+    const line = String(message ?? '').replace(/\u0000/g, '').trimEnd();
+    if (!line) return;
+    appendLogText(line + '\n');
+  }
+
+  async function stopSerialMonitor() {
+    const reader = monitorReader;
+    const port = monitorPort;
+    monitorReader = null;
+    monitorPort = null;
+    if (reader) {
+      try { await reader.cancel(); } catch {}
+      try { reader.releaseLock(); } catch {}
+    }
+    if (port?.readable) {
+      try { await port.close(); } catch (error) {
+        log('Не удалось закрыть Serial-порт: ' + (error.message || error));
+      }
+    }
+    serialMonitorBtn.textContent = 'Serial 115200';
+    setBusy(false);
+  }
+
+  async function startSerialMonitor(portPromise) {
+    if (operationBusy || connectedPort || transport) {
+      log('Сначала отключи режим прошивки, затем запускай Serial Monitor.');
+      return;
+    }
+    setBusy(true);
+    let port = null;
+    let reader = null;
+    try {
+      port = await portPromise;
+      if (!port) throw new Error('USB-порт не выбран.');
+      rememberPort(port);
+      await port.open({ baudRate: 115200, bufferSize: 4096 });
+      if (!port.readable) throw new Error('У USB-порта нет входящего Serial-потока.');
+      monitorPort = port;
+      reader = port.readable.getReader();
+      monitorReader = reader;
+      serialMonitorBtn.textContent = 'Остановить Serial';
+      log('Serial Monitor открыт на 115200 baud. Перезагрузи M5StickS3, чтобы увидеть сообщения запуска.');
+      const decoder = new TextDecoder();
+      while (monitorReader === reader) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) appendLogText(decoder.decode(value, { stream: true }));
+      }
+      const tail = decoder.decode();
+      if (tail) appendLogText(tail);
+      log('Serial-поток завершён.');
+    } catch (error) {
+      log('Ошибка Serial Monitor: ' + (error.message || error));
+    } finally {
+      if (monitorReader === reader && reader) {
+        monitorReader = null;
+        try { reader.releaseLock(); } catch {}
+        if (port?.readable) {
+          try { await port.close(); } catch {}
+        }
+        monitorPort = null;
+        serialMonitorBtn.textContent = 'Serial 115200';
+        setBusy(false);
+      } else if (!reader) {
+        setBusy(false);
+      }
+    }
   }
 
   function setProgress(percent, label) {
@@ -493,6 +568,22 @@ export async function viewFlasher({ $view, h, icon }) {
     }
   });
 
+  serialMonitorBtn.addEventListener('click', () => {
+    if (monitorReader) {
+      void stopSerialMonitor();
+      return;
+    }
+    if (!browserSupport() || operationBusy || connectedPort || transport) return;
+    try {
+      const saved = rememberedPort && authorizedPorts.includes(rememberedPort)
+        ? Promise.resolve(rememberedPort)
+        : navigator.serial.requestPort();
+      void startSerialMonitor(saved);
+    } catch (error) {
+      log('Не удалось выбрать Serial-порт: ' + (error.message || error));
+    }
+  });
+
   clearLogBtn.addEventListener('click', () => { logBox.textContent = ''; });
   browserSupport();
   await Promise.all([loadManifest(), refreshAuthorizedPorts()]);
@@ -508,6 +599,10 @@ export async function viewFlasher({ $view, h, icon }) {
     });
     navigator.serial.addEventListener('disconnect', (event) => {
       authorizedPorts = authorizedPorts.filter((port) => port !== event.port);
+      if (monitorPort === event.port && monitorReader) {
+        log('Serial USB отключился во время чтения.');
+        void stopSerialMonitor();
+      }
       if (connectedPort === event.port && !operationBusy) {
         transport = null;
         loader = null;

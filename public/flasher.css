@@ -71,3 +71,10 @@
   background: var(--paper); color: var(--ink);
   font: 13px var(--mono);
 }
+
+
+.sp-flash-log-actions { display: flex; align-items: center; gap: 7px; }
+@media (max-width: 520px) {
+  .sp-flash-log-actions { gap: 5px; }
+  .sp-flash-log-actions .btn { padding-inline: 8px; }
+}

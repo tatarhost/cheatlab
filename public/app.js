@@ -1,5 +1,5 @@
 import { viewMcpPage } from './mcp.js?v=3';
-import { viewFlasher } from './flasher.js?v=3';
+import { viewFlasher } from './flasher.js?v=4';
 const KEY_STORE = 'cheatlab.keys';
 /**
  * Access keys for locked publications.
