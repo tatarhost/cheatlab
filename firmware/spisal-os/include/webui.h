@@ -146,11 +146,12 @@ $('saveGroq').addEventListener('click',async()=>{
   try{
     await verifyGroqKey(key);
     groqApiKey=key;
-    try{localStorage.setItem('spisal_groq_api_key',key);}catch(_){}
+    let persisted=true;
+    try{localStorage.setItem('spisal_groq_api_key',key);}catch(_){persisted=false;}
     $('groqState').textContent='CONNECTED';
     $('cloudState').textContent='GROQ ONLINE';
     $('cloudState').style.color='var(--accent)';
-    toast('Groq подключён. Ключ сохранён в браузере этого телефона.');
+    toast(persisted?'Groq подключён. Ключ сохранён в браузере этого телефона.':'Groq подключён до закрытия страницы; браузер не разрешил постоянное сохранение ключа.');
     lastCloudCheck=0;
   }catch(error){
     $('groqState').textContent='INVALID KEY';
@@ -218,6 +219,7 @@ function networkErrorText(error){
   return message || 'Неизвестная ошибка сети.';
 }
 async function askAI(message,photo){
+  if(!groqKey()){toast('Сначала добавь и проверь Groq API-ключ в настройках выше.');return;}
   const button=$('ask');button.disabled=true;
   toast(photo?'Qwen 3.8 анализирует фотографию…':'Отправляю вопрос в Groq…');
   try{
@@ -290,6 +292,7 @@ async function toWav16k(blob){
   }finally{await context.close().catch(()=>{});}
 }
 async function transcribePhoneAudio(blob){
+  if(!groqKey()){toast('Сначала добавь и проверь Groq API-ключ в настройках выше.');return;}
   if(audioProcessing)return;
   audioProcessing=true;
   $('phoneMic').disabled=true;
