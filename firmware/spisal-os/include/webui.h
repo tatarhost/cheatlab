@@ -120,7 +120,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </footer>
 </main>
 
-<script src="/qrcode.js"></script>
+<script src="/qrcode.js?v=1"></script>
 <script>
 (function(){
 'use strict';

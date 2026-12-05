@@ -24,7 +24,7 @@ function ensureQrCodeLibrary() {
   if (window.QRCode) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = new URL('./qrcode.min.js', import.meta.url).href;
+    script.src = new URL('./qrcode.min.js?v=1', import.meta.url).href;
     script.async = true;
     script.onload = resolve;
     script.onerror = () => reject(new Error('Не удалось загрузить локальную библиотеку QR-кода.'));
