@@ -172,6 +172,10 @@ export async function viewFlasher({ $view, h, icon }) {
   let serialConnectEvents = 0;
   let monitorReader = null;
   let monitorPort = null;
+  let monitorWanted = false;
+  let monitorTargetIdentity = '';
+  let monitorReconnectPort = null;
+  let monitorTask = null;
   const PORT_STORE_KEY = 'cheatlab.sp-flasher.usb-port.v1';
 
   function portIdentity(port) {
@@ -233,66 +237,122 @@ export async function viewFlasher({ $view, h, icon }) {
   }
 
   async function stopSerialMonitor() {
+    if (!monitorWanted && !monitorTask) return;
+    monitorWanted = false;
     const reader = monitorReader;
-    const port = monitorPort;
-    monitorReader = null;
-    monitorPort = null;
     if (reader) {
       try { await reader.cancel(); } catch {}
-      try { reader.releaseLock(); } catch {}
     }
-    if (port?.readable) {
-      try { await port.close(); } catch (error) {
-        log('Не удалось закрыть Serial-порт: ' + (error.message || error));
-      }
+    const task = monitorTask;
+    if (task) {
+      try { await task; } catch {}
     }
+    monitorReader = null;
+    monitorPort = null;
+    monitorReconnectPort = null;
     serialMonitorBtn.textContent = 'Serial 115200';
+    log('Serial Monitor остановлен.');
     setBusy(false);
   }
 
+  async function findMonitorPort() {
+    if (monitorReconnectPort) {
+      const connected = monitorReconnectPort;
+      monitorReconnectPort = null;
+      return connected;
+    }
+    try {
+      const ports = await navigator.serial.getPorts();
+      authorizedPorts = ports;
+      const matches = ports.filter((candidate) =>
+        !monitorTargetIdentity || portIdentity(candidate) === monitorTargetIdentity
+      );
+      if (matches.length) return matches[0];
+    } catch (error) {
+      if (monitorWanted) log('Ожидание USB-порта: ' + (error.message || error));
+    }
+    return null;
+  }
+
+  async function runSerialMonitor(firstPort) {
+    let nextPort = firstPort;
+    while (monitorWanted) {
+      if (!nextPort) {
+        nextPort = await findMonitorPort();
+        if (!nextPort) {
+          await new Promise((resolve) => window.setTimeout(resolve, 350));
+          continue;
+        }
+      }
+
+      let reader = null;
+      let openedHere = false;
+      const decoder = new TextDecoder();
+      try {
+        if (!nextPort.readable) {
+          await nextPort.open({ baudRate: 115200, bufferSize: 4096 });
+          openedHere = true;
+        }
+        if (!nextPort.readable) throw new Error('USB-порт не открыл входящий Serial-поток.');
+        monitorPort = nextPort;
+        reader = nextPort.readable.getReader();
+        monitorReader = reader;
+        log('Serial-поток подключён на 115200 baud.');
+        while (monitorWanted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) appendLogText(decoder.decode(value, { stream: true }));
+        }
+        const tail = decoder.decode();
+        if (tail) appendLogText(tail);
+      } catch (error) {
+        if (monitorWanted) log('Serial чтение прервано: ' + (error.message || error));
+      } finally {
+        if (monitorReader === reader) monitorReader = null;
+        if (reader) {
+          try { reader.releaseLock(); } catch {}
+        }
+        if (nextPort && (openedHere || nextPort.readable)) {
+          try { await nextPort.close(); } catch {}
+        }
+        if (monitorPort === nextPort) monitorPort = null;
+      }
+
+      if (monitorWanted) {
+        log('USB Serial временно пропал. Жду повторного подключения и продолжу журнал.');
+        nextPort = null;
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+      }
+    }
+  }
+
   async function startSerialMonitor(portPromise) {
-    if (operationBusy || connectedPort || transport) {
+    if (monitorWanted || operationBusy || connectedPort || transport) {
       log('Сначала отключи режим прошивки, затем запускай Serial Monitor.');
       return;
     }
     setBusy(true);
-    let port = null;
-    let reader = null;
     try {
-      port = await portPromise;
+      const port = await portPromise;
       if (!port) throw new Error('USB-порт не выбран.');
       rememberPort(port);
-      await port.open({ baudRate: 115200, bufferSize: 4096 });
-      if (!port.readable) throw new Error('У USB-порта нет входящего Serial-потока.');
-      monitorPort = port;
-      reader = port.readable.getReader();
-      monitorReader = reader;
+      monitorTargetIdentity = portIdentity(port);
+      monitorReconnectPort = null;
+      monitorWanted = true;
       serialMonitorBtn.textContent = 'Остановить Serial';
-      log('Serial Monitor открыт на 115200 baud. Перезагрузи M5StickS3, чтобы увидеть сообщения запуска.');
-      const decoder = new TextDecoder();
-      while (monitorReader === reader) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (value) appendLogText(decoder.decode(value, { stream: true }));
-      }
-      const tail = decoder.decode();
-      if (tail) appendLogText(tail);
-      log('Serial-поток завершён.');
+      log('Serial Monitor открыт на 115200 baud. Перезагрузи M5StickS3. Монитор будет переподключаться после перезапуска платы.');
+      monitorTask = runSerialMonitor(port);
+      await monitorTask;
     } catch (error) {
       log('Ошибка Serial Monitor: ' + (error.message || error));
     } finally {
-      if (monitorReader === reader && reader) {
-        monitorReader = null;
-        try { reader.releaseLock(); } catch {}
-        if (port?.readable) {
-          try { await port.close(); } catch {}
-        }
-        monitorPort = null;
-        serialMonitorBtn.textContent = 'Serial 115200';
-        setBusy(false);
-      } else if (!reader) {
-        setBusy(false);
-      }
+      monitorWanted = false;
+      monitorTask = null;
+      monitorReader = null;
+      monitorPort = null;
+      monitorReconnectPort = null;
+      serialMonitorBtn.textContent = 'Serial 115200';
+      setBusy(false);
     }
   }
 
@@ -596,7 +656,7 @@ export async function viewFlasher({ $view, h, icon }) {
   });
 
   serialMonitorBtn.addEventListener('click', () => {
-    if (monitorReader) {
+    if (monitorWanted) {
       void stopSerialMonitor();
       return;
     }
@@ -623,6 +683,9 @@ export async function viewFlasher({ $view, h, icon }) {
   if ('serial' in navigator) {
     navigator.serial.addEventListener('connect', (event) => {
       authorizedPorts = [...authorizedPorts.filter((port) => port !== event.port), event.port];
+      if (monitorWanted && (!monitorTargetIdentity || portIdentity(event.port) === monitorTargetIdentity)) {
+        monitorReconnectPort = event.port;
+      }
       serialConnectEvents++;
       if (serialConnectEvents === 1) {
         log('USB Serial подключён.');
@@ -632,9 +695,8 @@ export async function viewFlasher({ $view, h, icon }) {
     });
     navigator.serial.addEventListener('disconnect', (event) => {
       authorizedPorts = authorizedPorts.filter((port) => port !== event.port);
-      if (monitorPort === event.port && monitorReader) {
-        log('Serial USB отключился во время чтения.');
-        void stopSerialMonitor();
+      if (monitorPort === event.port && monitorWanted) {
+        log('Serial USB отключился во время чтения; ожидаю повторного подключения.');
       }
       if (connectedPort === event.port && !operationBusy) {
         transport = null;
