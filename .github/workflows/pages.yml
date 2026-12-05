@@ -57,9 +57,15 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           output = Path("public/firmware/spisal-os")
+          version_header = Path("firmware/spisal-os/include/os_version.h").read_text(encoding="utf-8")
+          version_match = re.search(r'^#define\\s+SPISAL_OS_VERSION\\s+"([^"]+)"', version_header, re.MULTILINE)
+          if not version_match:
+              raise SystemExit("Could not read SPISAL_OS_VERSION from firmware/spisal-os/include/os_version.h")
+          os_version = version_match.group(1)
           layout = [
               ("bootloader.bin", "Bootloader", 0x0000),
               ("partitions.bin", "Partition table", 0x8000),
@@ -92,7 +98,7 @@ jobs:
               "product": "M5StickS3",
               "chip": "ESP32-S3",
               "format": "split-bin",
-              "version": "Spisal OS 1.6",
+              "version": f"Spisal OS {os_version}",
               "build": os.environ.get("GITHUB_SHA", "local")[:12],
               "flashSize": "detect",
               "flashMode": "qio",

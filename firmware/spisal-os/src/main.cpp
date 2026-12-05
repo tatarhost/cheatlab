@@ -6,12 +6,13 @@
 #include <esp_system.h>
 #include <vector>
 #include "webui.h"
+#include "os_version.h"
 
 static const char *AP_SSID = "SPISAL-OS";
 static const char *AP_PASSWORD = "s3study88";
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-static const char *OS_VERSION = "1.6";
+static const char *OS_VERSION = SPISAL_OS_VERSION;
 
 WebServer server(80);
 
@@ -256,7 +257,7 @@ void setup() {
   M5.update();
   safeMode = M5.BtnA.isPressed();
   if (safeMode) {
-    answerText = "Spisal OS 1.6 SAFE MODE\nWi-Fi отключён для диагностики.\nПерезапусти устройство без удержания A, чтобы включить Wi-Fi.";
+    answerText = String("Spisal OS ") + OS_VERSION + " SAFE MODE\nWi-Fi отключён для диагностики.\nПерезапусти устройство без удержания A, чтобы включить Wi-Fi.";
     bootStep("SAFE MODE", "Wi-Fi startup skipped", 100);
     needsRedraw = false;
     Serial.println("[SPISAL] SAFE MODE: Button A held; Wi-Fi not started.");
@@ -294,8 +295,8 @@ void setup() {
 
   bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
   answerText = wifiReady
-    ? "Spisal OS 1.6 запущена.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
-    : "Spisal OS 1.6 запущена, но Wi-Fi не стартовал.\nПроверь Serial 115200.";
+    ? String("Spisal OS ") + OS_VERSION + " запущена.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
+    : String("Spisal OS ") + OS_VERSION + " запущена, но Wi-Fi не стартовал.\nПроверь Serial 115200.";
   bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR",
            wifiReady ? "Open 192.168.4.1 on phone" : "Check Wi-Fi and Serial log",
            100);

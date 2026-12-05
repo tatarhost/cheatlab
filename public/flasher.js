@@ -107,10 +107,12 @@ export async function viewFlasher({ $view, h, icon }) {
   const eraseCheckbox = document.createElement('input');
   eraseCheckbox.type = 'checkbox';
   eraseCheckbox.checked = true;
-  eraseLabel.append(eraseCheckbox, node('span', '', 'Полностью очистить Flash перед прошивкой (рекомендуется для v1.6)'));
+  const eraseText = node('span', '', 'Полностью очистить Flash перед прошивкой');
+  eraseLabel.append(eraseCheckbox, eraseText);
   firmwareCard.append(eraseLabel);
-  firmwareCard.append(node('p', 'sp-flash-muted',
-    'Для перехода на Spisal OS 1.6 оставь очистку включённой: старые разделы и данные загрузки будут удалены. Очистка также удаляет сохранённые настройки устройства.'));
+  const eraseHint = node('p', 'sp-flash-muted',
+    'Полная очистка удалит сохранённые настройки и данные. Обычно её не требуется включать.');
+  firmwareCard.append(eraseHint);
 
   const progressCard = node('section', 'sp-flash-card');
   const progressHead = node('div', 'sp-flash-progress-head');
@@ -340,8 +342,8 @@ export async function viewFlasher({ $view, h, icon }) {
     }
   }
 
-  async function loadManifest() {
-    firmwareStatus.textContent = 'Проверяем сборку…';
+  async function loadManifest(silent = false) {
+    if (!silent) firmwareStatus.textContent = 'Проверяем сборку…';
     try {
       const url = new URL(MANIFEST_PATH, document.baseURI);
       url.searchParams.set('v', String(Date.now()));
@@ -372,16 +374,28 @@ export async function viewFlasher({ $view, h, icon }) {
       if (!data.fullImage?.file || data.fullImage.file !== 'spisal-os.bin') {
         throw new Error('В манифесте нет отдельного полного BIN для скачивания.');
       }
+      const previousBuild = manifest?.build || '';
       manifest = data;
+      const currentVersion = data.version || 'Spisal OS';
       firmwareStatus.textContent = 'СБОРКА ДОСТУПНА';
-      firmwareVersion.textContent = (data.version || 'Spisal OS') + ' · ' + (data.build || 'latest');
+      firmwareVersion.textContent = currentVersion + ' · ' + (data.build || 'latest');
+      eraseText.textContent = 'Полностью очистить Flash перед прошивкой (рекомендуется для ' + currentVersion + ')';
+      eraseHint.textContent = 'Для перехода на ' + currentVersion + ' очистка удалит старые разделы, данные загрузки и сохранённые настройки устройства.';
       renderParts();
       firmwareDownload.href = new URL(data.fullImage.file, new URL(MANIFEST_PATH, document.baseURI)).href;
       firmwareDownload.hidden = false;
-      log('Найдены четыре проверенных образа ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
+      if (!silent || (previousBuild && previousBuild !== data.build)) {
+        log(previousBuild && previousBuild !== data.build
+          ? 'Обнаружена новая версия: ' + currentVersion + ' · ' + (data.build || 'latest')
+          : 'Найдены четыре проверенных образа ' + currentVersion + ' для M5StickS3.');
+      }
       flashBtn.disabled = !loader || operationBusy;
       return true;
     } catch (error) {
+      if (silent && manifest) {
+        log('Не удалось проверить обновление версии: ' + (error.message || error));
+        return false;
+      }
       manifest = null;
       firmwareStatus.textContent = 'СБОРКА НЕ НАЙДЕНА';
       firmwareVersion.textContent = error.message || 'Не удалось загрузить список файлов.';
@@ -600,6 +614,12 @@ export async function viewFlasher({ $view, h, icon }) {
   clearLogBtn.addEventListener('click', () => { logBox.textContent = ''; });
   browserSupport();
   await Promise.all([loadManifest(), refreshAuthorizedPorts()]);
+  window.setInterval(() => {
+    if (!operationBusy) void loadManifest(true);
+  }, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !operationBusy) void loadManifest(true);
+  });
   if ('serial' in navigator) {
     navigator.serial.addEventListener('connect', (event) => {
       authorizedPorts = [...authorizedPorts.filter((port) => port !== event.port), event.port];
