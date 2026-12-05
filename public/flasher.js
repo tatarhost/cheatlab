@@ -15,6 +15,11 @@ function formatBytes(bytes) {
   return (bytes / 1024 / 1024).toFixed(2) + ' МБ';
 }
 
+async function sha256Hex(data) {
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function prettyAddress(value) {
   return '0x' + Number(value).toString(16).toUpperCase().padStart(6, '0');
 }
@@ -325,6 +330,12 @@ export async function viewFlasher({ $view, h, icon }) {
         if (!data.length) throw new Error('Файл ' + part.file + ' пустой.');
         if (part.size && data.byteLength !== Number(part.size)) {
           throw new Error('Размер ' + part.file + ' не совпадает с манифестом.');
+        }
+        if (part.sha256) {
+          const actualHash = await sha256Hex(data);
+          if (actualHash.toLowerCase() !== String(part.sha256).toLowerCase()) {
+            throw new Error('Контрольная сумма ' + part.file + ' не совпала. Обнови страницу и повтори попытку.');
+          }
         }
         prepared.push({ data, address: Number(part.address), name: part.name || part.file });
         log('Подготовлен ' + part.file + ' · ' + formatBytes(data.byteLength) + ' · ' + prettyAddress(part.address));
