@@ -281,8 +281,8 @@ void setup() {
 
   bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
   answerText = wifiReady
-    ? "Spisal OS 1.4 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
-    : "Spisal OS 1.4 запущена, но Wi-Fi не стартовал.\nПроверь питание и Serial журнал.";
+    ? "Spisal OS 1.5 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
+    : "Spisal OS 1.5 запущена, но Wi-Fi не стартовал.\nПроверь питание и Serial журнал.";
   bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR",
            wifiReady ? "Open 192.168.4.1 on phone" : "Check Wi-Fi and Serial log",
            100);
