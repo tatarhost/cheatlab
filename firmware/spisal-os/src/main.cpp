@@ -11,14 +11,15 @@ static const char *AP_SSID = "SPISAL-OS";
 static const char *AP_PASSWORD = "s3study88";
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-static const char *OS_VERSION = "1.5";
+static const char *OS_VERSION = "1.6";
 
 WebServer server(80);
-DNSServer dnsServer;
 
 String answerText = "Подключись к Wi-Fi SPISAL-OS и открой http://192.168.4.1";
 bool needsRedraw = true;
 bool wifiReady = false;
+bool serverReady = false;
+bool safeMode = false;
 size_t currentPage = 0;
 std::vector<String> wrappedLines;
 
@@ -216,24 +217,26 @@ static void handleNotFound() {
 
 void setup() {
   Serial.begin(115200);
-  delay(250);
+  const uint32_t serialWaitStart = millis();
+  while (!Serial && millis() - serialWaitStart < 1200) delay(10);
+  delay(100);
   Serial.println();
+  const int resetReason = (int)esp_reset_reason();
   Serial.printf("[SPISAL OS %s] boot\n", OS_VERSION);
-  Serial.printf("[SPISAL] reset reason=%d\n", (int)esp_reset_reason());
+  Serial.printf("[SPISAL] reset reason=%d\n", resetReason);
 
-  // Match M5Stack's official StickS3 Arduino quick-start:
-  // use the board's normal M5Unified auto-detection and default config.
-  // Do not force BOARD_ID or override power/peripheral initialization.
+  // Initialize only the display and buttons first. Optional peripherals are
+  // intentionally skipped so a fault in audio/IMU setup cannot block boot.
   auto cfg = M5.config();
+  cfg.internal_mic = false;
+  cfg.internal_spk = false;
+  cfg.internal_imu = false;
+  cfg.internal_rtc = false;
   M5.begin(cfg);
 
   M5.Display.setRotation(1);
-  M5.Display.setBrightness(255);
-  M5.Display.clear(TFT_BLACK);
-  Serial.printf("[SPISAL] M5.begin OK; display=%d x %d\n",
-                M5.Display.width(), M5.Display.height());
-
-  // Show that application code has started before touching Wi-Fi.
+  M5.Display.setBrightness(220);
+  M5.Display.fillScreen(TFT_BLACK);
   M5.Display.setTextWrap(false);
   M5.Display.setTextSize(2);
   M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
@@ -242,32 +245,41 @@ void setup() {
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
   M5.Display.setCursor(8, 42);
-  M5.Display.printf("BOOT VERSION %s", OS_VERSION);
+  M5.Display.printf("VERSION %s", OS_VERSION);
   M5.Display.setCursor(8, 60);
-  M5.Display.print("M5.begin: OK");
-  Serial.println("[SPISAL] boot splash displayed");
-  delay(350);
+  M5.Display.printf("RESET REASON %d", resetReason);
+  Serial.printf("[SPISAL] display initialized: %d x %d\n",
+                M5.Display.width(), M5.Display.height());
 
-  bootStep("STARTING SYSTEM", "LCD and buttons initialized", 15);
+  // Hold Button A while powering on to bypass Wi-Fi and enter a stable
+  // diagnostic screen. This separates display/firmware startup from Wi-Fi.
+  M5.update();
+  safeMode = M5.BtnA.isPressed();
+  if (safeMode) {
+    answerText = "Spisal OS 1.6 SAFE MODE\nWi-Fi отключён для диагностики.\nПерезапусти устройство без удержания A, чтобы включить Wi-Fi.";
+    bootStep("SAFE MODE", "Wi-Fi startup skipped", 100);
+    needsRedraw = false;
+    Serial.println("[SPISAL] SAFE MODE: Button A held; Wi-Fi not started.");
+    return;
+  }
 
+  bootStep("STARTING SYSTEM", "Display and buttons initialized", 15);
+
+  // Start the access point only after the display has shown a visible boot
+  // state. No captive DNS server is needed; open http://192.168.4.1 directly.
   Serial.println("[SPISAL] starting Wi-Fi AP");
   WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false);
   bootStep("STARTING WI-FI", "Preparing access point", 38);
 
   const bool configOk = WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);
-  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 2);
+  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 1);
   Serial.printf("[SPISAL] AP config=%s, AP start=%s\n",
                 configOk ? "OK" : "FAILED",
                 wifiReady ? "OK" : "FAILED");
   bootStep("WI-FI INITIALIZED",
            wifiReady ? "Access point is ready" : "Access point start failed",
            72);
-
-  if (wifiReady) {
-    const bool dnsReady = dnsServer.start(53, "*", AP_IP);
-    Serial.printf("[SPISAL] DNS=%s; SSID=%s; IP=192.168.4.1\n",
-                  dnsReady ? "OK" : "FAILED", AP_SSID);
-  }
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
@@ -277,24 +289,32 @@ void setup() {
   server.on("/api/status", HTTP_OPTIONS, handleOptions);
   server.onNotFound(handleNotFound);
   server.begin();
+  serverReady = true;
   Serial.println("[SPISAL] HTTP server started");
 
   bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
   answerText = wifiReady
-    ? "Spisal OS 1.5 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
-    : "Spisal OS 1.5 запущена, но Wi-Fi не стартовал.\nПроверь питание и Serial журнал.";
+    ? "Spisal OS 1.6 запущена.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
+    : "Spisal OS 1.6 запущена, но Wi-Fi не стартовал.\nПроверь Serial 115200.";
   bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR",
            wifiReady ? "Open 192.168.4.1 on phone" : "Check Wi-Fi and Serial log",
            100);
   Serial.printf("[SPISAL] startup complete, Wi-Fi=%s\n",
                 wifiReady ? "ready" : "failed");
-  delay(300);
+  delay(150);
   needsRedraw = true;
 }
+
 void loop() {
-  if (wifiReady) dnsServer.processNextRequest();
-  server.handleClient();
   M5.update();
+
+  if (safeMode) {
+    // Keep the diagnostic screen stable; no network or dynamic UI work runs.
+    delay(10);
+    return;
+  }
+
+  if (serverReady) server.handleClient();
 
   if (M5.BtnA.wasPressed() && currentPage > 0) {
     currentPage--;
@@ -305,5 +325,5 @@ void loop() {
     needsRedraw = true;
   }
   if (needsRedraw) renderDisplay();
-  delay(2);
+  delay(5);
 }

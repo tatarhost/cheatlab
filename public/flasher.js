@@ -106,11 +106,11 @@ export async function viewFlasher({ $view, h, icon }) {
   const eraseLabel = node('label', 'sp-flash-erase');
   const eraseCheckbox = document.createElement('input');
   eraseCheckbox.type = 'checkbox';
-  eraseCheckbox.checked = false;
-  eraseLabel.append(eraseCheckbox, node('span', '', 'Полностью очистить Flash перед прошивкой'));
+  eraseCheckbox.checked = true;
+  eraseLabel.append(eraseCheckbox, node('span', '', 'Полностью очистить Flash перед прошивкой (рекомендуется для v1.6)'));
   firmwareCard.append(eraseLabel);
   firmwareCard.append(node('p', 'sp-flash-muted',
-    'Полная очистка удалит сохранённые настройки и данные. Обычно её не требуется включать.'));
+    'Для перехода на Spisal OS 1.6 оставь очистку включённой: старые разделы и данные загрузки будут удалены. Очистка также удаляет сохранённые настройки устройства.'));
 
   const progressCard = node('section', 'sp-flash-card');
   const progressHead = node('div', 'sp-flash-progress-head');
@@ -378,7 +378,7 @@ export async function viewFlasher({ $view, h, icon }) {
       renderParts();
       firmwareDownload.href = new URL(data.fullImage.file, new URL(MANIFEST_PATH, document.baseURI)).href;
       firmwareDownload.hidden = false;
-      log('Найдена единая полная сборка ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
+      log('Найдены четыре проверенных образа ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
       flashBtn.disabled = !loader || operationBusy;
       return true;
     } catch (error) {

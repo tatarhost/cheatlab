@@ -92,7 +92,7 @@ jobs:
               "product": "M5StickS3",
               "chip": "ESP32-S3",
               "format": "split-bin",
-              "version": "Spisal OS 1.4",
+              "version": "Spisal OS 1.6",
               "build": os.environ.get("GITHUB_SHA", "local")[:12],
               "flashSize": "detect",
               "flashMode": "qio",
