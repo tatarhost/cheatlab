@@ -41,12 +41,25 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 <body>
 <main>
 <header>
-  <div><div class="brand">SPISAL OS</div><div class="sub">M5STICKS3 · NO-KEY AI TERMINAL</div></div>
+  <div><div class="brand">SPISAL OS</div><div class="sub">M5STICKS3 · GROQ AI TERMINAL</div></div>
   <div class="status" id="status">CONNECTING…</div>
 </header>
 
 <section class="card">
-  <div class="statusline"><span>ЛОКАЛЬНАЯ ПАНЕЛЬ</span><span class="pill" id="deviceState">DEVICE READY</span><span class="pill" id="cloudState">CLOUD CHECK…</span></div>
+  <h2>ПОДКЛЮЧЕНИЕ GROQ API</h2>
+  <p class="hint">Вставь свой Groq API-ключ. Он сохраняется только в браузере этого телефона и передаётся Worker по HTTPS для запросов; сервер его не сохраняет.</p>
+  <label for="groqKey">Groq API-ключ</label>
+  <input id="groqKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="gsk_…">
+  <div class="row">
+    <button id="saveGroq">СОХРАНИТЬ И ПРОВЕРИТЬ</button>
+    <button class="secondary" id="clearGroq">УДАЛИТЬ КЛЮЧ</button>
+  </div>
+  <div class="statusline"><span>СТАТУС КЛЮЧА</span><span class="pill" id="groqState">KEY REQUIRED</span></div>
+  <p class="hint">Создать ключ: <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">console.groq.com/keys</a>. Не отправляй ключ в сообщения и не используй на чужих телефонах.</p>
+</section>
+
+<section class="card">
+  <div class="statusline"><span>ЛОКАЛЬНАЯ ПАНЕЛЬ</span><span class="pill" id="deviceState">DEVICE READY</span><span class="pill" id="cloudState">GROQ KEY REQUIRED</span></div>
   <h2 style="margin-top:12px">ЗАДАЙ ВОПРОС SPISAL AI</h2>
   <textarea id="question" placeholder="Напиши вопрос или приложи фотографию. Голос записывай на телефоне…"></textarea>
   <label for="photo">Фотография с телефона</label>
@@ -95,7 +108,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 
 <footer>
-  SPISAL OS 1.15 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.16 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
@@ -112,7 +125,49 @@ let phoneMicChunks=[];
 let phoneMicTimer=null;
 let audioProcessing=false;
 let lastCloudCheck=0;
+let groqApiKey='';
+try{groqApiKey=localStorage.getItem('spisal_groq_api_key')||'';}catch(_){}
 function toast(message){$('toast').textContent=message;}
+function groqKey(){return groqApiKey;}
+async function verifyGroqKey(key){
+  const response=await fetch(WORKER+'/api/spisal/status',{
+    method:'GET',headers:{'x-groq-api-key':key},cache:'no-store'
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw new Error(data.error||'Groq не принял ключ.');
+  return data;
+}
+$('groqKey').value=groqApiKey;
+$('saveGroq').addEventListener('click',async()=>{
+  const key=$('groqKey').value.trim();
+  if(key.length<20){toast('Вставь действующий Groq API-ключ.');return;}
+  const button=$('saveGroq');button.disabled=true;
+  $('groqState').textContent='CHECKING…';
+  try{
+    await verifyGroqKey(key);
+    groqApiKey=key;
+    try{localStorage.setItem('spisal_groq_api_key',key);}catch(_){}
+    $('groqState').textContent='CONNECTED';
+    $('cloudState').textContent='GROQ ONLINE';
+    $('cloudState').style.color='var(--accent)';
+    toast('Groq подключён. Ключ сохранён в браузере этого телефона.');
+    lastCloudCheck=0;
+  }catch(error){
+    $('groqState').textContent='INVALID KEY';
+    $('cloudState').textContent='GROQ ERROR';
+    $('cloudState').style.color='#ff7777';
+    toast(error.message);
+  }finally{button.disabled=false;}
+});
+$('clearGroq').addEventListener('click',()=>{
+  groqApiKey='';
+  $('groqKey').value='';
+  try{localStorage.removeItem('spisal_groq_api_key');}catch(_){}
+  $('groqState').textContent='KEY REMOVED';
+  $('cloudState').textContent='GROQ KEY REQUIRED';
+  $('cloudState').style.color='var(--muted)';
+  toast('Ключ удалён из браузера этого телефона.');
+});
 function escText(value){return String(value||'').trim();}
 async function localPost(path,body,contentType){
   const response=await fetch(path,{method:'POST',headers:contentType?{'Content-Type':contentType}:{},body:body});
@@ -158,19 +213,19 @@ $('photo').addEventListener('change',async()=>{
 function networkErrorText(error){
   const message=String(error&&error.message||error||'');
   if(error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(message)){
-    return 'НЕТ СВЯЗИ С ОБЛАКОМ. Телефон подключён к Wi-Fi стика, но у этой сети нет выхода в интернет. Подключи сам M5Stick к роутеру/другой раздаче 2,4 ГГц в блоке «Подключить мою раздачу», затем повтори запрос.';
+    return 'НЕ УДАЛОСЬ СВЯЗАТЬСЯ С GROQ. Проверь интернет на телефоне и доступность сервиса, затем повтори запрос.';
   }
   return message || 'Неизвестная ошибка сети.';
 }
 async function askAI(message,photo){
   const button=$('ask');button.disabled=true;
-  toast(photo?'Gemma 4 анализирует фотографию…':'Отправляю вопрос в Spisal AI…');
+  toast(photo?'Qwen 3.8 анализирует фотографию…':'Отправляю вопрос в Groq…');
   try{
     let response;
     try{
       response=await fetch(WORKER+'/api/spisal/chat',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json','x-groq-api-key':groqKey()},
         cache:'no-store',
         body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8)})
       });
@@ -247,7 +302,7 @@ async function transcribePhoneAudio(blob){
     let response;
     try{
       response=await fetch(WORKER+'/api/spisal/transcribe',{
-        method:'POST',headers:{'Content-Type':'audio/wav'},cache:'no-store',body:wav
+        method:'POST',headers:{'Content-Type':'audio/wav','x-groq-api-key':groqKey()},cache:'no-store',body:wav
       });
     }catch(error){throw new Error(networkErrorText(error));}
     const data=await response.json().catch(()=>({}));
@@ -348,15 +403,26 @@ async function checkCloud(){
   const now=Date.now();
   if(now-lastCloudCheck<15000)return;
   lastCloudCheck=now;
+  const key=groqKey();
+  if(!key){
+    $('cloudState').textContent='GROQ KEY REQUIRED';
+    $('cloudState').style.color='var(--muted)';
+    $('groqState').textContent='NOT CONNECTED';
+    return;
+  }
   try{
-    const response=await fetch(WORKER+'/api/spisal/status',{cache:'no-store'});
-    if(!response.ok)throw new Error('HTTP '+response.status);
-    const data=await response.json();
-    $('cloudState').textContent=data.ok?'AI ONLINE':'AI OFFLINE';
-    $('cloudState').style.color=data.ok?'var(--accent)':'#ff7777';
-  }catch(_){
-    $('cloudState').textContent='NO INTERNET';
+    const response=await fetch(WORKER+'/api/spisal/status',{
+      headers:{'x-groq-api-key':key},cache:'no-store'
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||'Groq API key check failed');
+    $('cloudState').textContent='GROQ ONLINE';
+    $('cloudState').style.color='var(--accent)';
+    $('groqState').textContent='CONNECTED';
+  }catch(error){
+    $('cloudState').textContent='GROQ ERROR';
     $('cloudState').style.color='#ff7777';
+    $('groqState').textContent='CHECK KEY';
   }
 }
 refreshStatus();
