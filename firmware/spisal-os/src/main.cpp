@@ -370,9 +370,10 @@ static void startMicCapture() {
   micPcm.reserve(MIC_MAX_SAMPLES);
   micClipReady = false;
   M5.Mic.begin();
-  delay(40);
+  delay(120);
   if (!M5.Mic.isEnabled()) {
-    Serial.println("[SPISAL] microphone start failed");
+    M5.Mic.end();
+    Serial.println("[SPISAL] microphone start failed: M5.Mic.isEnabled() is false");
     answerText = "Микрофон не запустился. Проверь M5StickS3.";
     needsRedraw = true;
     return;
@@ -591,11 +592,20 @@ void setup() {
   // intentionally skipped so a fault in audio/IMU setup cannot block boot.
   auto cfg = M5.config();
   cfg.fallback_board = m5::board_t::board_M5StickS3;
-  cfg.internal_mic = false;
+  cfg.internal_mic = true;
   cfg.internal_spk = false;
   cfg.internal_imu = false;
   cfg.internal_rtc = false;
   M5.begin(cfg);
+  // M5Unified must be configured for the built-in StickS3 microphone so its
+  // ES8311 input path is initialized. Keep it OFF until the user explicitly
+  // starts recording.
+  if (M5.Mic.isEnabled()) {
+    M5.Mic.end();
+    Serial.println("[SPISAL] internal microphone initialized and kept OFF after boot");
+  } else {
+    Serial.println("[SPISAL] internal microphone driver did not initialize at boot");
+  }
 
   M5.Display.setRotation(1);
   M5.Display.setBrightness(220);
