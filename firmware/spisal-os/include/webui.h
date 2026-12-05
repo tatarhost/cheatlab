@@ -29,7 +29,6 @@ button.danger{background:#241414;color:#ffcaca;border-color:#633}
 button:disabled{opacity:.45}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row button{flex:1}
 small,.hint{color:var(--muted);font-size:11px}
-#answer{white-space:pre-wrap;overflow-wrap:anywhere;min-height:60px;background:#080808;border:1px solid var(--line);padding:12px;color:#fff}
 #toast{min-height:22px;color:var(--accent);font-size:12px;margin-top:8px}
 #preview{max-width:100%;max-height:210px;display:none;margin-top:10px;border:1px solid var(--line)}
 .statusline{color:#aaa;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -47,9 +46,9 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </header>
 
 <section class="card">
-  <div class="statusline"><span>ЛОКАЛЬНАЯ ПАНЕЛЬ</span><span class="pill" id="deviceState">DEVICE READY</span></div>
+  <div class="statusline"><span>ЛОКАЛЬНАЯ ПАНЕЛЬ</span><span class="pill" id="deviceState">DEVICE READY</span><span class="pill" id="cloudState">CLOUD CHECK…</span></div>
   <h2 style="margin-top:12px">ЗАДАЙ ВОПРОС SPISAL AI</h2>
-  <textarea id="question" placeholder="Напиши вопрос. Можно приложить фотографию или записать голос на M5StickS3…"></textarea>
+  <textarea id="question" placeholder="Напиши вопрос или приложи фотографию. Голос записывай на телефоне…"></textarea>
   <label for="photo">Фотография с телефона</label>
   <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
   <img id="preview" alt="Предпросмотр фото">
@@ -57,19 +56,18 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
     <button id="ask">ОТПРАВИТЬ В AI</button>
     <button class="secondary" id="clear">ОЧИСТИТЬ</button>
   </div>
-  <div id="answer">Здесь появится краткий ответ.</div><div id="toast"></div>
+  <div id="toast"></div>
 </section>
 
 <section class="card">
-  <h2>ГОЛОСОВОЙ РЕЖИМ</h2>
-  <div class="statusline"><span>МИКРОФОН M5STICKS3</span><span class="pill" id="micState">MIC OFF</span></div>
+  <h2>МИКРОФОН ТЕЛЕФОНА</h2>
+  <div class="statusline"><span>ТЕЛЕФОН = МИКРОФОН И КАМЕРА</span><span class="pill" id="phoneMicState">MIC READY</span></div>
   <div class="row">
-    <button class="secondary" id="micToggle">ВКЛЮЧИТЬ МИКРОФОН НА ESP</button>
-    <button class="secondary" id="micProcess">ОТПРАВИТЬ ПОСЛЕДНЮЮ ЗАПИСЬ</button>
+    <button class="secondary" id="phoneMic">ЗАПИСАТЬ ГОЛОС (5 СЕК.)</button>
+    <button class="secondary" id="phoneAudioPick">ВЫБРАТЬ АУДИО</button>
   </div>
-  <p class="hint">Микрофон выключен после запуска. Включай его кнопкой здесь или удержанием A на стике 1,2 секунды. Запись длится максимум 5 секунд; повторное удержание A останавливает её раньше. Распознавание выполняется онлайн.</p>
-  <label><input id="speak" type="checkbox" checked style="width:auto;margin-right:6px">Озвучивать ответ на телефоне</label>
-  <p class="hint">Звук идёт только из телефона. Динамик M5StickS3 прошивка не запускает.</p>
+  <input id="phoneAudio" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.mp4" capture="user" style="display:none">
+  <p class="hint">Голос записывается на телефоне. Распознавание и ответ отправляются на M5StickS3. Сам стик остаётся экраном: ответ показывается только на его дисплее, без озвучивания и дублирования текста на телефоне.</p>
 </section>
 
 <div class="two">
@@ -97,7 +95,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 
 <footer>
-  SPISAL OS 1.12 · AI работает без входа в CHEATLAB и без личного API-ключа. Фото и голос отправляются только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.15 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
@@ -108,8 +106,12 @@ const WORKER='https://cheatlab.tatarhost.workers.dev';
 const $=id=>document.getElementById(id);
 let imageData=null;
 let history=[];
-let micClipProcessing=false;
-let lastMicReady=false;
+let phoneMicRecorder=null;
+let phoneMicStream=null;
+let phoneMicChunks=[];
+let phoneMicTimer=null;
+let audioProcessing=false;
+let lastCloudCheck=0;
 function toast(message){$('toast').textContent=message;}
 function escText(value){return String(value||'').trim();}
 async function localPost(path,body,contentType){
@@ -122,21 +124,6 @@ async function sendToStick(text){
   if(!value)return;
   const response=await localPost('/api/text',value,'text/plain;charset=UTF-8');
   if(!response.ok)throw new Error('Не удалось показать ответ на экране стика.');
-}
-function say(text){
-  if(!$('speak').checked||!('speechSynthesis' in window))return;
-  try{
-    speechSynthesis.cancel();
-    const utterance=new SpeechSynthesisUtterance(text);
-    utterance.lang='ru-RU';
-    utterance.rate=1;
-    speechSynthesis.speak(utterance);
-  }catch(_){}
-}
-function showAnswer(text){
-  $('answer') && ($('answer').textContent=text);
-  $('question').value='';
-  say(text);
 }
 async function encodePhoto(file){
   const objectUrl=URL.createObjectURL(file);
@@ -168,48 +155,163 @@ $('photo').addEventListener('change',async()=>{
     toast('Фото готово к отправке.');
   }catch(error){toast(error.message);}
 });
+function networkErrorText(error){
+  const message=String(error&&error.message||error||'');
+  if(error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(message)){
+    return 'НЕТ СВЯЗИ С ОБЛАКОМ. Телефон подключён к Wi-Fi стика, но у этой сети нет выхода в интернет. Подключи сам M5Stick к роутеру/другой раздаче 2,4 ГГц в блоке «Подключить мою раздачу», затем повтори запрос.';
+  }
+  return message || 'Неизвестная ошибка сети.';
+}
 async function askAI(message,photo){
   const button=$('ask');button.disabled=true;
   toast(photo?'Gemma 4 анализирует фотографию…':'Отправляю вопрос в Spisal AI…');
   try{
-    const response=await fetch(WORKER+'/api/spisal/chat',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8)})
-    });
+    let response;
+    try{
+      response=await fetch(WORKER+'/api/spisal/chat',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8)})
+      });
+    }catch(error){throw new Error(networkErrorText(error));}
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||('AI HTTP '+response.status));
     const answer=escText(data.answer);
-    if(!answer)throw new Error('AI вернул пустой ответ.');
+    if(!answer)throw new Error('ИИ вернул пустой ответ.');
+    try{
+      await sendToStick(answer);
+    }catch(error){
+      throw new Error('ИИ ответил, но стик не принял ответ. Открой панель через http://192.168.4.1 и проверь Wi-Fi.');
+    }
     history.push({role:'user',content:message||'Проанализируй фотографию'});
     history.push({role:'assistant',content:answer});
-    $('answer').textContent=answer;
-    try{await sendToStick(answer);}catch(error){toast('Ответ готов, но экран ESP недоступен: '+error.message);say(answer);return;}
-    toast('Ответ готов и показан на M5StickS3.');
-    say(answer);
-  }catch(error){toast('Ошибка AI: '+error.message);}
+    $('question').value='';
+    imageData=null;
+    $('photo').value='';
+    $('preview').style.display='none';
+    toast('ГОТОВО. Ответ отправлен на дисплей M5StickS3.');
+  }catch(error){toast(error.message);}
   finally{button.disabled=false;}
 }
 $('ask').addEventListener('click',()=>askAI($('question').value.trim(),imageData));
 $('clear').addEventListener('click',async()=>{
-  $('question').value='';$('answer').textContent='Здесь появится краткий ответ.';
+  $('question').value='';
   imageData=null;$('photo').value='';$('preview').style.display='none';
   try{await localPost('/api/clear','','');}catch(_){}
-  toast('Поле очищено.');
+  toast('Поле очищено. Экран стика очищен.');
 });
-$('micToggle').addEventListener('click',async()=>{
+$('phoneAudioPick').addEventListener('click',()=>$('phoneAudio').click());
+async function toWav16k(blob){
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)throw new Error('Этот браузер не умеет обработать аудио. Выбери WAV-файл.');
+  const context=new AudioCtx();
   try{
-    const response=await localPost('/api/mic/toggle','','');
+    const input=await blob.arrayBuffer();
+    const decoded=await context.decodeAudioData(input.slice(0));
+    const rate=16000;
+    const count=Math.max(1,Math.min(80000,Math.floor(decoded.duration*rate)));
+    const bytes=new ArrayBuffer(44+count*2);
+    const view=new DataView(bytes);
+    const put=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
+    put(0,'RIFF');view.setUint32(4,36+count*2,true);put(8,'WAVE');put(12,'fmt ');
+    view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+    view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);
+    view.setUint16(34,16,true);put(36,'data');view.setUint32(40,count*2,true);
+    const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+    const step=decoded.sampleRate/rate;
+    for(let i=0;i<count;i++){
+      const pos=i*step;const idx=Math.floor(pos);const frac=pos-idx;
+      let sample=0;
+      for(const channel of channels){
+        const a=channel[Math.min(idx,channel.length-1)]||0;
+        const b=channel[Math.min(idx+1,channel.length-1)]||a;
+        sample+=(a+(b-a)*frac)/channels.length;
+      }
+      sample=Math.max(-1,Math.min(1,sample));
+      view.setInt16(44+i*2,sample<0?sample*32768:sample*32767,true);
+    }
+    return new Blob([bytes],{type:'audio/wav'});
+  }finally{await context.close().catch(()=>{});}
+}
+async function transcribePhoneAudio(blob){
+  if(audioProcessing)return;
+  audioProcessing=true;
+  $('phoneMic').disabled=true;
+  $('phoneAudioPick').disabled=true;
+  try{
+    toast('Обрабатываю запись с телефона…');
+    const wav=await toWav16k(blob);
+    if(wav.size>220000)throw new Error('Запись длиннее 5 секунд. Сделай короткую запись.');
+    toast('Распознаю голос…');
+    let response;
+    try{
+      response=await fetch(WORKER+'/api/spisal/transcribe',{
+        method:'POST',headers:{'Content-Type':'audio/wav'},cache:'no-store',body:wav
+      });
+    }catch(error){throw new Error(networkErrorText(error));}
     const data=await response.json().catch(()=>({}));
-    await refreshStatus();
-    toast(data.micActive?'Микрофон включён. Говори до 5 секунд.':'Микрофон выключен.');
+    if(!response.ok)throw new Error(data.error||('STT HTTP '+response.status));
+    const transcript=escText(data.text);
+    if(!transcript)throw new Error('Речь не распознана.');
+    $('question').value=transcript;
+    toast('Распознано. Отправляю вопрос на M5StickS3…');
+    await askAI(transcript,null);
+  }catch(error){toast(error.message);}
+  finally{
+    audioProcessing=false;
+    $('phoneMic').disabled=false;
+    $('phoneAudioPick').disabled=false;
+    $('phoneMic').textContent='ЗАПИСАТЬ ГОЛОС (5 СЕК.)';
+    $('phoneMicState').textContent='MIC READY';
+  }
+}
+$('phoneAudio').addEventListener('change',async()=>{
+  const file=$('phoneAudio').files&&$('phoneAudio').files[0];
+  if(!file)return;
+  await transcribePhoneAudio(file);
+  $('phoneAudio').value='';
+});
+$('phoneMic').addEventListener('click',async()=>{
+  if(phoneMicRecorder&&phoneMicRecorder.state==='recording'){
+    phoneMicRecorder.stop();
+    return;
+  }
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){
+    toast('HTTP-панель не даёт браузеру прямой доступ к микрофону. Открою запись аудио средствами телефона.');
+    $('phoneAudio').click();
+    return;
+  }
+  try{
+    phoneMicStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    phoneMicChunks=[];
+    const preferred=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
+    phoneMicRecorder=new MediaRecorder(phoneMicStream,preferred?{mimeType:preferred}:{});
+    phoneMicRecorder.ondataavailable=event=>{if(event.data&&event.data.size)phoneMicChunks.push(event.data);};
+    phoneMicRecorder.onerror=()=>{toast('Ошибка записи микрофона телефона.');};
+    phoneMicRecorder.onstop=()=>{
+      const mime=phoneMicRecorder&&phoneMicRecorder.mimeType||'audio/webm';
+      const clip=new Blob(phoneMicChunks,{type:mime});
+      if(phoneMicStream)phoneMicStream.getTracks().forEach(track=>track.stop());
+      phoneMicStream=null;phoneMicRecorder=null;
+      $('phoneMic').textContent='ЗАПИСАТЬ ГОЛОС (5 СЕК.)';
+      $('phoneMicState').textContent='PROCESSING';
+      void transcribePhoneAudio(clip);
+    };
+    phoneMicRecorder.start();
+    $('phoneMic').textContent='ЗАПИСЬ…';
+    $('phoneMicState').textContent='MIC ON';
+    toast('Говори. Запись автоматически закончится через 5 секунд.');
+    phoneMicTimer=setTimeout(()=>{
+      if(phoneMicRecorder&&phoneMicRecorder.state==='recording')phoneMicRecorder.stop();
+    },5000);
   }catch(error){
-    toast(error.message.includes('503')
-      ?'M5StickS3 не смог запустить микрофон. Проверь версию прошивки и перезапусти стик.'
-      :error.message);
+    if(phoneMicStream)phoneMicStream.getTracks().forEach(track=>track.stop());
+    phoneMicStream=null;phoneMicRecorder=null;
+    toast('Не удалось открыть микрофон: '+error.message+'. Попробуй выбрать аудиозапись.');
+    $('phoneAudio').click();
   }
 });
-$('micProcess').addEventListener('click',()=>{void processMicClip();});
 $('saveWifi').addEventListener('click',async()=>{
   const ssid=$('ssid').value.trim();
   const password=$('password').value;
@@ -228,50 +330,38 @@ $('clearWifi').addEventListener('click',async()=>{
   try{await localPost('/api/wifi/clear','','');toast('Сохранённая сеть удалена.');}
   catch(error){toast(error.message);}
 });
-async function processMicClip(){
-  if(micClipProcessing)return;
-  micClipProcessing=true;
-  $('micProcess').disabled=true;
-  try{
-    const clipResponse=await fetch('/api/mic/clip',{cache:'no-store'});
-    if(!clipResponse.ok)throw new Error('Запись пока не готова.');
-    const clip=await clipResponse.blob();
-    toast('Распознаю голос…');
-    const transcriptResponse=await fetch(WORKER+'/api/spisal/transcribe',{
-      method:'POST',
-      headers:{'Content-Type':'audio/wav'},
-      body:clip
-    });
-    const transcriptData=await transcriptResponse.json().catch(()=>({}));
-    if(!transcriptResponse.ok)throw new Error(transcriptData.error||('STT HTTP '+transcriptResponse.status));
-    const transcript=escText(transcriptData.text);
-    if(!transcript)throw new Error('Речь не распознана.');
-    $('question').value=transcript;
-    toast('Распознано: '+transcript);
-    await askAI(transcript,null);
-  }catch(error){toast(error.message);}
-  finally{micClipProcessing=false;$('micProcess').disabled=false;lastMicReady=false;await refreshStatus();}
-}
 async function refreshStatus(){
   try{
     const response=await fetch('/api/status',{cache:'no-store'});
     const data=await response.json();
     $('status').textContent=data.connected?'PHONE CONNECTED':'LOCAL DEVICE';
     $('deviceState').textContent=data.ready?'DEVICE READY':'DEVICE ERROR';
-    $('micState').textContent=data.micActive?'MIC ON':data.micReady?'VOICE READY':'MIC OFF';
-    $('micToggle').textContent=data.micActive?'ВЫКЛЮЧИТЬ МИКРОФОН НА ESP':'ВКЛЮЧИТЬ МИКРОФОН НА ESP';
     $('uplinkState').textContent=data.staConnected?'INTERNET LINK':'LOCAL ONLY';
-    $('netInfo').textContent='Точка: '+data.ssid+' · Адрес: '+data.ip+' · Устройств: '+data.clients+' · Интернет: '+(data.staConnected?data.upstreamIp:'не подключён');
-    if(data.micReady&&!lastMicReady&&!micClipProcessing)void processMicClip();
-    lastMicReady=!!data.micReady;
+    $('netInfo').textContent='Точка: '+data.ssid+' · Адрес: '+data.ip+' · Устройств: '+data.clients+' · Интернет стика: '+(data.staConnected?data.upstreamIp:'не подключён');
   }catch(_){
     $('status').textContent='DEVICE OFFLINE';
     $('deviceState').textContent='NO CONNECTION';
   }
 }
+async function checkCloud(){
+  const now=Date.now();
+  if(now-lastCloudCheck<15000)return;
+  lastCloudCheck=now;
+  try{
+    const response=await fetch(WORKER+'/api/spisal/status',{cache:'no-store'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const data=await response.json();
+    $('cloudState').textContent=data.ok?'AI ONLINE':'AI OFFLINE';
+    $('cloudState').style.color=data.ok?'var(--accent)':'#ff7777';
+  }catch(_){
+    $('cloudState').textContent='NO INTERNET';
+    $('cloudState').style.color='#ff7777';
+  }
+}
 refreshStatus();
-setInterval(refreshStatus,900);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshStatus();});
+void checkCloud();
+setInterval(()=>{void refreshStatus();void checkCloud();},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refreshStatus();void checkCloud();}});
 })();
 </script>
 </body>
