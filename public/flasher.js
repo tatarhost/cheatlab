@@ -163,6 +163,7 @@ export async function viewFlasher({ $view, h, icon }) {
   let operationBusy = false;
   let authorizedPorts = [];
   let rememberedPort = null;
+  let serialConnectEvents = 0;
   const PORT_STORE_KEY = 'cheatlab.sp-flasher.usb-port.v1';
 
   function portIdentity(port) {
@@ -456,7 +457,6 @@ export async function viewFlasher({ $view, h, icon }) {
       }
 
       const totalBytes = prepared.reduce((sum, item) => sum + item.data.byteLength, 0);
-      let writtenBefore = 0;
       log('Начинаем запись ' + prepared.length + ' образов; всего ' + formatBytes(totalBytes) + '.');
       setProgress(0, 'Запись прошивки');
       await loader.writeFlash({
@@ -483,7 +483,8 @@ export async function viewFlasher({ $view, h, icon }) {
       await disconnectDevice();
       setProgress(100, 'Готово');
       deviceStatus.textContent = 'ПРОШИВКА ЗАВЕРШЕНА';
-      log('Spisal OS установлена. После перезапуска появится Wi-Fi SPISAL-OS.');
+      deviceStatus.textContent = 'ЗАПИСЬ ПРОВЕРЕНА';
+      log('Полный BIN записан и прошёл проверку записи. Это ещё не подтверждает запуск ОС — проверь экран M5StickS3 и сеть SPISAL-OS.');
     } catch (error) {
       log('Ошибка прошивки: ' + (error.message || error));
       setProgress(0, 'Ошибка');
@@ -498,8 +499,12 @@ export async function viewFlasher({ $view, h, icon }) {
   if ('serial' in navigator) {
     navigator.serial.addEventListener('connect', (event) => {
       authorizedPorts = [...authorizedPorts.filter((port) => port !== event.port), event.port];
-      refreshAuthorizedPorts();
-      log('USB-устройство подключено к компьютеру.');
+      serialConnectEvents++;
+      if (serialConnectEvents === 1) {
+        log('USB Serial подключён.');
+      } else if (serialConnectEvents === 3) {
+        log('USB переподключился несколько раз: плата может перезапускаться. Повторные одинаковые уведомления скрыты.');
+      }
     });
     navigator.serial.addEventListener('disconnect', (event) => {
       authorizedPorts = authorizedPorts.filter((port) => port !== event.port);

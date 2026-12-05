@@ -3,6 +3,7 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <M5Unified.h>
+#include <esp_system.h>
 #include <vector>
 #include "webui.h"
 
@@ -10,7 +11,7 @@ static const char *AP_SSID = "SPISAL-OS";
 static const char *AP_PASSWORD = "s3study88";
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-static const char *OS_VERSION = "1.1";
+static const char *OS_VERSION = "1.2";
 
 WebServer server(80);
 DNSServer dnsServer;
@@ -25,40 +26,46 @@ static void drawBootScreen(const char *stage, int progress, const char *detail) 
   const int width = M5.Display.width();
   const int height = M5.Display.height();
   const int safeProgress = constrain(progress, 0, 100);
+  if (width < 32 || height < 64) {
+    Serial.printf("[SPISAL] Display not ready: %d x %d\n", width, height);
+    return;
+  }
 
+  // Boot splash uses the built-in font only, before the Wi-Fi stack starts.
   M5.Display.fillScreen(TFT_BLACK);
-  M5.Display.setFont(&fonts::efontJA_16);
-  M5.Display.setTextSize(1.0f);
-  M5.Display.setTextWrap(false);
+  M5.Display.fillRect(0, 0, width, 3, TFT_CYAN);
+  M5.Display.drawRect(7, 7, width - 14, height - 14, TFT_DARKGREY);
 
+  M5.Display.setTextWrap(false);
+  M5.Display.setTextSize(2);
   M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
-  M5.Display.setCursor(10, 9);
+  M5.Display.setCursor(14, 17);
   M5.Display.print("SPISAL OS");
 
+  M5.Display.setTextSize(1);
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
-  M5.Display.setCursor(10, 34);
+  M5.Display.setCursor(14, 48);
   M5.Display.print(stage);
 
-  M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
-  M5.Display.setCursor(10, 53);
+  M5.Display.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  M5.Display.setCursor(14, 66);
   M5.Display.print(detail);
 
-  const int barX = 10;
-  const int barY = min(78, height - 46);
-  const int barW = max(20, width - 20);
-  M5.Display.drawRect(barX, barY, barW, 9, TFT_DARKGREY);
+  const int barX = 14;
+  const int barY = max(82, height - 42);
+  const int barW = max(20, width - 28);
+  M5.Display.drawRect(barX, barY, barW, 8, TFT_DARKGREY);
   const int fillW = max(0, (barW - 4) * safeProgress / 100);
-  if (fillW > 0) M5.Display.fillRect(barX + 2, barY + 2, fillW, 5, TFT_CYAN);
+  if (fillW > 0) M5.Display.fillRect(barX + 2, barY + 2, fillW, 4, TFT_CYAN);
 
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
-  M5.Display.setCursor(10, barY + 15);
+  M5.Display.setCursor(barX, barY + 10);
   M5.Display.printf("BOOT %u%%", (unsigned)safeProgress);
 
   M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
-  M5.Display.setCursor(10, height - 15);
+  M5.Display.setCursor(barX, height - 18);
   M5.Display.printf("M5STICKS3  /  V%s", OS_VERSION);
 }
-
 static void bootStep(const char *stage, const char *detail, int targetProgress) {
   static int currentProgress = 0;
   const int target = constrain(targetProgress, currentProgress, 100);
@@ -81,7 +88,6 @@ static int utf8UnitLength(uint8_t c) {
 static void wrapText() {
   wrappedLines.clear();
   String line;
-  M5.Display.setFont(&fonts::efontJA_16);
   M5.Display.setTextSize(1.0f);
   const int maxWidth = M5.Display.width() - 14;
 
@@ -117,10 +123,10 @@ static size_t pageCount() {
 }
 
 static void renderDisplay() {
+  M5.Display.setFont(&fonts::efontJA_16);
   wrapText();
   M5.Display.fillScreen(TFT_BLACK);
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
-  M5.Display.setFont(&fonts::efontJA_16);
   M5.Display.setTextSize(1.0f);
   M5.Display.setTextWrap(false);
   M5.Display.setCursor(7, 5);
@@ -208,25 +214,40 @@ static void handleNotFound() {
 }
 
 void setup() {
+  Serial.begin(115200);
+  delay(150);
+  Serial.println();
+  Serial.printf("[SPISAL OS %s] boot\n", OS_VERSION);
+  Serial.printf("[SPISAL] reset reason: %d\n", (int)esp_reset_reason());
+
   auto cfg = M5.config();
+  cfg.clear_display = false;
   M5.begin(cfg);
+  delay(250);
+
   M5.Display.setRotation(1);
-  M5.Display.setBrightness(160);
+  M5.Display.setBrightness(255);
+  M5.Display.fillScreen(TFT_BLACK);
+  Serial.printf("[SPISAL] display: %d x %d\n", M5.Display.width(), M5.Display.height());
+  drawBootScreen("DISPLAY READY", 5, "M5StickS3 hardware online");
+  bootStep("STARTING SYSTEM", "Display initialized", 15);
 
-  bootStep("STARTING SYSTEM", "Initializing M5StickS3", 15);
-
-  WiFi.mode(WIFI_OFF);
-  delay(80);
+  // Keep the access point power efficient. Continuous Wi-Fi mode is not needed
+  // for this small local web panel and can cause needless current draw.
   WiFi.mode(WIFI_AP);
-  WiFi.setSleep(false);
-  bootStep("STARTING WI-FI", "Preparing access point", 38);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  bootStep("STARTING WI-FI", "Preparing low-power access point", 38);
 
   const bool configOk = WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);
-  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 4);
+  wifiReady = configOk && WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 2);
+  Serial.printf("[SPISAL] AP config: %s, AP start: %s\n",
+                configOk ? "OK" : "FAILED",
+                wifiReady ? "OK" : "FAILED");
   bootStep("WI-FI INITIALIZED", wifiReady ? "Access point is ready" : "Access point start failed", 72);
 
   if (wifiReady) {
     dnsServer.start(53, "*", AP_IP);
+    Serial.printf("[SPISAL] AP: %s / 192.168.4.1\n", AP_SSID);
   }
 
   server.on("/", HTTP_GET, handleRoot);
@@ -237,16 +258,19 @@ void setup() {
   server.on("/api/status", HTTP_OPTIONS, handleOptions);
   server.onNotFound(handleNotFound);
   server.begin();
+  Serial.println("[SPISAL] HTTP server started");
 
   bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
   answerText = wifiReady
-    ? "Spisal OS 1.1 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
-    : "Spisal OS запущена, но Wi-Fi не стартовал.\nПерезагрузи M5StickS3 и проверь питание.";
-  bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR", wifiReady ? "Open 192.168.4.1 on phone" : "Restart the device", 100);
-  delay(650);
+    ? "Spisal OS 1.2 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
+    : "Spisal OS 1.2 запущена, но Wi-Fi не стартовал.\nПерезагрузи M5StickS3 и проверь питание.";
+  bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR",
+           wifiReady ? "Open 192.168.4.1 on phone" : "Check power and restart",
+           100);
+  Serial.printf("[SPISAL] startup complete, Wi-Fi %s\n", wifiReady ? "ready" : "failed");
+  delay(400);
   needsRedraw = true;
 }
-
 void loop() {
   if (wifiReady) dnsServer.processNextRequest();
   server.handleClient();
