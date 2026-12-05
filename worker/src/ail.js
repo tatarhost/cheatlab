@@ -325,25 +325,37 @@ export async function handleAil(request, env) {
   const path = url.pathname;
   const method = request.method;
   if (method === 'GET' && path === '/api/spisal/status') {
-    return json({
-      ok: true,
-      provider: 'Cloudflare Workers AI',
-      model: env.SPISAL_MODEL || '@cf/google/gemma-4-26b-a4b-it',
-      vision: !!env.AI,
-      transcription: !!env.AI,
-    });
+    const apiKey = (request.headers.get('x-groq-api-key') || '').trim();
+    if (!apiKey) {
+      return json({ ok: false, configured: false, provider: 'Groq', model: 'qwen/qwen3.8-27b' });
+    }
+    if (apiKey.length > 512) return fail(400, 'Некорректный формат API-ключа Groq.');
+    try {
+      const probe = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: 'Bearer ' + apiKey },
+      });
+      if (probe.status === 401 || probe.status === 403) {
+        return fail(401, 'Groq отклонил ключ. Проверь API-ключ в настройках панели.');
+      }
+      if (!probe.ok) return fail(502, 'Groq сейчас недоступен. Попробуй проверить ключ позже.');
+      return json({
+        ok: true, configured: true, provider: 'Groq',
+        model: 'qwen/qwen3.8-27b', vision: true, transcription: true,
+      });
+    } catch (error) {
+      console.error('[spisal] Groq key check failed', String(error?.message || error).slice(0, 180));
+      return fail(502, 'Не удалось связаться с Groq. Проверь интернет.');
+    }
   }
 
-
-  // Public Spisal AI endpoints: no CHEATLAB account and no user API key.
-  // Abuse is limited per source IP and globally before invoking Workers AI.
+  // The key is supplied by the phone browser for each request. The Worker
+  // forwards it over HTTPS but never writes it to KV, D1, logs, or settings.
   if (method === 'POST' && path === '/api/spisal/chat') {
-    if (!env.AI) return fail(503, 'AI service is unavailable.');
+    const apiKey = (request.headers.get('x-groq-api-key') || '').trim();
+    if (!apiKey || apiKey.length > 512) return fail(401, 'Сначала добавь действующий Groq API-ключ в панели телефона.');
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-    const perIp = await env.STORE.throttle('spisal-public-chat:ip:' + ip, 'ai', { cap: 8, windowMs: 60_000 });
-    if (!perIp) return fail(429, 'Слишком много запросов с этого подключения. Подожди минуту.');
-    const global = await env.STORE.throttle('spisal-public-chat:global', 'ai', { cap: 80, windowMs: 60_000 });
-    if (!global) return fail(429, 'Сейчас слишком много запросов к Spisal AI. Попробуй позже.');
+    const allowed = await env.STORE.throttle('spisal-groq-chat:' + ip, 'ai', { cap: 25, windowMs: 60_000 });
+    if (!allowed) return fail(429, 'Слишком много запросов за минуту. Подожди немного.');
 
     let payload;
     try { payload = await readPayload(request, 4_800_000); }
@@ -356,57 +368,95 @@ export async function handleAil(request, env) {
     if (image && !imageOk) return fail(400, 'Фото должно быть JPEG, PNG или WebP.');
 
     const history = Array.isArray(payload.history) ? payload.history.slice(-6) : [];
-    const model = env.SPISAL_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+    const model = 'qwen/qwen3.8-27b';
     const userContent = imageOk
       ? [
           { type: 'text', text: (message || 'Опиши фотографию и ответь на вопрос по ней.') +
-            '\nОтвечай кратко и по-русски. Сначала главное, затем короткое объяснение. Не придумывай детали, которых не видно.' },
+            '\nОтвечай кратко и понятно на русском. Не придумывай детали, которых не видно.' },
           { type: 'image_url', image_url: { url: image } },
         ]
-      : (message + '\nОтвечай кратко и понятным русским языком.');
+      : (message + '\nОтвечай кратко и понятно на русском языке.');
     const messages = [
-      { role: 'system', content: 'Ты — Spisal AI, универсальный помощник. Отвечай на языке пользователя. Умеешь анализировать изображения, читать текст на фото и объяснять увиденное. Не утверждай, что ты модель AIL.' },
+      { role: 'system', content: 'Ты — Spisal AI, универсальный помощник. Отвечай на языке пользователя, обычно по-русски. Помогай с вопросами, объяснениями и программированием. Анализируй приложенные фотографии и не выдумывай то, чего на них не видно.' },
       ...history.filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string')
         .map(x => ({ role: x.role, content: x.content.slice(0, 2_000) })),
       { role: 'user', content: userContent },
     ];
     try {
-      const result = await env.AI.run(model, { messages, max_tokens: 420, temperature: 0.25 });
-      const answer = typeof result?.response === 'string' ? result.response
-        : typeof result?.output_text === 'string' ? result.output_text
-        : typeof result?.result?.response === 'string' ? result.result.response : '';
-      if (!answer.trim()) return fail(502, 'Модель не вернула ответ. Попробуй ещё раз.');
-      return json({ answer: answer.trim(), model, provider: 'Cloudflare Workers AI' });
+      const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model, messages, max_completion_tokens: 1000,
+          temperature: 0.3, stream: false,
+        }),
+      });
+      const result = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        if (upstream.status === 401 || upstream.status === 403) {
+          return fail(401, 'Groq отклонил API-ключ или доступ к модели. Проверь ключ.');
+        }
+        if (upstream.status === 429) {
+          return fail(429, 'Достигнут лимит Groq. Подожди сброса квоты и попробуй снова.');
+        }
+        console.error('[spisal] Groq chat failed', upstream.status);
+        return fail(502, 'Groq не смог обработать запрос. Попробуй ещё раз.');
+      }
+      const answer = typeof result?.choices?.[0]?.message?.content === 'string'
+        ? result.choices[0].message.content.trim() : '';
+      if (!answer) return fail(502, 'Модель Groq вернула пустой ответ. Попробуй ещё раз.');
+      return json({ answer, model, provider: 'Groq' });
     } catch (error) {
-      console.error('[spisal] inference failed', String(error?.message || error).slice(0, 300));
-      return fail(502, 'Spisal AI временно не смог ответить. Проверь интернет или попробуй позже.');
+      console.error('[spisal] Groq inference failed', String(error?.message || error).slice(0, 180));
+      return fail(502, 'Не удалось связаться с Groq. Проверь интернет и повтори запрос.');
     }
   }
 
   if (method === 'POST' && path === '/api/spisal/transcribe') {
-    if (!env.AI) return fail(503, 'AI service is unavailable.');
+    const apiKey = (request.headers.get('x-groq-api-key') || '').trim();
+    if (!apiKey || apiKey.length > 512) return fail(401, 'Сначала добавь действующий Groq API-ключ в панели телефона.');
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-    const perIp = await env.STORE.throttle('spisal-public-audio:ip:' + ip, 'ai', { cap: 4, windowMs: 60_000 });
-    if (!perIp) return fail(429, 'Слишком много голосовых запросов. Подожди минуту.');
-    const global = await env.STORE.throttle('spisal-public-audio:global', 'ai', { cap: 24, windowMs: 60_000 });
-    if (!global) return fail(429, 'Сейчас слишком много голосовых запросов. Попробуй позже.');
+    const allowed = await env.STORE.throttle('spisal-groq-audio:' + ip, 'ai', { cap: 15, windowMs: 60_000 });
+    if (!allowed) return fail(429, 'Слишком много голосовых запросов. Подожди минуту.');
     if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('audio/wav')) {
       return fail(415, 'Ожидается WAV PCM mono audio.');
     }
+    const declared = Number(request.headers.get('content-length') || 0);
+    if (declared > 220_000) return fail(413, 'Запись должна быть короче пяти секунд.');
     const raw = await request.arrayBuffer();
     if (raw.byteLength < 48 || raw.byteLength > 220_000) return fail(413, 'Запись должна быть короче пяти секунд.');
-    const model = env.SPISAL_TRANSCRIPTION_MODEL || '@cf/openai/whisper-large-v3-turbo';
+
     try {
-      const result = await env.AI.run(model, {
-        audio: new Uint8Array(raw), task: 'transcribe', language: 'russian',
+      const form = new FormData();
+      form.append('file', new Blob([raw], { type: 'audio/wav' }), 'spisal-audio.wav');
+      form.append('model', 'whisper-large-v3-turbo');
+      form.append('language', 'ru');
+      form.append('response_format', 'json');
+      const upstream = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + apiKey },
+        body: form,
       });
-      const transcript = typeof result?.text === 'string' ? result.text
-        : typeof result?.transcription === 'string' ? result.transcription : '';
-      if (!transcript.trim()) return fail(502, 'Не удалось распознать речь.');
-      return json({ text: transcript.trim(), model, provider: 'Cloudflare Workers AI' });
+      const result = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        if (upstream.status === 401 || upstream.status === 403) {
+          return fail(401, 'Groq отклонил API-ключ или доступ к распознаванию речи.');
+        }
+        if (upstream.status === 429) {
+          return fail(429, 'Достигнут лимит Groq для распознавания голоса. Подожди и попробуй снова.');
+        }
+        console.error('[spisal] Groq transcription failed', upstream.status);
+        return fail(502, 'Groq не смог распознать запись. Попробуй WAV или другую запись.');
+      }
+      const transcript = typeof result?.text === 'string' ? result.text.trim() : '';
+      if (!transcript) return fail(502, 'Не удалось распознать речь.');
+      return json({ text: transcript, model: 'whisper-large-v3-turbo', provider: 'Groq' });
     } catch (error) {
-      console.error('[spisal] transcription failed', String(error?.message || error).slice(0, 300));
-      return fail(502, 'Распознавание голоса временно недоступно.');
+      console.error('[spisal] Groq transcription failed', String(error?.message || error).slice(0, 180));
+      return fail(502, 'Не удалось связаться с Groq для распознавания речи.');
     }
   }
 
