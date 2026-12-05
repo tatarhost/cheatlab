@@ -36,6 +36,13 @@ small,.hint{color:var(--muted);font-size:11px}
 details summary{cursor:pointer;color:#bbb;font-size:12px;font-weight:700}
 footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 .pill{display:inline-block;border:1px solid #3b3b3b;padding:3px 7px;font-size:10px;color:#bbb}
+.qr-row{display:flex;align-items:center;gap:14px;margin-top:12px}
+#deviceWifiQr{width:184px;height:184px;flex:0 0 184px;padding:8px;background:#fff;border:1px solid #444}
+#deviceWifiQr img,#deviceWifiQr canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.qr-copy{min-width:0;color:var(--muted);font-size:11px}
+.qr-copy b{display:block;color:var(--text);font-size:13px;margin-bottom:5px}
+.qr-copy code{color:var(--text);overflow-wrap:anywhere}
+@media(max-width:420px){.qr-row{align-items:flex-start;gap:10px}#deviceWifiQr{width:136px;height:136px;flex-basis:136px}}
 @media(min-width:650px){main{padding-top:24px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
 </style>
 </head>
@@ -74,24 +81,27 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 <div class="two">
 <section class="card">
-  <h2>ИНТЕРНЕТ ДЛЯ AI</h2>
-  <div class="statusline"><span>СЕТЬ ESP → ИНТЕРНЕТ</span><span class="pill" id="uplinkState">LOCAL ONLY</span></div>
-  <label for="ssid">Имя Wi-Fi / хот-спота</label>
-  <input id="ssid" maxlength="32" autocomplete="off" placeholder="Имя сети">
-  <label for="password">Пароль Wi-Fi</label>
-  <input id="password" maxlength="63" type="password" autocomplete="off" placeholder="Пароль сети">
+  <h2>ПОДКЛЮЧИТЬ МОЮ РАЗДАЧУ К M5STICK</h2>
+  <div class="statusline"><span>ИНТЕРНЕТ ДЛЯ SPISAL AI</span><span class="pill" id="uplinkState">LOCAL ONLY</span></div>
+  <label for="ssid">Название твоей точки доступа (SSID)</label>
+  <input id="ssid" maxlength="32" autocomplete="off" placeholder="Например, AndroidAP">
+  <label for="password">Пароль раздачи</label>
+  <input id="password" maxlength="63" type="password" autocomplete="off" placeholder="Пароль от 8 символов">
   <div class="row">
-    <button class="secondary" id="saveWifi">ПОДКЛЮЧИТЬ ИНТЕРНЕТ</button>
-    <button class="danger" id="clearWifi">УДАЛИТЬ СЕТЬ</button>
+    <button class="secondary" id="saveWifi">ПОДКЛЮЧИТЬ МОЮ РАЗДАЧУ</button>
+    <button class="danger" id="clearWifi">ОТКЛЮЧИТЬ</button>
   </div>
-  <p class="hint">StickS3 подключится к роутеру или хот-споту как Wi-Fi-клиент, сохранив свою сеть SPISAL-OS. Если один телефон не умеет одновременно раздавать Wi-Fi и подключаться к SPISAL-OS, используй второй телефон или роутер.</p>
+  <p class="hint">Включи на телефоне хот-спот 2,4 ГГц, затем введи сюда его имя и пароль. M5Stick подключится к нему и передаст интернет устройствам в сети SPISAL-OS. Пароль хранится в памяти стика; кнопка «Отключить» удаляет его. Если телефон не умеет одновременно раздавать Wi-Fi и быть подключённым к SPISAL-OS, открой эту панель со второго устройства.</p>
 </section>
 
 <section class="card">
   <h2>СВЯЗЬ С УСТРОЙСТВОМ</h2>
+  <div class="qr-row">
+    <div id="deviceWifiQr" aria-label="QR-код подключения к Wi-Fi SPISAL-OS"></div>
+    <div class="qr-copy"><b>Подключение к SPISAL-OS</b>Отсканируй QR камерой телефона и подтверди подключение.<br><br>Сеть: <code>SPISAL-OS</code><br>Пароль: <code>s3study88</code><br>Панель: <code>http://192.168.4.1</code></div>
+  </div>
   <div id="netInfo" class="hint">Проверяю состояние точки доступа…</div>
-  <p class="hint">Wi-Fi стика: <b>SPISAL-OS</b><br>Пароль: <b>s3study88</b><br>Адрес панели: <b>http://192.168.4.1</b></p>
-  <p class="hint">После подключения телефон может открыть это окно автоматически. Если нет — открой адрес панели вручную.</p>
+  <p class="hint">QR генерируется прямо на устройстве. После подключения открой панель автоматически или перейди на адрес 192.168.4.1.</p>
 </section>
 </div>
 
@@ -106,10 +116,11 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </section>
 
 <footer>
-  SPISAL OS 1.9 · AI использует интернет и ваш личный AIL API key. Фото и голос отправляются в CHEATLAB Workers AI только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.10 · AI использует интернет и ваш личный AIL API key. Фото и голос отправляются в CHEATLAB Workers AI только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
+<script src="/qrcode.js"></script>
 <script>
 (function(){
 'use strict';
@@ -122,6 +133,16 @@ let micClipProcessing=false;
 let lastMicReady=false;
 try{apiKey=localStorage.getItem('spisal.ail.api-key')||'';}catch(_){}
 $('key').value=apiKey;
+try{
+  if(window.QRCode && $('deviceWifiQr')){
+    new QRCode($('deviceWifiQr'),{
+      text:'WIFI:T:WPA;S:SPISAL-OS;P:s3study88;;',
+      width:168,height:168,
+      colorDark:'#000000',colorLight:'#ffffff',
+      correctLevel:QRCode.CorrectLevel.M
+    });
+  }
+}catch(_){$('deviceWifiQr').textContent='QR не удалось создать';}
 
 function toast(message){$('toast').textContent=message;}
 function escText(value){return String(value||'').trim();}
@@ -239,7 +260,7 @@ $('saveWifi').addEventListener('click',async()=>{
     const response=await localPost('/api/wifi',body,'application/x-www-form-urlencoded;charset=UTF-8');
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'Не удалось сохранить Wi-Fi.');
-    toast('Подключение запущено. Сеть SPISAL-OS остаётся включённой.');
+    toast('Подключаюсь к твоей раздаче. Следи за статусом INTERNET LINK; сеть SPISAL-OS останется включённой.');
   }catch(error){toast(error.message);}
   finally{button.disabled=false;}
 });

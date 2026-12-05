@@ -9,6 +9,7 @@
 #include <lwip/ip4_addr.h>
 #include <vector>
 #include "webui.h"
+#include "qrcode_js.h"
 #include "os_version.h"
 
 static const char *AP_SSID = "SPISAL-OS";
@@ -400,6 +401,11 @@ static void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", SPISAL_WEB_PAGE);
 }
 
+static void handleQrJs() {
+  server.sendHeader("Cache-Control", "public, max-age=86400");
+  server.send_P(200, "application/javascript; charset=utf-8", SPISAL_QRCODE_JS);
+}
+
 static void handleStatus() {
   addCorsHeaders();
   const uint8_t clients = WiFi.softAPgetStationNum();
@@ -536,6 +542,7 @@ void setup() {
            72);
 
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/qrcode.js", HTTP_GET, handleQrJs);
   server.on("/generate_204", HTTP_GET, handleRoot);
   server.on("/gen_204", HTTP_GET, handleRoot);
   server.on("/hotspot-detect.html", HTTP_GET, handleRoot);
