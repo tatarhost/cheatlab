@@ -9,7 +9,7 @@
 #include <lwip/ip4_addr.h>
 #include <vector>
 #include "webui.h"
-#include "qrcode_js.h"
+#include "spisal_qrcode.h"
 #include "os_version.h"
 
 static const char *AP_SSID = "SPISAL-OS";
@@ -39,6 +39,9 @@ bool easterEggUnlocked = false;
 uint32_t secretHoldStarted = 0;
 uint32_t buttonAHoldStarted = 0;
 bool buttonALongHandled = false;
+uint32_t buttonBHoldStarted = 0;
+bool buttonBLongHandled = false;
+bool showWifiQr = false;
 
 String answerText = "Подключись к Wi-Fi SPISAL-OS и открой http://192.168.4.1";
 bool needsRedraw = true;
@@ -149,7 +152,84 @@ static size_t pageCount() {
   return max((size_t)1, (wrappedLines.size() + linesPerPage - 1) / linesPerPage);
 }
 
+static void renderWifiQrScreen() {
+  static QRCode qr;
+  static uint8_t qrBuffer[128];
+  static bool generated = false;
+  static bool generationFailed = false;
+
+  if (!generated && !generationFailed) {
+    const int8_t result = qrcode_initText(
+      &qr, qrBuffer, 3, ECC_LOW,
+      "WIFI:T:WPA;S:SPISAL-OS;P:s3study88;;"
+    );
+    generated = (result == 0);
+    generationFailed = !generated;
+  }
+
+  M5.Display.fillScreen(TFT_WHITE);
+  M5.Display.setFont(&fonts::Font0);
+  M5.Display.setTextSize(1);
+  M5.Display.setTextWrap(false);
+  M5.Display.setTextColor(TFT_BLACK, TFT_WHITE);
+
+  if (generationFailed) {
+    M5.Display.setCursor(12, 12);
+    M5.Display.print("QR GENERATION ERROR");
+    M5.Display.setCursor(12, 32);
+    M5.Display.print("SPISAL-OS");
+    M5.Display.setCursor(12, 48);
+    M5.Display.print("PASS: s3study88");
+    M5.Display.setCursor(12, 64);
+    M5.Display.print("192.168.4.1");
+    return;
+  }
+
+  const int quietZone = 4;
+  const int scale = min(3, (M5.Display.height() - 4) / (qr.size + quietZone * 2));
+  const int qrPixels = (qr.size + quietZone * 2) * scale;
+  const int qrX = 7;
+  const int qrY = (M5.Display.height() - qrPixels) / 2;
+
+  // Keep the four-module white quiet zone so phone cameras can detect the code.
+  M5.Display.fillRect(qrX, qrY, qrPixels, qrPixels, TFT_WHITE);
+  for (uint8_t y = 0; y < qr.size; ++y) {
+    for (uint8_t x = 0; x < qr.size; ++x) {
+      if (qrcode_getModule(&qr, x, y)) {
+        M5.Display.fillRect(
+          qrX + (x + quietZone) * scale,
+          qrY + (y + quietZone) * scale,
+          scale, scale, TFT_BLACK
+        );
+      }
+    }
+  }
+
+  const int infoX = qrX + qrPixels + 8;
+  M5.Display.setCursor(infoX, 10);
+  M5.Display.print("WIFI QR");
+  M5.Display.setCursor(infoX, 26);
+  M5.Display.print("SPISAL-OS");
+  M5.Display.setCursor(infoX, 46);
+  M5.Display.print("PASSWORD");
+  M5.Display.setCursor(infoX, 59);
+  M5.Display.print("s3study88");
+  M5.Display.setCursor(infoX, 79);
+  M5.Display.print("WEB PANEL");
+  M5.Display.setCursor(infoX, 92);
+  M5.Display.print("192.168.4.1");
+  M5.Display.setCursor(infoX, 116);
+  M5.Display.print("A: HOME");
+  M5.Display.setCursor(infoX, 127);
+  M5.Display.print("HOLD B: MENU");
+}
+
 static void renderDisplay() {
+  if (showWifiQr) {
+    renderWifiQrScreen();
+    needsRedraw = false;
+    return;
+  }
   M5.Display.setFont(&fonts::efontJA_16);
   wrapText();
   M5.Display.fillScreen(TFT_BLACK);
@@ -177,7 +257,7 @@ static void renderDisplay() {
 
   M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
   M5.Display.setCursor(7, M5.Display.height() - 15);
-  M5.Display.print("A: PREV       B: NEXT");
+  M5.Display.print("A: PREV   B: NEXT   HOLD B: WIFI QR");
   needsRedraw = false;
 }
 
@@ -401,10 +481,6 @@ static void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", SPISAL_WEB_PAGE);
 }
 
-static void handleQrJs() {
-  server.sendHeader("Cache-Control", "public, max-age=86400");
-  server.send_P(200, "application/javascript; charset=utf-8", SPISAL_QRCODE_JS);
-}
 
 static void handleStatus() {
   addCorsHeaders();
@@ -437,6 +513,7 @@ static void handleText() {
     return;
   }
   answerText = incoming;
+  showWifiQr = false;
   currentPage = 0;
   needsRedraw = true;
   server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
@@ -445,6 +522,7 @@ static void handleText() {
 static void handleClear() {
   addCorsHeaders();
   answerText = "Ожидаю новый учебный вопрос...";
+  showWifiQr = false;
   currentPage = 0;
   needsRedraw = true;
   server.send(200, "application/json", "{\"ok\":true}");
@@ -542,7 +620,6 @@ void setup() {
            72);
 
   server.on("/", HTTP_GET, handleRoot);
-  server.on("/qrcode.js", HTTP_GET, handleQrJs);
   server.on("/generate_204", HTTP_GET, handleRoot);
   server.on("/gen_204", HTTP_GET, handleRoot);
   server.on("/hotspot-detect.html", HTTP_GET, handleRoot);
@@ -574,6 +651,7 @@ void setup() {
   Serial.printf("[SPISAL] startup complete, Wi-Fi=%s\n",
                 wifiReady ? "ready" : "failed");
   delay(150);
+  showWifiQr = wifiReady;
   needsRedraw = true;
 }
 
@@ -615,8 +693,11 @@ void loop() {
     if (easterEggPrompt && !buttonALongHandled) {
       easterEggPrompt = false;
       easterEggUnlocked = true;
-      answerText = "SPISAL / NULL MODE\nYou found the quiet room.\nNo sound. No shortcuts. Just you.";
+      answerText = "SPISAL / NULL MODE\\nYou found the quiet room.\\nNo sound. No shortcuts. Just you.";
       currentPage = 0;
+      needsRedraw = true;
+    } else if (showWifiQr && !buttonALongHandled) {
+      showWifiQr = false;
       needsRedraw = true;
     } else if (!buttonALongHandled && !easterEggPrompt && currentPage > 0) {
       currentPage--;
@@ -625,7 +706,6 @@ void loop() {
     buttonAHoldStarted = 0;
     buttonALongHandled = false;
   }
-
   // A+B held for 8 seconds only opens a confirmation prompt. A confirms,
   // B cancels. There is no audio or speaker output.
   if (aPressed && bPressed) {
@@ -642,16 +722,28 @@ void loop() {
     secretHoldStarted = 0;
   }
 
-  if (easterEggPrompt && M5.BtnB.wasPressed()) {
-    easterEggPrompt = false;
-    answerText = "Easter egg cancelled.";
-    needsRedraw = true;
-  }
-
-  if (!easterEggPrompt && !easterEggUnlocked && M5.BtnB.wasPressed()
-      && currentPage + 1 < pageCount()) {
-    currentPage++;
-    needsRedraw = true;
+  if (bPressed && !aPressed) {
+    if (!buttonBHoldStarted) buttonBHoldStarted = millis();
+    if (!buttonBLongHandled && millis() - buttonBHoldStarted >= 1000) {
+      buttonBLongHandled = true;
+      if (!easterEggPrompt) {
+        showWifiQr = !showWifiQr;
+        needsRedraw = true;
+      }
+    }
+  } else if (!bPressed && buttonBHoldStarted) {
+    buttonBHoldStarted = 0;
+    if (!buttonBLongHandled) {
+      if (easterEggPrompt) {
+        easterEggPrompt = false;
+        answerText = "Easter egg cancelled.";
+        needsRedraw = true;
+      } else if (!showWifiQr && !easterEggUnlocked && currentPage + 1 < pageCount()) {
+        currentPage++;
+        needsRedraw = true;
+      }
+    }
+    buttonBLongHandled = false;
   }
 
   captureMicBlock();

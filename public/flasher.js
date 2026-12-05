@@ -20,17 +20,6 @@ async function sha256Hex(data) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function ensureQrCodeLibrary() {
-  if (window.QRCode) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = new URL('./qrcode.min.js?v=1', import.meta.url).href;
-    script.async = true;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Не удалось загрузить локальную библиотеку QR-кода.'));
-    document.head.append(script);
-  });
-}
 
 function prettyAddress(value) {
   return '0x' + Number(value).toString(16).toUpperCase().padStart(6, '0');
@@ -44,35 +33,6 @@ export async function viewFlasher({ $view, h, icon }) {
       h('p', { class: 'hint', text: 'Прошивка M5StickS3 через USB прямо из браузера CHEATLAB.' })
     )
   );
-
-  const wifiCard = node('section', 'sp-flash-card sp-flash-wifi-card');
-  const wifiTitle = node('div', 'sp-flash-card-title');
-  wifiTitle.append(node('span', 'sp-flash-eyebrow', 'WI-FI ПОДКЛЮЧЕНИЕ'));
-  wifiTitle.append(node('span', 'sp-flash-status', 'SPISAL-OS'));
-  wifiCard.append(wifiTitle);
-  const wifiBody = node('div', 'sp-flash-wifi-body');
-  const wifiQr = node('div', 'sp-flash-wifi-qr');
-  wifiQr.setAttribute('aria-label', 'QR-код подключения к сети SPISAL-OS');
-  const wifiInstructions = node('div', 'sp-flash-wifi-instructions');
-  wifiInstructions.append(
-    node('strong', '', 'Подключи телефон к M5Stick по Wi-Fi'),
-    node('p', 'sp-flash-muted', 'Отсканируй QR камерой телефона и подтверди подключение.'),
-    node('p', 'sp-flash-wifi-network', 'SPISAL-OS'),
-    node('p', 'sp-flash-muted', 'Пароль: s3study88'),
-    node('p', 'sp-flash-muted', 'После подключения открой http://192.168.4.1 — там можно ввести имя и пароль своей мобильной раздачи, чтобы дать стику интернет.')
-  );
-  wifiBody.append(wifiQr, wifiInstructions);
-  wifiCard.append(wifiBody);
-  void ensureQrCodeLibrary().then(() => {
-    new window.QRCode(wifiQr, {
-      text: 'WIFI:T:WPA;S:SPISAL-OS;P:s3study88;;',
-      width: 184, height: 184,
-      colorDark: '#000000', colorLight: '#ffffff',
-      correctLevel: window.QRCode.CorrectLevel.M
-    });
-  }).catch(() => {
-    wifiQr.textContent = 'SPISAL-OS / s3study88';
-  });
 
   const deviceCard = node('section', 'sp-flash-card');
   const cardTitle = node('div', 'sp-flash-card-title');
@@ -199,7 +159,7 @@ export async function viewFlasher({ $view, h, icon }) {
   ].forEach((item) => guideList.append(node('li', '', item)));
   guide.append(guideList);
 
-  page.append(head, wifiCard, deviceCard, firmwareCard, progressCard, logCard, guide);
+  page.append(head, deviceCard, firmwareCard, progressCard, logCard, guide);
   $view.replaceChildren(page);
 
   let manifest = null;

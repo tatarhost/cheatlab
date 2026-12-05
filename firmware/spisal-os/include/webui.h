@@ -36,13 +36,6 @@ small,.hint{color:var(--muted);font-size:11px}
 details summary{cursor:pointer;color:#bbb;font-size:12px;font-weight:700}
 footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 .pill{display:inline-block;border:1px solid #3b3b3b;padding:3px 7px;font-size:10px;color:#bbb}
-.qr-row{display:flex;align-items:center;gap:14px;margin-top:12px}
-#deviceWifiQr{width:184px;height:184px;flex:0 0 184px;padding:8px;background:#fff;border:1px solid #444}
-#deviceWifiQr img,#deviceWifiQr canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
-.qr-copy{min-width:0;color:var(--muted);font-size:11px}
-.qr-copy b{display:block;color:var(--text);font-size:13px;margin-bottom:5px}
-.qr-copy code{color:var(--text);overflow-wrap:anywhere}
-@media(max-width:420px){.qr-row{align-items:flex-start;gap:10px}#deviceWifiQr{width:136px;height:136px;flex-basis:136px}}
 @media(min-width:650px){main{padding-top:24px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
 </style>
 </head>
@@ -96,12 +89,9 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 <section class="card">
   <h2>СВЯЗЬ С УСТРОЙСТВОМ</h2>
-  <div class="qr-row">
-    <div id="deviceWifiQr" aria-label="QR-код подключения к Wi-Fi SPISAL-OS"></div>
-    <div class="qr-copy"><b>Подключение к SPISAL-OS</b>Отсканируй QR камерой телефона и подтверди подключение.<br><br>Сеть: <code>SPISAL-OS</code><br>Пароль: <code>s3study88</code><br>Панель: <code>http://192.168.4.1</code></div>
-  </div>
   <div id="netInfo" class="hint">Проверяю состояние точки доступа…</div>
-  <p class="hint">QR генерируется прямо на устройстве. После подключения открой панель автоматически или перейди на адрес 192.168.4.1.</p>
+  <p class="hint">QR для подключения к SPISAL-OS показывается на физическом дисплее M5StickS3 сразу после запуска. Нажми A, чтобы открыть обычный экран; удерживай B одну секунду, чтобы снова показать или скрыть QR.</p>
+  <p class="hint">Сеть: <b>SPISAL-OS</b> · Пароль: <b>s3study88</b> · Панель: <b>http://192.168.4.1</b></p>
 </section>
 </div>
 
@@ -116,11 +106,10 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </section>
 
 <footer>
-  SPISAL OS 1.10 · AI использует интернет и ваш личный AIL API key. Фото и голос отправляются в CHEATLAB Workers AI только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.11 · AI использует интернет и ваш личный AIL API key. Фото и голос отправляются в CHEATLAB Workers AI только после действия пользователя. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
-<script src="/qrcode.js?v=1"></script>
 <script>
 (function(){
 'use strict';
@@ -133,17 +122,6 @@ let micClipProcessing=false;
 let lastMicReady=false;
 try{apiKey=localStorage.getItem('spisal.ail.api-key')||'';}catch(_){}
 $('key').value=apiKey;
-try{
-  if(window.QRCode && $('deviceWifiQr')){
-    new QRCode($('deviceWifiQr'),{
-      text:'WIFI:T:WPA;S:SPISAL-OS;P:s3study88;;',
-      width:168,height:168,
-      colorDark:'#000000',colorLight:'#ffffff',
-      correctLevel:QRCode.CorrectLevel.M
-    });
-  }
-}catch(_){$('deviceWifiQr').textContent='QR не удалось создать';}
-
 function toast(message){$('toast').textContent=message;}
 function escText(value){return String(value||'').trim();}
 function apiHeaders(extra){
