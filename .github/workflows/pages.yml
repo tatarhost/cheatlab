@@ -73,6 +73,14 @@ jobs:
               ("firmware.bin", "Spisal OS application", 0x10000),
           ]
 
+          bootloader = (output / "bootloader.bin").read_bytes()
+          if len(bootloader) < 8 or bootloader[0] != 0xE9:
+              raise SystemExit("bootloader.bin is not a valid ESP image")
+          if bootloader[2] != 2:
+              raise SystemExit(
+                  f"Bootloader header must use DIO for ESP32-S3 ROM, got mode byte 0x{bootloader[2]:02x}"
+              )
+
           pieces = []
           for filename, label, address in layout:
               data = (output / filename).read_bytes()
@@ -101,7 +109,7 @@ jobs:
               "version": f"Spisal OS {os_version}",
               "build": os.environ.get("GITHUB_SHA", "local")[:12],
               "flashSize": "detect",
-              "flashMode": "qio",
+              "flashMode": "dio",
               "flashFreq": "80m",
               "files": files,
               "fullImage": {

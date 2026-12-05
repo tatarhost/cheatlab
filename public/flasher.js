@@ -421,6 +421,9 @@ export async function viewFlasher({ $view, h, icon }) {
         { file: 'boot_app0.bin', address: 0xE000 },
         { file: 'firmware.bin', address: 0x10000 },
       ];
+      if (data.flashMode !== 'dio') {
+        throw new Error('ESP32-S3 ROM requires DIO for the first bootloader image. Refresh the site and manifest.');
+      }
       if (data.format !== 'split-bin' || !Array.isArray(data.files) || data.files.length !== expectedParts.length) {
         throw new Error('Нужны четыре штатных образа: bootloader, partitions, boot_app0 и application. Обнови страницу.');
       }
@@ -623,7 +626,7 @@ export async function viewFlasher({ $view, h, icon }) {
       setProgress(0, 'Запись прошивки');
       await loader.writeFlash({
         fileArray: prepared.map(({ data, address }) => ({ data, address })),
-        flashMode: manifest.flashMode || 'qio',
+        flashMode: 'dio',
         flashFreq: manifest.flashFreq || '80m',
         flashSize: manifest.flashSize || 'detect',
         eraseAll: Boolean(eraseCheckbox.checked),
