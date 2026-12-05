@@ -290,6 +290,7 @@ $('phoneMic').addEventListener('click',async()=>{
     phoneMicRecorder.ondataavailable=event=>{if(event.data&&event.data.size)phoneMicChunks.push(event.data);};
     phoneMicRecorder.onerror=()=>{toast('Ошибка записи микрофона телефона.');};
     phoneMicRecorder.onstop=()=>{
+      if(phoneMicTimer){clearTimeout(phoneMicTimer);phoneMicTimer=null;}
       const mime=phoneMicRecorder&&phoneMicRecorder.mimeType||'audio/webm';
       const clip=new Blob(phoneMicChunks,{type:mime});
       if(phoneMicStream)phoneMicStream.getTracks().forEach(track=>track.stop());
