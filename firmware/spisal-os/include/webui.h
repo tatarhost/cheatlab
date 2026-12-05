@@ -108,7 +108,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 
 <footer>
-  SPISAL OS 1.16 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.17 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
@@ -154,7 +154,7 @@ $('saveGroq').addEventListener('click',async()=>{
     toast(persisted?'Groq подключён. Ключ сохранён в браузере этого телефона.':'Groq подключён до закрытия страницы; браузер не разрешил постоянное сохранение ключа.');
     lastCloudCheck=0;
   }catch(error){
-    $('groqState').textContent='INVALID KEY';
+    $('groqState').textContent=/Groq API 401:|Groq API 403:/i.test(error.message)?'KEY REJECTED':'CONNECTION ERROR';
     $('cloudState').textContent='GROQ ERROR';
     $('cloudState').style.color='#ff7777';
     toast(error.message);
