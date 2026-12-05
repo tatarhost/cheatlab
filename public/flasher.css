@@ -60,3 +60,14 @@
   .sp-flash-part { grid-template-columns: minmax(0,1fr) 70px; }
   .sp-flash-part small { grid-column: 2; }
 }
+
+.sp-flash-baud-row {
+  display: flex; flex-direction: column; gap: 7px;
+  margin-top: 16px; color: var(--ink); font-size: 13px;
+}
+.sp-flash-baud-select {
+  width: 100%; min-height: 42px; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 0;
+  background: var(--paper); color: var(--ink);
+  font: 13px var(--mono);
+}
