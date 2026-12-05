@@ -1,4 +1,5 @@
 import { viewMcpPage } from './mcp.js?v=3';
+import { viewFlasher } from './flasher.js?v=1';
 const KEY_STORE = 'cheatlab.keys';
 /**
  * Access keys for locked publications.
@@ -6044,6 +6045,8 @@ async function route() {
       await viewGame(path.slice('/games/'.length));
     } else if (path === '/downloads') {
       await viewDownloads();
+    } else if (path === '/flasher') {
+      await viewFlasher({ $view, h, icon });
     } else if (path === '/new') {
       await viewNew(url);
     } else if (path === '/me') {
