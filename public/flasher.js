@@ -222,10 +222,10 @@ export async function viewFlasher({ $view, h, icon }) {
 
   function setBusy(busy) {
     operationBusy = busy;
-    connectBtn.disabled = busy || !('serial' in navigator) || !window.isSecureContext;
-    chooseBtn.disabled = busy || !('serial' in navigator) || !window.isSecureContext;
+    connectBtn.disabled = busy || Boolean(connectedPort) || !('serial' in navigator) || !window.isSecureContext;
+    chooseBtn.disabled = busy || Boolean(connectedPort) || !('serial' in navigator) || !window.isSecureContext;
     disconnectBtn.disabled = busy || !connectedPort;
-    flashBtn.disabled = busy || !loader || !manifest;
+    flashBtn.disabled = busy || !loader || !manifest || !connectedPort;
     eraseCheckbox.disabled = busy;
   }
 
