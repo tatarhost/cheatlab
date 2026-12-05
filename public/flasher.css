@@ -1,0 +1,62 @@
+/* CHEATLAB Spisal OS USB flasher */
+.sp-flasher { max-width: 860px; }
+.sp-flasher .view-head { margin-bottom: 20px; }
+.sp-flash-card {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 18px;
+  margin: 0 0 14px;
+}
+.sp-flash-card-title {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 16px;
+}
+.sp-flash-eyebrow { font: 11px var(--mono); letter-spacing: .12em; color: var(--mute); }
+.sp-flash-status {
+  border: 1px solid var(--line); padding: 4px 8px;
+  color: var(--ink); font: 10px var(--mono); text-align: right;
+}
+.sp-flash-device { display: flex; align-items: center; gap: 14px; }
+.sp-flash-device-glyph {
+  width: 58px; height: 58px; display: grid; place-items: center;
+  border: 1px solid var(--ink); color: var(--ink);
+  font: 700 20px var(--mono); flex: 0 0 auto;
+}
+.sp-flash-device-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sp-flash-device-text strong { font-size: 17px; }
+.sp-flash-device-text span, .sp-flash-muted { color: var(--mute); font-size: 12px; }
+.sp-flash-notice {
+  border-left: 2px solid var(--ink); padding: 9px 12px;
+  color: var(--mute); background: var(--fog); margin: 16px 0 0;
+  font-size: 13px;
+}
+.sp-flash-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.sp-flash-firmware-meta { display: flex; flex-direction: column; gap: 5px; }
+.sp-flash-firmware-meta strong { font-size: 15px; }
+.sp-flash-firmware-meta span { font-size: 12px; color: var(--mute); }
+.sp-flash-parts { display: grid; gap: 0; margin-top: 15px; border-top: 1px solid var(--line); }
+.sp-flash-part {
+  display: grid; grid-template-columns: minmax(0,1fr) 82px 75px;
+  gap: 10px; align-items: center; padding: 9px 0;
+  border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.sp-flash-part code { font: 11px var(--mono); color: var(--mute); }
+.sp-flash-part small { color: var(--mute); text-align: right; }
+.sp-flash-erase { display: flex; align-items: center; gap: 9px; margin-top: 16px; font-size: 13px; }
+.sp-flash-erase input { width: 16px; height: 16px; accent-color: var(--ink); }
+.sp-flash-error { color: var(--danger); font-size: 13px; }
+.sp-flash-progress-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 10px; }
+.sp-flash-progress-head span { color: var(--mute); font: 12px var(--mono); }
+.sp-flash-progress-track { height: 8px; background: var(--fog-2); overflow: hidden; }
+.sp-flash-progress-fill { width: 0; height: 100%; background: var(--ink); transition: width .16s linear; }
+.sp-flash-start { margin-top: 16px; width: 100%; justify-content: center; }
+.sp-flash-log-card { padding-bottom: 12px; }
+.sp-flash-log { margin: 0; max-height: 230px; overflow: auto; padding: 12px; background: var(--fog); color: var(--ink); border: 1px solid var(--line); font: 11px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sp-flash-guide { border-top: 1px solid var(--line); padding: 18px 4px; color: var(--ink); font-size: 13px; }
+.sp-flash-guide ol { margin: 9px 0 0; padding-left: 22px; color: var(--mute); }
+.sp-flash-guide li { padding: 3px 0; }
+@media (max-width: 600px) {
+  .sp-flash-card { padding: 14px; }
+  .sp-flash-part { grid-template-columns: minmax(0,1fr) 70px; }
+  .sp-flash-part small { grid-column: 2; }
+}
