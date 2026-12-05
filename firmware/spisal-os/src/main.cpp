@@ -480,7 +480,13 @@ static void handleWifiClear() {
 }
 
 static void handleMicToggle() {
+  const bool wasActive = micActive;
   toggleMicCapture();
+  if (!wasActive && !micActive) {
+    server.send(503, "application/json; charset=utf-8",
+      "{\"ok\":false,\"micActive\":false,\"error\":\"Встроенный микрофон не инициализировался. Перезапусти стик и проверь прошивку.\"}");
+    return;
+  }
   server.send(200, "application/json; charset=utf-8",
     micActive ? "{\"ok\":true,\"micActive\":true}" : "{\"ok\":true,\"micActive\":false}");
 }
@@ -535,7 +541,8 @@ static void handleStatus() {
   json += ",\"staConnected\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false");
   json += ",\"upstreamIp\":\"" + WiFi.localIP().toString() + "\"";
   json += ",\"micActive\":" + String(micActive ? "true" : "false");
-  json += ",\"micReady\":" + String(micClipReady ? "true" : "false") + "}";
+  json += ",\"micReady\":" + String(micClipReady ? "true" : "false");
+  json += ",\"micSamples\":" + String(micPcm.size()) + "}";
   server.send(200, "application/json; charset=utf-8", json);
 }
 
