@@ -138,13 +138,13 @@ static void wrapText() {
   if (line.length() || wrappedLines.empty()) wrappedLines.push_back(line);
   if (wrappedLines.size() > 600) wrappedLines.resize(600);
 
-  const int linesPerPage = max(1, (M5.Display.height() - 48) / 17);
+  const int linesPerPage = max(1, (int)((M5.Display.height() - 48) / 17));
   const size_t pages = max((size_t)1, (wrappedLines.size() + linesPerPage - 1) / linesPerPage);
   if (currentPage >= pages) currentPage = pages - 1;
 }
 
 static size_t pageCount() {
-  const int linesPerPage = max(1, (M5.Display.height() - 48) / 17);
+  const int linesPerPage = max(1, (int)((M5.Display.height() - 48) / 17));
   return max((size_t)1, (wrappedLines.size() + linesPerPage - 1) / linesPerPage);
 }
 
@@ -166,7 +166,7 @@ static void renderDisplay() {
   M5.Display.print(micActive ? "MIC ON" : "MIC OFF");
 
   M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
-  const int linesPerPage = max(1, (M5.Display.height() - 48) / 17);
+  const int linesPerPage = max(1, (int)((M5.Display.height() - 48) / 17));
   const size_t first = currentPage * linesPerPage;
   const size_t last = min(wrappedLines.size(), first + linesPerPage);
   for (size_t i = first; i < last; ++i) {
