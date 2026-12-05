@@ -325,6 +325,81 @@ export async function handleAil(request, env) {
   const path = url.pathname;
   const method = request.method;
 
+  // Public Spisal AI endpoints: no CHEATLAB account and no user API key.
+  // Abuse is limited per source IP and globally before invoking Workers AI.
+  if (method === 'POST' && path === '/api/spisal/chat') {
+    if (!env.AI) return fail(503, 'AI service is unavailable.');
+    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const perIp = await env.STORE.throttle('spisal-public-chat:ip:' + ip, 'ai', { cap: 8, windowMs: 60_000 });
+    if (!perIp) return fail(429, 'Слишком много запросов с этого подключения. Подожди минуту.');
+    const global = await env.STORE.throttle('spisal-public-chat:global', 'ai', { cap: 80, windowMs: 60_000 });
+    if (!global) return fail(429, 'Сейчас слишком много запросов к Spisal AI. Попробуй позже.');
+
+    let payload;
+    try { payload = await readPayload(request, 4_800_000); }
+    catch { return fail(400, 'Запрос некорректен или слишком большой.'); }
+    const message = str(payload.message, 8_000);
+    const image = typeof payload.image === 'string' ? payload.image : '';
+    const imageOk = image.length <= 4_600_000
+      && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image);
+    if (!message && !imageOk) return fail(400, 'Напиши вопрос или приложи фотографию.');
+    if (image && !imageOk) return fail(400, 'Фото должно быть JPEG, PNG или WebP.');
+
+    const history = Array.isArray(payload.history) ? payload.history.slice(-6) : [];
+    const model = env.SPISAL_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+    const userContent = imageOk
+      ? [
+          { type: 'text', text: (message || 'Опиши фотографию и ответь на вопрос по ней.') +
+            '\nОтвечай кратко и по-русски. Сначала главное, затем короткое объяснение. Не придумывай детали, которых не видно.' },
+          { type: 'image_url', image_url: { url: image } },
+        ]
+      : (message + '\nОтвечай кратко и понятным русским языком.');
+    const messages = [
+      { role: 'system', content: 'Ты — Spisal AI, универсальный помощник. Отвечай на языке пользователя. Умеешь анализировать изображения, читать текст на фото и объяснять увиденное. Не утверждай, что ты модель AIL.' },
+      ...history.filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string')
+        .map(x => ({ role: x.role, content: x.content.slice(0, 2_000) })),
+      { role: 'user', content: userContent },
+    ];
+    try {
+      const result = await env.AI.run(model, { messages, max_tokens: 420, temperature: 0.25 });
+      const answer = typeof result?.response === 'string' ? result.response
+        : typeof result?.output_text === 'string' ? result.output_text
+        : typeof result?.result?.response === 'string' ? result.result.response : '';
+      if (!answer.trim()) return fail(502, 'Модель не вернула ответ. Попробуй ещё раз.');
+      return json({ answer: answer.trim(), model, provider: 'Cloudflare Workers AI' });
+    } catch (error) {
+      console.error('[spisal] inference failed', String(error?.message || error).slice(0, 300));
+      return fail(502, 'Spisal AI временно не смог ответить. Проверь интернет или попробуй позже.');
+    }
+  }
+
+  if (method === 'POST' && path === '/api/spisal/transcribe') {
+    if (!env.AI) return fail(503, 'AI service is unavailable.');
+    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const perIp = await env.STORE.throttle('spisal-public-audio:ip:' + ip, 'ai', { cap: 4, windowMs: 60_000 });
+    if (!perIp) return fail(429, 'Слишком много голосовых запросов. Подожди минуту.');
+    const global = await env.STORE.throttle('spisal-public-audio:global', 'ai', { cap: 24, windowMs: 60_000 });
+    if (!global) return fail(429, 'Сейчас слишком много голосовых запросов. Попробуй позже.');
+    if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('audio/wav')) {
+      return fail(415, 'Ожидается WAV PCM mono audio.');
+    }
+    const raw = await request.arrayBuffer();
+    if (raw.byteLength < 48 || raw.byteLength > 220_000) return fail(413, 'Запись должна быть короче пяти секунд.');
+    const model = env.SPISAL_TRANSCRIPTION_MODEL || '@cf/openai/whisper-large-v3-turbo';
+    try {
+      const result = await env.AI.run(model, {
+        audio: new Uint8Array(raw), task: 'transcribe', language: 'russian',
+      });
+      const transcript = typeof result?.text === 'string' ? result.text
+        : typeof result?.transcription === 'string' ? result.transcription : '';
+      if (!transcript.trim()) return fail(502, 'Не удалось распознать речь.');
+      return json({ text: transcript.trim(), model, provider: 'Cloudflare Workers AI' });
+    } catch (error) {
+      console.error('[spisal] transcription failed', String(error?.message || error).slice(0, 300));
+      return fail(502, 'Распознавание голоса временно недоступно.');
+    }
+  }
+
 
   // MCP PC bridge: secrets are issued once, then stored only as SHA-256 hashes.
   if (method === 'POST' && path === '/api/mcp/servers') {
