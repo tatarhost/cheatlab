@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <M5Unified.h>
 #include <esp_system.h>
+#include <time.h>
 #include <esp_netif.h>
 #include <lwip/ip4_addr.h>
 #include <vector>
@@ -42,6 +43,8 @@ bool buttonALongHandled = false;
 uint32_t buttonBHoldStarted = 0;
 bool buttonBLongHandled = false;
 bool showWifiQr = false;
+bool ntpClockConfigured = false;
+uint32_t compactStatusDrawAt = 0;
 
 String answerText = "Подключись к Wi-Fi SPISAL-OS и открой http://192.168.4.1";
 bool needsRedraw = true;
@@ -224,6 +227,38 @@ static void renderWifiQrScreen() {
   M5.Display.print("HOLD B: MENU");
 }
 
+
+static void drawCompactStatus() {
+  const int width = M5.Display.width();
+  if (width < 220) return;
+
+  // Tiny monochrome status area: Omsk local time + battery percentage.
+  M5.Display.setFont(&fonts::Font0);
+  M5.Display.setTextSize(1);
+  M5.Display.setTextWrap(false);
+  M5.Display.fillRect(width - 98, 0, 98, 17, TFT_BLACK);
+  M5.Display.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+
+  time_t nowSeconds = time(nullptr);
+  struct tm localTimeInfo = {};
+  char clockText[6] = "--:--";
+  if (nowSeconds > 1700000000 && localtime_r(&nowSeconds, &localTimeInfo)) {
+    snprintf(clockText, sizeof(clockText), "%02d:%02d",
+      localTimeInfo.tm_hour, localTimeInfo.tm_min);
+  }
+  M5.Display.setCursor(width - 92, 6);
+  M5.Display.print(clockText);
+
+  const int batteryLevel = M5.Power.getBatteryLevel();
+  M5.Display.setCursor(width - 44, 6);
+  if (batteryLevel >= 0 && batteryLevel <= 100) {
+    M5.Display.printf("%d%%", batteryLevel);
+  } else {
+    M5.Display.print("--%");
+  }
+  compactStatusDrawAt = millis();
+}
+
 static void renderDisplay() {
   if (showWifiQr) {
     renderWifiQrScreen();
@@ -239,6 +274,9 @@ static void renderDisplay() {
   M5.Display.setCursor(7, 5);
   M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
   M5.Display.print("SPISAL OS");
+  drawCompactStatus();
+  M5.Display.setFont(&fonts::efontJA_16);
+  M5.Display.setTextSize(1.0f);
   M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
   M5.Display.setCursor(7, 23);
   M5.Display.printf("PAGE %u/%u", (unsigned)(currentPage + 1), (unsigned)pageCount());
@@ -658,6 +696,13 @@ void setup() {
 void loop() {
   M5.update();
 
+  // NTP has no blocking wait; the clock becomes valid after the Wi-Fi uplink is online.
+  if (WiFi.status() == WL_CONNECTED && !ntpClockConfigured) {
+    configTzTime("OMST-6", "pool.ntp.org", "time.cloudflare.com");
+    ntpClockConfigured = true;
+    Serial.println("[SPISAL] NTP clock sync requested (Omsk, UTC+6)");
+  }
+
   if (WiFi.status() == WL_CONNECTED && !upstreamReady) {
     upstreamReady = true;
     natEnabled = enableInternetUplink();
@@ -747,6 +792,10 @@ void loop() {
   }
 
   captureMicBlock();
-  if (needsRedraw) renderDisplay();
+  if (needsRedraw) {
+    renderDisplay();
+  } else if (!showWifiQr && millis() - compactStatusDrawAt >= 15000) {
+    drawCompactStatus();
+  }
   delay(2);
 }
