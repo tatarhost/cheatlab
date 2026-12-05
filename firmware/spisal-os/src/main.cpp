@@ -11,7 +11,7 @@ static const char *AP_SSID = "SPISAL-OS";
 static const char *AP_PASSWORD = "s3study88";
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-static const char *OS_VERSION = "1.2";
+static const char *OS_VERSION = "1.3";
 
 WebServer server(80);
 DNSServer dnsServer;
@@ -221,13 +221,13 @@ void setup() {
   Serial.printf("[SPISAL] reset reason: %d\n", (int)esp_reset_reason());
 
   auto cfg = M5.config();
-  cfg.clear_display = false;
+  cfg.fallback_board = m5::board_t::board_M5StickS3;
   M5.begin(cfg);
   delay(250);
 
   M5.Display.setRotation(1);
-  M5.Display.setBrightness(255);
-  M5.Display.fillScreen(TFT_BLACK);
+  M5.Display.setBrightness(220);
+  M5.Display.clear(TFT_BLACK);
   Serial.printf("[SPISAL] display: %d x %d\n", M5.Display.width(), M5.Display.height());
   drawBootScreen("DISPLAY READY", 5, "M5StickS3 hardware online");
   bootStep("STARTING SYSTEM", "Display initialized", 15);
@@ -262,8 +262,8 @@ void setup() {
 
   bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
   answerText = wifiReady
-    ? "Spisal OS 1.2 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
-    : "Spisal OS 1.2 запущена, но Wi-Fi не стартовал.\nПерезагрузи M5StickS3 и проверь питание.";
+    ? "Spisal OS 1.3 готова.\nWi-Fi: SPISAL-OS\nПароль: s3study88\nАдрес: 192.168.4.1"
+    : "Spisal OS 1.3 запущена, но Wi-Fi не стартовал.\nПерезагрузи M5StickS3 и проверь питание.";
   bootStep(wifiReady ? "SYSTEM READY" : "WI-FI ERROR",
            wifiReady ? "Open 192.168.4.1 on phone" : "Check power and restart",
            100);
