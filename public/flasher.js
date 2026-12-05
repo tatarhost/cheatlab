@@ -353,17 +353,30 @@ export async function viewFlasher({ $view, h, icon }) {
       if (data.product !== 'M5StickS3' || data.chip !== 'ESP32-S3') {
         throw new Error('Манифест не соответствует M5StickS3 / ESP32-S3.');
       }
-      if (data.format !== 'merged-bin' || !Array.isArray(data.files) || data.files.length !== 1) {
-        throw new Error('Нужен единый полный образ Spisal OS (.bin). Обнови страницу и дождись новой сборки.');
+      const expectedParts = [
+        { file: 'bootloader.bin', address: 0x0000 },
+        { file: 'partitions.bin', address: 0x8000 },
+        { file: 'boot_app0.bin', address: 0xE000 },
+        { file: 'firmware.bin', address: 0x10000 },
+      ];
+      if (data.format !== 'split-bin' || !Array.isArray(data.files) || data.files.length !== expectedParts.length) {
+        throw new Error('Нужны четыре штатных образа: bootloader, partitions, boot_app0 и application. Обнови страницу.');
       }
-      if (Number(data.files[0].address) !== 0x0000 || data.files[0].file !== 'spisal-os.bin') {
-        throw new Error('Некорректный адрес или имя полного BIN-образа.');
+      for (let i = 0; i < expectedParts.length; i++) {
+        const actual = data.files[i];
+        const expected = expectedParts[i];
+        if (actual.file !== expected.file || Number(actual.address) !== expected.address || !Number(actual.size)) {
+          throw new Error('Неверный образ или адрес записи: ожидался ' + expected.file + ' по ' + prettyAddress(expected.address) + '.');
+        }
+      }
+      if (!data.fullImage?.file || data.fullImage.file !== 'spisal-os.bin') {
+        throw new Error('В манифесте нет отдельного полного BIN для скачивания.');
       }
       manifest = data;
       firmwareStatus.textContent = 'СБОРКА ДОСТУПНА';
       firmwareVersion.textContent = (data.version || 'Spisal OS') + ' · ' + (data.build || 'latest');
       renderParts();
-      firmwareDownload.href = new URL(data.files[0].file, new URL(MANIFEST_PATH, document.baseURI)).href;
+      firmwareDownload.href = new URL(data.fullImage.file, new URL(MANIFEST_PATH, document.baseURI)).href;
       firmwareDownload.hidden = false;
       log('Найдена единая полная сборка ' + (data.version || 'Spisal OS') + ' для M5StickS3.');
       flashBtn.disabled = !loader || operationBusy;
@@ -538,7 +551,7 @@ export async function viewFlasher({ $view, h, icon }) {
         fileArray: prepared.map(({ data, address }) => ({ data, address })),
         flashMode: manifest.flashMode || 'qio',
         flashFreq: manifest.flashFreq || '80m',
-        flashSize: manifest.flashSize || '8MB',
+        flashSize: manifest.flashSize || 'detect',
         eraseAll: Boolean(eraseCheckbox.checked),
         compress: true,
         reportProgress: (fileIndex, written, total) => {
@@ -548,7 +561,7 @@ export async function viewFlasher({ $view, h, icon }) {
         },
       });
       setProgress(100, 'Проверка завершена');
-      log('Единый BIN записан. esptool-js выполнил проверку записи.');
+      log('Все четыре образа записаны по штатным адресам. esptool-js проверил MD5 каждого образа.');
       try {
         await loader.after('hard_reset');
         log('Устройство перезапущено.');
@@ -559,7 +572,7 @@ export async function viewFlasher({ $view, h, icon }) {
       setProgress(100, 'Готово');
       deviceStatus.textContent = 'ПРОШИВКА ЗАВЕРШЕНА';
       deviceStatus.textContent = 'ЗАПИСЬ ПРОВЕРЕНА';
-      log('Полный BIN записан и прошёл проверку записи. Это ещё не подтверждает запуск ОС — проверь экран M5StickS3 и сеть SPISAL-OS.');
+      log('Запись и MD5-проверка четырёх образов завершены. После перезапуска проверь экран, Wi-Fi и Serial 115200.');
     } catch (error) {
       log('Ошибка прошивки: ' + (error.message || error));
       setProgress(0, 'Ошибка');
