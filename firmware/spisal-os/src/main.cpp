@@ -6,7 +6,7 @@
 #include <M5Unified.h>
 #include <esp_system.h>
 #include <esp_netif.h>
-#include <lwip/inet.h>
+#include <lwip/ip4_addr.h>
 #include <vector>
 #include "webui.h"
 #include "os_version.h"
@@ -204,21 +204,24 @@ static bool enableInternetUplink() {
     return false;
   }
 
-  const esp_err_t natResult = esp_netif_napt_enable(apNetif);
-  if (natResult != ESP_OK) {
-    Serial.printf("[SPISAL] NAPT unavailable: %s\n", esp_err_to_name(natResult));
+  if (!WiFi.AP.enableNAPT(true)) {
+    Serial.println("[SPISAL] NAPT unavailable in this firmware build");
     return false;
   }
 
   esp_netif_dns_info_t dns = {};
   const esp_err_t dnsResult = esp_netif_get_dns_info(staNetif, ESP_NETIF_DNS_MAIN, &dns);
   if (dnsResult != ESP_OK) {
-    esp_netif_napt_disable(apNetif);
+    WiFi.AP.enableNAPT(false);
     Serial.printf("[SPISAL] Could not read upstream DNS: %s\n", esp_err_to_name(dnsResult));
     return false;
   }
 
-  esp_netif_set_default_netif(staNetif);
+  if (!WiFi.STA.setDefault()) {
+    WiFi.AP.enableNAPT(false);
+    Serial.println("[SPISAL] could not set Wi-Fi STA as default route");
+    return false;
+  }
   setApDns(dns);
   portalDns.stop();
   Serial.println("[SPISAL] Internet sharing enabled: AP clients route through Wi-Fi STA");
@@ -228,14 +231,14 @@ static bool enableInternetUplink() {
 static void restoreLocalPortal() {
   if (natEnabled) {
     esp_netif_t *apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-    if (apNetif) esp_netif_napt_disable(apNetif);
+    if (apNetif) WiFi.AP.enableNAPT(false);
     natEnabled = false;
   }
   esp_netif_t *apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-  if (apNetif) esp_netif_set_default_netif(apNetif);
+  if (apNetif) WiFi.AP.setDefault();
   esp_netif_dns_info_t dns = {};
   dns.ip.type = ESP_IPADDR_TYPE_V4;
-  ip4addr_aton("192.168.4.1", &dns.ip.u_addr.ip4);
+  IP4_ADDR(&dns.ip.u_addr.ip4, 192, 168, 4, 1);
   setApDns(dns);
   portalDns.start(53, "*", AP_IP);
   upstreamReady = false;
