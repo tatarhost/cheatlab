@@ -199,10 +199,15 @@ $('clear').addEventListener('click',async()=>{
 });
 $('micToggle').addEventListener('click',async()=>{
   try{
-    await localPost('/api/mic/toggle','','');
-    toast('Команда микрофону отправлена.');
+    const response=await localPost('/api/mic/toggle','','');
+    const data=await response.json().catch(()=>({}));
     await refreshStatus();
-  }catch(error){toast(error.message);}
+    toast(data.micActive?'Микрофон включён. Говори до 5 секунд.':'Микрофон выключен.');
+  }catch(error){
+    toast(error.message.includes('503')
+      ?'M5StickS3 не смог запустить микрофон. Проверь версию прошивки и перезапусти стик.'
+      :error.message);
+  }
 });
 $('micProcess').addEventListener('click',()=>{void processMicClip();});
 $('saveWifi').addEventListener('click',async()=>{
