@@ -75,7 +75,7 @@ jobs:
               pieces.append((filename, label, address, data))
 
           image_end = max(address + len(data) for _, _, address, data in pieces)
-          merged = bytearray(b"\\xff") * image_end
+          merged = bytearray([255]) * image_end
           for filename, label, address, data in pieces:
               merged[address:address + len(data)] = data
           merged_path = output / "spisal-os.bin"

@@ -248,7 +248,7 @@ void setup() {
 }
 
 void loop() {
-  dnsServer.processNextRequest();
+  if (wifiReady) dnsServer.processNextRequest();
   server.handleClient();
   M5.update();
 
