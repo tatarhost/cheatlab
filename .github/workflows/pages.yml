@@ -62,7 +62,7 @@ jobs:
 
           output = Path("public/firmware/spisal-os")
           version_header = Path("firmware/spisal-os/include/os_version.h").read_text(encoding="utf-8")
-          version_match = re.search(r'^#define\\s+SPISAL_OS_VERSION\\s+"([^"]+)"', version_header, re.MULTILINE)
+          version_match = re.search(r'#define SPISAL_OS_VERSION "([^"]+)"', version_header)
           if not version_match:
               raise SystemExit("Could not read SPISAL_OS_VERSION from firmware/spisal-os/include/os_version.h")
           os_version = version_match.group(1)
