@@ -599,20 +599,14 @@ void setup() {
   // intentionally skipped so a fault in audio/IMU setup cannot block boot.
   auto cfg = M5.config();
   cfg.fallback_board = m5::board_t::board_M5StickS3;
-  cfg.internal_mic = true;
+  // Voice input comes from the phone browser. Keep the ESP microphone and
+  // speaker disabled so the stick stays a quiet display terminal.
+  cfg.internal_mic = false;
   cfg.internal_spk = false;
   cfg.internal_imu = false;
   cfg.internal_rtc = false;
   M5.begin(cfg);
-  // M5Unified must be configured for the built-in StickS3 microphone so its
-  // ES8311 input path is initialized. Keep it OFF until the user explicitly
-  // starts recording.
-  if (M5.Mic.isEnabled()) {
-    M5.Mic.end();
-    Serial.println("[SPISAL] internal microphone initialized and kept OFF after boot");
-  } else {
-    Serial.println("[SPISAL] internal microphone driver did not initialize at boot");
-  }
+  Serial.println("[SPISAL] phone microphone mode; on-device audio disabled");
 
   M5.Display.setRotation(1);
   M5.Display.setBrightness(220);
@@ -748,7 +742,11 @@ void loop() {
   if (aPressed && !bPressed) {
     if (!buttonAHoldStarted) buttonAHoldStarted = millis();
     if (!buttonALongHandled && millis() - buttonAHoldStarted >= 1200) {
-      if (!easterEggPrompt) toggleMicCapture();
+      if (!easterEggPrompt) {
+        answerText = "VOICE INPUT\nUse the phone microphone\nin the Spisal web panel.";
+        currentPage = 0;
+        needsRedraw = true;
+      }
       buttonALongHandled = true;
     }
   } else if (!aPressed && buttonAHoldStarted) {
@@ -808,7 +806,6 @@ void loop() {
     buttonBLongHandled = false;
   }
 
-  captureMicBlock();
   if (needsRedraw) {
     renderDisplay();
   } else if (!showWifiQr && millis() - compactStatusDrawAt >= 15000) {
