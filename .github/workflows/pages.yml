@@ -27,6 +27,75 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Python for Spisal OS
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+
+      # Build the bootloader, partition table and application together.
+      # The browser flasher writes these images to their documented offsets.
+      - name: Build complete Spisal OS firmware for M5StickS3
+        run: |
+          pio run -d firmware/spisal-os -e m5stack-sticks3
+          BUILD_DIR="firmware/spisal-os/.pio/build/m5stack-sticks3"
+          OUTPUT_DIR="public/firmware/spisal-os"
+          mkdir -p "$OUTPUT_DIR"
+
+          for file in bootloader.bin partitions.bin firmware.bin; do
+            test -s "$BUILD_DIR/$file"
+            cp "$BUILD_DIR/$file" "$OUTPUT_DIR/$file"
+          done
+
+          BOOT_APP0="$(find "$HOME/.platformio/packages" -type f -name boot_app0.bin -print -quit)"
+          test -n "$BOOT_APP0"
+          cp "$BOOT_APP0" "$OUTPUT_DIR/boot_app0.bin"
+
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          output = Path("public/firmware/spisal-os")
+          layout = [
+              ("bootloader.bin", "Bootloader", 0x0000),
+              ("partitions.bin", "Partition table", 0x8000),
+              ("boot_app0.bin", "Arduino OTA data init", 0xE000),
+              ("firmware.bin", "Spisal OS application", 0x10000),
+          ]
+          files = []
+          for filename, label, address in layout:
+              data = (output / filename).read_bytes()
+              if not data:
+                  raise SystemExit(f"{filename} is empty")
+              files.append({
+                  "file": filename,
+                  "name": label,
+                  "address": address,
+                  "size": len(data),
+                  "sha256": hashlib.sha256(data).hexdigest(),
+              })
+
+          manifest = {
+              "product": "M5StickS3",
+              "chip": "ESP32-S3",
+              "version": "Spisal OS 1.0",
+              "build": os.environ.get("GITHUB_SHA", "local")[:12],
+              "flashSize": "8MB",
+              "flashMode": "qio",
+              "flashFreq": "80m",
+              "files": files,
+          }
+          (output / "manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+
       - uses: actions/configure-pages@v5
 
       # Pages serves 404.html for paths that do not have a physical file.
