@@ -229,6 +229,7 @@ void setup() {
   // Initialize only the display and buttons first. Optional peripherals are
   // intentionally skipped so a fault in audio/IMU setup cannot block boot.
   auto cfg = M5.config();
+  cfg.fallback_board = m5::board_t::board_M5StickS3;
   cfg.internal_mic = false;
   cfg.internal_spk = false;
   cfg.internal_imu = false;
