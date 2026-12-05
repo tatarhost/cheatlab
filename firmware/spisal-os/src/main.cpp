@@ -186,7 +186,7 @@ static void renderWifiQrScreen() {
   }
 
   const int quietZone = 4;
-  const int scale = min(3, (M5.Display.height() - 4) / (qr.size + quietZone * 2));
+  const int scale = min(3, (int)((M5.Display.height() - 4) / (qr.size + quietZone * 2)));
   const int qrPixels = (qr.size + quietZone * 2) * scale;
   const int qrX = 7;
   const int qrY = (M5.Display.height() - qrPixels) / 2;
