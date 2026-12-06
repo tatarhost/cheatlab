@@ -12,7 +12,7 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.5.0";
+static const char* VERSION = "2.6.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
@@ -982,13 +982,13 @@ static void handleWifiDisconnect() {
 }
 
 static const char PAGE[] PROGMEM = R"HTML(
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101820"><title>CHEATLAB Mac OS</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101820"><title>CHEATLAB Mac OS · TV Remote</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090e16;color:#eef3f8;font:15px system-ui;padding:14px;background-image:radial-gradient(ellipse at 75% 8%,#244b61 0,transparent 42%),linear-gradient(145deg,#080d14,#142638);min-height:100vh}
 main{max-width:980px;margin:auto}h1{font-size:25px;margin:6px 0}h2{font-size:18px;margin:2px 0 12px}.muted{color:#a7bacb}.card{border:1px solid #7691a655;background:#b9cddd18;backdrop-filter:blur(16px);padding:15px;margin:12px 0;border-radius:12px;box-shadow:0 10px 28px #0004}
 button,input,textarea,select{font:inherit;padding:11px;background:#102338;color:#eef6ff;border:1px solid #7898b577;border-radius:8px;width:100%;margin:5px 0}button{cursor:pointer;background:linear-gradient(#587f9f,#2c506d);font-weight:650}button:active{filter:brightness(1.2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{min-height:54px}
-.tv-remote-card{background:linear-gradient(155deg,#101d2d,#08121e 78%);border:1px solid #6f91b055;padding:18px}
+.tv-remote-card{background:linear-gradient(155deg,#101d2d,#08121e 78%);border:1px solid #6f91b055;padding:18px}body.remote-only{padding:10px;background:#070a0e}body.remote-only main{max-width:540px;padding:0 0 24px}body.remote-only main>section:not(#tvRemotePanel){display:none!important}body.remote-only main>h1,body.remote-only main>p{display:none!important}body.remote-only #tvRemotePanel{display:block!important;margin:0;min-height:calc(100vh - 20px);padding:14px;border-color:#26394c}body.remote-only .tv-remote-body{margin:8px auto 12px;padding:12px;border-radius:18px}body.remote-only .remote-grid{grid-template-rows:repeat(6, minmax(54px, 9vh));gap:7px;max-width:340px}body.remote-only .remote-grid button{font-size:13px;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}body.remote-only .tv-learn-box{padding:11px}body.remote-only .tv-title-row h2{font-size:23px}body.remote-only .tv-remote-card>small{display:block;line-height:1.45}
 .tv-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.tv-title-row h2{font-size:25px;letter-spacing:-.7px;margin:2px 0 5px}.tv-title-row p{margin:0 0 14px;max-width:440px;font-size:13px}
 .tv-eyebrow{font-size:10px;letter-spacing:2px;color:#7eb9e7;font-weight:800}.tv-online-pill{border:1px solid #78a7d855;color:#aedcff;border-radius:20px;padding:7px 10px;font-size:10px;letter-spacing:1px;white-space:nowrap;margin-top:8px}
 .tv-remote-body{max-width:460px;margin:10px auto 16px;padding:16px;background:linear-gradient(165deg,#17283c,#0b1726);border:1px solid #9bbbd522;border-radius:24px;box-shadow:inset 0 1px 0 #ffffff12,0 16px 35px #0005}
@@ -1024,16 +1024,16 @@ textarea{min-height:180px;resize:vertical;font:13px ui-monospace,monospace;line-
 small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}.check{display:flex;align-items:center;gap:10px}.check input{width:auto}.net{border-top:1px solid #ffffff24;padding:8px 0}
 </style></head><body><main>
 <h1>CHEATLAB Mac OS <span class="pill" id="version">M5StickS3</span></h1>
-<p class="muted">Локальная панель устройства · ПК и телефон · портал открывается автоматически при подключении к сети стика</p>
+<p class="muted">Локальная панель устройства · ПК и телефон · для быстрого пульта откройте адрес с ?remote=1</p>
 <section class="card"><div class="row"><b id="device">Подключение…</b><span class="pill" id="online">ONLINE</span></div><div id="state" class="muted">Получение состояния устройства…</div></section>
 <section class="card"><h2>Рабочий стол</h2><div class="grid" id="apps"></div></section>
 <section class="card tv-remote-card" id="tvRemotePanel">
-<div class="tv-title-row"><div><div class="tv-eyebrow">CHEATLAB · INFRARED</div><h2>TV Remote</h2><p class="muted">Обучи кнопки с оригинального пульта и управляй телевизором со смартфона.</p></div><div class="tv-online-pill" id="tvHardware">IR CHECK</div></div>
+<div class="tv-title-row"><div><div class="tv-eyebrow">CHEATLAB · ИК-ПУЛЬТ</div><h2>Универсальный пульт</h2><p class="muted">Управляй телевизором с телефона. Сигналы можно обучить с оригинального пульта любой марки, включая совместимые модели Sber.</p></div><div class="tv-online-pill" id="tvHardware">IR CHECK</div></div>
 <div class="tv-remote-body">
-<div class="tv-device-label"><span>UNIVERSAL REMOTE</span><span id="tvSavedCount">0 / 12 KEYS</span></div>
+<div class="tv-device-label"><span>TV REMOTE · 12 КОМАНД</span><span id="tvSavedCount">0 / 12 KEYS</span></div>
 <div id="tvKeys" class="remote-grid"></div>
 <div class="tv-learn-box" id="tvLearnBox">
-<div class="tv-learn-heading"><b>Обучение кнопки</b><span id="tvLearnStep">ШАГ 1 / 2</span></div>
+<div class="tv-learn-heading"><b>Добавить команды своего ТВ</b><span id="tvLearnStep">ШАГ 1 / 2</span></div>
 <div class="row"><select id="tvSlot" aria-label="Кнопка пульта"></select><input id="tvName" maxlength="24" placeholder="Название кнопки"></div>
 <div class="row"><button id="learnTvButton" onclick="learnTVKey()">СЧИТАТЬ СИГНАЛ</button><button id="saveTVButton" onclick="saveTVKey()" disabled>СОХРАНИТЬ</button></div>
 <div class="row"><select id="irCarrier" aria-label="Частота ИК"><option value="36000">36 kHz</option><option value="38000" selected>38 kHz</option><option value="40000">40 kHz</option><option value="56000">56 kHz</option></select><button class="tv-stop" onclick="cancelTVLearn()">ОТМЕНИТЬ</button></div>
@@ -1041,7 +1041,7 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 </div>
 <div class="row"><button class="tv-delete" onclick="deleteTVKey()">Удалить выбранный сигнал</button><button onclick="loadTVKeys()">Обновить список</button></div>
 </div>
-<small>Для обучения наведи оригинальный пульт на M5StickS3 с расстояния более 30 см и нажми кнопку один раз. Для отправки направь ИК-передатчик стика на телевизор.</small>
+<small>Сначала выбери пустую кнопку → «Считать сигнал» → нажми эту кнопку на родном пульте, направив его на стик с расстояния более 30 см → «Сохранить». Для управления наведи ИК-окно стика на телевизор. Сохранённые команды остаются в памяти после перезагрузки.</small>
 </section>
 <section class="card"><h2>Screen Mirror · трансляция дисплея</h2><canvas id="screen" width="240" height="135"></canvas><div class="row"><button onclick="startMirror()">Включить трансляцию</button><button onclick="stopMirror()">Остановить</button></div><small>Показывает фактическое изображение LCD M5StickS3 в браузере.</small></section>
 <section class="card"><h2>▶ PocketTube · YouTube на M5StickS3</h2>
@@ -1089,6 +1089,7 @@ STOP               остановить приложение</div>
 <section class="card"><h2>Таймер</h2><div class="row"><input id="seconds" type="number" min="1" max="3600" value="60"><button onclick="timer()">Запустить</button></div><button onclick="stopTimer()">Остановить</button></section>
 </main><script>
 const $=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).get("remote")==="1")document.body.classList.add("remote-only");
 const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror','YouTube'];
 const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣','▶'];
 $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElement('button');b.textContent=appIcons[i]+' '+name;b.onclick=()=>post('/api/app',{app:i}).then(refresh).catch(showError);return b;}));
