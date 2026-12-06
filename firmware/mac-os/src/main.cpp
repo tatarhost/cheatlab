@@ -42,6 +42,7 @@ static String appNameKey(uint8_t id) { return String("appn") + String(id); }
 
 static constexpr uint8_t IR_SLOT_COUNT = 12;
 static constexpr size_t IR_MAX_SYMBOLS = 256;
+static constexpr size_t IR_MIN_CAPTURE_SYMBOLS = 8;
 static constexpr int IR_RECEIVE_PIN = 42;
 static constexpr int IR_SEND_PIN = 46;
 static constexpr uint32_t IR_DEFAULT_CARRIER_HZ = 38000;
@@ -54,6 +55,9 @@ static rmt_symbol_word_t irTxSymbols[IR_MAX_SYMBOLS];
 static volatile bool irRxDone = false;
 static volatile size_t irRxSymbolCount = 0;
 static size_t irCapturedCount = 0;
+static size_t irLastNoiseSymbols = 0;
+static bool irRxReady = false;
+static bool irTxReady = false;
 static bool irLearning = false;
 static int irLearnSlot = -1;
 static String irCapturedName;
@@ -76,8 +80,11 @@ static uint8_t irSavedCount() {
 }
 static void drawScreen();
 static bool setupIrHardware();
+static bool armIrReceive();
+static void abortIrCapture();
 static bool startIrCapture(uint8_t slot, const String& name);
 static void processIrEvents();
+static void handleIrCancel();
 
 static String escJson(const String& in);
 static String jsonString(const String& value) {
@@ -298,7 +305,7 @@ static bool irRxDoneCallback(rmt_channel_handle_t, const rmt_rx_done_event_data_
 }
 
 static bool setupIrHardware() {
-  M5.Speaker.end(); // Speaker amplifier must be off during IR reception.
+  M5.Speaker.end(); // The speaker amplifier must be off during IR RX.
   M5.Power.setExtOutput(true, m5::ext_none);
 
   rmt_rx_channel_config_t rxCfg = {
@@ -319,6 +326,7 @@ static bool setupIrHardware() {
     irHardwareError = "IR receiver enable failed";
     return false;
   }
+  irRxReady = true;
 
   rmt_tx_channel_config_t txCfg = {
     .gpio_num = (gpio_num_t)IR_SEND_PIN,
@@ -345,34 +353,65 @@ static bool setupIrHardware() {
     irHardwareError = "IR transmitter enable failed";
     return false;
   }
+  irTxReady = true;
   irHardwareError = "";
   return true;
 }
 
-static bool startIrCapture(uint8_t slot, const String& name) {
-  if (irRxChannel == NULL || irLearning || slot >= IR_SLOT_COUNT) return false;
-  irRxDone = false;
-  irRxSymbolCount = 0;
-  irCapturedCount = 0;
-  irLearnSlot = slot;
-  irCapturedName = name.length() ? name : irDefaultName(slot);
-  irLearnStartedMs = millis();
-
+static bool armIrReceive() {
+  if (!irRxReady || irRxChannel == NULL) {
+    irHardwareError = "IR receiver is not initialized";
+    return false;
+  }
   rmt_receive_config_t rxCfg = {
     .signal_range_min_ns = 1000,
     .signal_range_max_ns = 20000000,
   };
   esp_err_t result = rmt_receive(irRxChannel, irRxSymbols, sizeof(irRxSymbols), &rxCfg);
   if (result != ESP_OK) {
-    irHardwareError = String("IR listen failed: ") + String((int)result);
+    irHardwareError = String("RMT receive start failed: ") + String((int)result);
+    Serial.printf("[MACOS IR] rmt_receive failed: %d\n", (int)result);
+    return false;
+  }
+  return true;
+}
+
+static void abortIrCapture() {
+  irLearning = false;
+  irRxDone = false;
+  irRxSymbolCount = 0;
+  if (irRxChannel != NULL) {
+    rmt_disable(irRxChannel);
+    rmt_enable(irRxChannel);
+  }
+}
+
+static bool startIrCapture(uint8_t slot, const String& name) {
+  if (!irRxReady || irRxChannel == NULL || irLearning || slot >= IR_SLOT_COUNT) {
+    if (!irRxReady || irRxChannel == NULL) irHardwareError = "IR receiver is not ready";
+    else if (irLearning) irHardwareError = "Receiver is already listening";
+    return false;
+  }
+  irRxDone = false;
+  irRxSymbolCount = 0;
+  irCapturedCount = 0;
+  irLastNoiseSymbols = 0;
+  irLearnSlot = slot;
+  irCapturedName = name.length() ? name : irDefaultName(slot);
+  irLearnStartedMs = millis();
+  irLearning = true;
+  irHardwareError = "";
+
+  if (!armIrReceive()) {
+    irLearning = false;
     irLearnSlot = -1;
     return false;
   }
-  irLearning = true;
-  irHardwareError = "";
-  lastAction = String("Learning TV key: ") + irCapturedName;
+  lastAction = String("Waiting for original remote: ") + irCapturedName;
   currentApp = APP_TV;
   drawScreen();
+  Serial.printf("[MACOS IR] Learning started on RX GPIO %d, slot %d\n",
+                IR_RECEIVE_PIN, irLearnSlot);
   return true;
 }
 
@@ -381,29 +420,43 @@ static void processIrEvents() {
     irRxDone = false;
     size_t count = irRxSymbolCount;
     if (count > IR_MAX_SYMBOLS) count = IR_MAX_SYMBOLS;
-    if (count > 0) {
+
+    if (irLearning && count >= IR_MIN_CAPTURE_SYMBOLS) {
       memcpy(irCapturedSymbols, irRxSymbols, count * sizeof(rmt_symbol_word_t));
       irCapturedCount = count;
       irLearning = false;
+      irHardwareError = "";
       lastAction = String("IR signal captured: ") + String((unsigned)count) + " symbols";
       Serial.printf("[MACOS IR] Captured %u raw symbols for slot %d\n",
                     (unsigned)count, irLearnSlot);
-    } else {
-      irLearning = false;
-      lastAction = "IR signal was empty";
-      irHardwareError = "No IR symbols received";
+      drawScreen();
+    } else if (irLearning) {
+      // Ignore short ambient/noise bursts and keep the RMT receiver armed.
+      irLastNoiseSymbols = count;
+      Serial.printf("[MACOS IR] Ignored short pulse (%u symbols), still listening\n",
+                    (unsigned)count);
+      if (!armIrReceive()) {
+        irLearning = false;
+        lastAction = "IR receiver could not restart";
+        drawScreen();
+      }
     }
-    drawScreen();
   }
 
-  if (irLearning && millis() - irLearnStartedMs > 30000) {
-    irLearning = false;
-    rmt_disable(irRxChannel);
-    rmt_enable(irRxChannel);
+  if (irLearning && millis() - irLearnStartedMs >= 30000) {
+    abortIrCapture();
     lastAction = "IR learning timed out";
-    irHardwareError = "No signal detected; try again";
+    irHardwareError = "No complete remote frame detected in 30 seconds";
+    Serial.println("[MACOS IR] Learning timeout");
     drawScreen();
   }
+}
+
+static void handleIrCancel() {
+  if (irLearning) abortIrCapture();
+  irHardwareError = "";
+  lastAction = "IR learning cancelled";
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 
 static void handleIrList() {
@@ -422,10 +475,16 @@ static void handleIrList() {
            ",\"saved\":" + String(saved ? "true" : "false") +
            ",\"symbols\":" + String((unsigned)symbols) + "}";
   }
+  uint32_t elapsed = irLearning ? (millis() - irLearnStartedMs) / 1000 : 0;
   out += "],\"learning\":" + String(irLearning ? "true" : "false") +
          ",\"captured\":" + String(irCapturedCount > 0 ? "true" : "false") +
          ",\"capturedSymbols\":" + String((unsigned)irCapturedCount) +
          ",\"savedCount\":" + String(irSavedCount()) +
+         ",\"receiverReady\":" + String(irRxReady ? "true" : "false") +
+         ",\"transmitterReady\":" + String(irTxReady ? "true" : "false") +
+         ",\"elapsedSeconds\":" + String(elapsed) +
+         ",\"remainingSeconds\":" + String(irLearning && elapsed < 30 ? 30 - elapsed : 0) +
+         ",\"noiseSymbols\":" + String((unsigned)irLastNoiseSymbols) +
          ",\"error\":" + jsonString(irHardwareError) + "}";
   server.send(200, "application/json; charset=utf-8", out);
 }
@@ -439,10 +498,11 @@ static void handleIrLearn() {
     return;
   }
   if (!startIrCapture((uint8_t)id, name)) {
-    server.send(409, "application/json", "{\"ok\":false,\"error\":\"IR receiver busy or unavailable\"}");
+    String out = "{\"ok\":false,\"error\":" + jsonString(irHardwareError.length() ? irHardwareError : String("IR receiver busy or unavailable")) + "}";
+    server.send(409, "application/json", out);
     return;
   }
-  server.send(202, "application/json", "{\"ok\":true}");
+  server.send(202, "application/json", "{\"ok\":true,\"timeoutSeconds\":30}");
 }
 
 static void handleIrSave() {
@@ -473,7 +533,7 @@ static void handleIrSave() {
 }
 
 static void handleIrSend() {
-  if (irTxChannel == NULL || irCopyEncoder == NULL) {
+  if (!irTxReady || irTxChannel == NULL || irCopyEncoder == NULL) {
     server.send(503, "application/json", "{\"ok\":false,\"error\":\"IR transmitter unavailable\"}");
     return;
   }
@@ -530,6 +590,7 @@ static void handleIrSend() {
   }
   String name = prefs.getString(irNameKey((uint8_t)id).c_str(), irDefaultName((uint8_t)id));
   lastAction = String("Sent TV key: ") + name;
+  Serial.printf("[MACOS IR] Transmitted %s (%d symbols, %d Hz)\n", name.c_str(), (int)(bytes / sizeof(rmt_symbol_word_t)), carrier);
   server.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -930,7 +991,7 @@ void setup() {
   server.on("/api/ir/save", HTTP_POST, handleIrSave);
   server.on("/api/ir/send", HTTP_POST, handleIrSend);
   server.on("/api/ir/delete", HTTP_POST, handleIrDelete);
-  server.on("/api/ir/cancel", HTTP_POST, [](){ if (irLearning) { irLearning = false; rmt_disable(irRxChannel); rmt_enable(irRxChannel); } server.send(200, "application/json", "{\"ok\":true}"); });
+  server.on("/api/ir/cancel", HTTP_POST, handleIrCancel);
   server.on("/generate_204", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/gen_204", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/hotspot-detect.html", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
