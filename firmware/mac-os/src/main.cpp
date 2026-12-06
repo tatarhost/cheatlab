@@ -473,6 +473,10 @@ static void handleIrSave() {
 }
 
 static void handleIrSend() {
+  if (irTxChannel == NULL || irCopyEncoder == NULL) {
+    server.send(503, "application/json", "{\"ok\":false,\"error\":\"IR transmitter unavailable\"}");
+    return;
+  }
   int id = server.arg("id").toInt();
   if (id < 0 || id >= IR_SLOT_COUNT || !LittleFS.exists(irPath((uint8_t)id))) {
     server.send(404, "application/json", "{\"ok\":false,\"error\":\"saved key not found\"}");
