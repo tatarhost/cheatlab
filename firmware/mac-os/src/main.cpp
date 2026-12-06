@@ -16,7 +16,7 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.8.0";
+static const char* VERSION = "2.8.1";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
