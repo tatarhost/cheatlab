@@ -126,7 +126,21 @@ jobs:
               json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
+          app_data = (output / "firmware.bin").read_bytes()
+          ota_manifest = "\n".join([
+              "CHEATLAB_OTA_V1",
+              "name=Spisal OS",
+              f"version={os_version}",
+              "chip=ESP32-S3",
+              "url=https://cheatlab.fun/firmware/spisal-os/firmware.bin",
+              f"sha256={hashlib.sha256(app_data).hexdigest()}",
+              f"size={len(app_data)}",
+              "layout=default_8MB_ota",
+              "",
+          ])
+          (output / "ota.txt").write_text(ota_manifest, encoding="utf-8")
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          print(ota_manifest)
           PY
 
       # Build the separate Mac OS-style desktop firmware for M5StickS3.
@@ -195,7 +209,21 @@ jobs:
               json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
+          app_data = (output / "firmware.bin").read_bytes()
+          ota_manifest = "\n".join([
+              "CHEATLAB_OTA_V1",
+              "name=CHEATLAB Mac OS",
+              f"version={match.group(1)}",
+              "chip=ESP32-S3",
+              "url=https://cheatlab.fun/firmware/mac-os/firmware.bin",
+              f"sha256={hashlib.sha256(app_data).hexdigest()}",
+              f"size={len(app_data)}",
+              "layout=default_8MB_ota",
+              "",
+          ])
+          (output / "ota.txt").write_text(ota_manifest, encoding="utf-8")
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          print(ota_manifest)
           PY
 
       - uses: actions/configure-pages@v5
