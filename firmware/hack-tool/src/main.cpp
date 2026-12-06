@@ -149,8 +149,15 @@ static void drawScreen() {
 
 void setup() {
   Serial.begin(115200);
-  auto cfg = M5.config(); cfg.clear_display = true; cfg.output_power = true;
-  M5.begin(cfg); M5.Display.setRotation(1);
+  auto cfg = M5.config();
+  cfg.fallback_board = m5::board_t::board_M5StickS3;
+  cfg.internal_mic = false;
+  cfg.internal_spk = false;
+  cfg.internal_imu = false;
+  cfg.internal_rtc = false;
+  M5.begin(cfg);
+  M5.Display.setRotation(1);
+  M5.Display.setBrightness(220);
   prefs.begin("hacktool", false);
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
