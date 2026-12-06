@@ -91,6 +91,7 @@ static File sdUploadFile;
 static bool sdUploadFailed = false;
 static String sdUploadError;
 static String sdUploadFinalPath;
+static uint32_t sdUploadBytes = 0;
 static String irPath(uint8_t id) { return String("/ir") + String(id) + ".bin"; }
 static String irNameKey(uint8_t id) { return String("irn") + String(id); }
 static String irDefaultName(uint8_t id) {
@@ -842,18 +843,28 @@ static void handleSdUploadStream() {
   HTTPUpload& upload = server.upload();
   if (upload.status == UPLOAD_FILE_START) {
     if (sdUploadFile) sdUploadFile.close();
-    sdUploadFailed = upload.totalSize > SD_UPLOAD_LIMIT;
-    sdUploadError = sdUploadFailed ? "upload limit is 16 MiB" : "";
+    sdUploadBytes = 0;
+    sdUploadFailed = false;
+    sdUploadError = "";
     if (!sdUploadFailed && !startSdUpload(server.arg("path"), String(upload.filename))) {
       sdUploadFailed = true;
       sdUploadError = "cannot create file; check card and file name";
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (!sdUploadFailed && sdUploadFile) {
-      size_t written = sdUploadFile.write(upload.buf, upload.currentSize);
-      if (written != upload.currentSize) {
+      if ((uint64_t)sdUploadBytes + upload.currentSize > SD_UPLOAD_LIMIT) {
         sdUploadFailed = true;
-        sdUploadError = "card write failed";
+        sdUploadError = "upload limit is 16 MiB";
+        sdUploadFile.close();
+      } else {
+        size_t written = sdUploadFile.write(upload.buf, upload.currentSize);
+        if (written != upload.currentSize) {
+          sdUploadFailed = true;
+          sdUploadError = "card write failed";
+          sdUploadFile.close();
+        } else {
+          sdUploadBytes += upload.currentSize;
+        }
       }
     }
   } else if (upload.status == UPLOAD_FILE_END) {
