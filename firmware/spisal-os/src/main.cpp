@@ -385,6 +385,19 @@ static void restoreLocalPortal() {
 }
 
 
+static String jsonEscape(const String& input) {
+  String out;
+  out.reserve(input.length() + 8);
+  for (size_t i = 0; i < input.length(); ++i) {
+    const char c = input[i];
+    if (c == '"' || c == '\\') { out += '\\'; out += c; }
+    else if (c == '\n') out += "\\n";
+    else if (c == '\r') out += "\\r";
+    else if ((uint8_t)c >= 0x20) out += c;
+  }
+  return out;
+}
+
 static void persistWifiProfiles() {
   settingsStore.putUChar("wcount", wifiProfileCount);
   for (uint8_t i = 0; i < WIFI_PROFILE_LIMIT; ++i) {
@@ -529,13 +542,13 @@ static void handleOtaCheck() {
   String error;
   if (!getOtaManifestForTarget(target, info, error)) {
     addCorsHeaders();
-    server.send(502, "application/json", "{\"ok\":false,\"error\":" + String("\"") + error + "\"}");
+    server.send(502, "application/json", "{\"ok\":false,\"error\":\"" + jsonEscape(error) + "\"}");
     return;
   }
   const bool available = target == "spisal"
     ? versionIsNewer(info.version, OS_VERSION) : true;
-  String out = "{\"ok\":true,\"name\":\"" + info.name + "\",\"version\":\"" + info.version +
-    "\",\"current\":\"" + String(OS_VERSION) + "\",\"updateAvailable\":" +
+  String out = "{\"ok\":true,\"name\":\"" + jsonEscape(info.name) + "\",\"version\":\"" + jsonEscape(info.version) +
+    "\",\"current\":\"" + jsonEscape(String(OS_VERSION)) + "\",\"updateAvailable\":" +
     String(available ? "true" : "false") + ",\"size\":" + String(info.size) + "}";
   addCorsHeaders();
   server.send(200, "application/json; charset=utf-8", out);
@@ -612,7 +625,7 @@ static void handleWifiProfiles() {
   String out = "{\"items\":[";
   for (uint8_t i = 0; i < wifiProfileCount; ++i) {
     if (i) out += ",";
-    out += "{\"index\":" + String(i) + ",\"ssid\":\"" + wifiProfileSsids[i] +
+    out += "{\"index\":" + String(i) + ",\"ssid\":\"" + jsonEscape(wifiProfileSsids[i]) +
       "\",\"connected\":" + String(WiFi.status() == WL_CONNECTED && WiFi.SSID() == wifiProfileSsids[i] ? "true" : "false") + "}";
   }
   out += "],\"limit\":" + String(WIFI_PROFILE_LIMIT) + "}";
