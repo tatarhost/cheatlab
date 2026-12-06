@@ -27,6 +27,12 @@ jobs:
           node --experimental-sqlite test/app-login.test.mjs
           node --experimental-sqlite test/mcp.test.mjs
 
+      - name: Test Spisal Groq configuration and syntax
+        working-directory: worker
+        run: |
+          node --check src/ail.js
+          node test/spisal-groq.test.mjs
+
       - name: Apply D1 migrations
         working-directory: worker
         env:
