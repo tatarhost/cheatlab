@@ -12,15 +12,15 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.2.0";
+static const char* VERSION = "2.3.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
 
-enum AppPage : uint8_t { APP_FINDER, APP_NOTES, APP_WIFI, APP_CLOCK, APP_SETTINGS, APP_ABOUT, APP_TV, APP_APPS, APP_MIRROR };
-static const char* APP_NAMES[] = {"Finder", "Notes", "Wi-Fi", "Clock", "Settings", "About", "TV Remote", "AppLab", "Mirror"};
-static const char* APP_ICONS[] = {"F", "N", "W", "C", "S", "i", "T", "A", "M"};
-static constexpr uint8_t APP_COUNT = 9;
+enum AppPage : uint8_t { APP_FINDER, APP_NOTES, APP_WIFI, APP_CLOCK, APP_SETTINGS, APP_ABOUT, APP_TV, APP_APPS, APP_MIRROR, APP_YOUTUBE };
+static const char* APP_NAMES[] = {"Finder", "Notes", "Wi-Fi", "Clock", "Settings", "About", "TV Remote", "AppLab", "Mirror", "YouTube"};
+static const char* APP_ICONS[] = {"F", "N", "W", "C", "S", "i", "T", "A", "M", "Y"};
+static constexpr uint8_t APP_COUNT = 10;
 uint8_t currentApp = APP_FINDER;
 String noteText = "Welcome to Mac OS for M5StickS3.";
 String lastAction = "System ready";
@@ -29,6 +29,15 @@ uint32_t lastScan = 0;
 uint32_t timerDeadlineMs = 0;
 bool timerActive = false;
 uint32_t lastDraw = 0;
+static bool videoRelayEnabled = false;
+static bool videoReceiving = false;
+static uint32_t videoFramesReceived = 0;
+static uint32_t videoFramesInWindow = 0;
+static uint32_t videoFps = 0;
+static uint32_t videoFpsWindowMs = 0;
+static uint32_t videoLastFrameMs = 0;
+static String videoTitle = "No video";
+static constexpr size_t VIDEO_MAX_JPEG_BYTES = 48 * 1024;
 bool fullApiAccess = false;
 bool scriptRunning = false;
 String scriptCode, scriptName;
@@ -638,6 +647,11 @@ static String stateJson() {
   s += "\"timerActive\":" + String(timerActive ? "true" : "false") + ",";
   s += "\"timerSeconds\":" + String(timerActive && (int32_t)(timerDeadlineMs - millis()) > 0 ? (timerDeadlineMs - millis()) / 1000 : 0) + ",";
   s += "\"note\":\"" + escJson(noteText) + "\",";
+  s += "\"videoRelayEnabled\":" + String(videoRelayEnabled ? "true" : "false") + ",";
+  s += "\"videoReceiving\":" + String(videoReceiving ? "true" : "false") + ",";
+  s += "\"videoFrames\":" + String((unsigned long)videoFramesReceived) + ",";
+  s += "\"videoFps\":" + String((unsigned long)videoFps) + ",";
+  s += "\"videoTitle\":" + jsonString(videoTitle) + ",";
   s += "\"lastAction\":\"" + escJson(lastAction) + "\"}";
   return s;
 }
@@ -684,16 +698,18 @@ static void drawDock() {
   const int x = 4, y = M5.Display.height() - dockH - 4;
   M5.Display.fillRoundRect(x, y, dockW, dockH, 8, M5.Display.color565(45, 58, 77));
   M5.Display.drawRoundRect(x, y, dockW, dockH, 8, M5.Display.color565(165, 190, 218));
+  const int step = (dockW - 8) / APP_COUNT;
+  const int iconW = step - 2;
   for (uint8_t i = 0; i < APP_COUNT; ++i) {
-    const int ix = x + 4 + i * 25;
+    const int ix = x + 4 + i * step;
     const bool active = i == currentApp;
     const uint16_t bg = active ? M5.Display.color565(230, 238, 248) : M5.Display.color565(88, 125, 162);
-    M5.Display.fillRoundRect(ix, y + 4, 22, 20, 5, bg);
+    M5.Display.fillRoundRect(ix, y + 4, iconW, 20, 5, bg);
     M5.Display.setTextColor(active ? TFT_BLACK : TFT_WHITE, bg);
     M5.Display.setTextSize(1);
-    M5.Display.setCursor(ix + 8, y + 10);
+    M5.Display.setCursor(ix + (iconW - 6) / 2, y + 10);
     M5.Display.print(APP_ICONS[i]);
-    if (active) M5.Display.fillCircle(ix + 12, y - 2, 1, TFT_WHITE);
+    if (active) M5.Display.fillCircle(ix + iconW / 2, y - 2, 1, TFT_WHITE);
   }
 }
 
@@ -761,6 +777,13 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("Live view in browser");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Open the device panel");
       break;
+    case APP_YOUTUBE:
+      M5.Display.print("PocketTube video relay");
+      M5.Display.setCursor(x + 8, y + 38);
+      M5.Display.printf("Frames: %lu   FPS: %lu", (unsigned long)videoFramesReceived, (unsigned long)videoFps);
+      M5.Display.setCursor(x + 8, y + 55);
+      M5.Display.print(videoRelayEnabled ? (videoReceiving ? "Phone is sending video" : "Waiting for phone frames") : "Open PocketTube Bridge on phone");
+      break;
   }
 }
 
@@ -769,6 +792,87 @@ static void drawScreen() {
   drawTopBar();
   drawWindow();
   drawDock();
+}
+
+
+static void handleVideoStart() {
+  String title = server.arg("title");
+  title.trim();
+  if (!title.length()) title = "YouTube";
+  if (title.length() > 48) title.remove(48);
+  videoTitle = title;
+  videoRelayEnabled = true;
+  videoReceiving = false;
+  videoFramesReceived = 0;
+  videoFramesInWindow = 0;
+  videoFps = 0;
+  videoFpsWindowMs = millis();
+  videoLastFrameMs = 0;
+  currentApp = APP_YOUTUBE;
+  lastAction = "PocketTube relay started";
+  drawScreen();
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+static void handleVideoStop() {
+  videoRelayEnabled = false;
+  videoReceiving = false;
+  videoTitle = "No video";
+  lastAction = "PocketTube relay stopped";
+  if (currentApp == APP_YOUTUBE) drawScreen();
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+static void handleVideoStatus() {
+  uint32_t age = videoLastFrameMs ? millis() - videoLastFrameMs : 0;
+  String out = "{\"enabled\":";
+  out += videoRelayEnabled ? "true" : "false";
+  out += ",\"receiving\":";
+  out += videoReceiving ? "true" : "false";
+  out += ",\"frames\":" + String((unsigned long)videoFramesReceived);
+  out += ",\"fps\":" + String((unsigned long)videoFps);
+  out += ",\"lastFrameAgeMs\":" + String((unsigned long)age);
+  out += ",\"title\":" + jsonString(videoTitle);
+  out += ",\"ip\":" + jsonString(WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : WiFi.softAPIP().toString());
+  out += "}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleVideoFrame() {
+  if (!videoRelayEnabled) {
+    server.send(409, "application/json", "{\"ok\":false,\"error\":\"start the relay first\"}");
+    return;
+  }
+  String jpeg = server.arg("plain");
+  const size_t bytes = jpeg.length();
+  if (bytes < 4 || bytes > VIDEO_MAX_JPEG_BYTES) {
+    server.send(413, "application/json", "{\"ok\":false,\"error\":\"JPEG frame size must be 4..49152 bytes\"}");
+    return;
+  }
+  const uint8_t* data = reinterpret_cast<const uint8_t*>(jpeg.c_str());
+  if (data[0] != 0xFF || data[1] != 0xD8 ||
+      data[bytes - 2] != 0xFF || data[bytes - 1] != 0xD9) {
+    server.send(415, "application/json", "{\"ok\":false,\"error\":\"invalid JPEG frame\"}");
+    return;
+  }
+
+  // Decode the new JPEG directly from the request buffer. The previous frame
+  // is never written to flash and is released as soon as this handler returns.
+  M5.Display.drawJpg(data, (uint32_t)bytes, 0, 0,
+                     M5.Display.width(), M5.Display.height());
+  videoReceiving = true;
+  videoLastFrameMs = millis();
+  ++videoFramesReceived;
+  ++videoFramesInWindow;
+  if (videoFpsWindowMs == 0) videoFpsWindowMs = videoLastFrameMs;
+  if (videoLastFrameMs - videoFpsWindowMs >= 1000) {
+    videoFps = videoFramesInWindow;
+    videoFramesInWindow = 0;
+    videoFpsWindowMs = videoLastFrameMs;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 
 static void handleState() {
@@ -782,6 +886,10 @@ static void handleApp() {
     return;
   }
   currentApp = (uint8_t)index;
+  if (currentApp != APP_YOUTUBE) {
+    videoRelayEnabled = false;
+    videoReceiving = false;
+  }
   lastAction = String("Opened ") + APP_NAMES[currentApp];
   drawScreen();
   server.send(200, "application/json", "{\"ok\":true}");
@@ -907,6 +1015,12 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 <small>Для обучения наведи оригинальный пульт на M5StickS3 с расстояния более 30 см и нажми кнопку один раз. Для отправки направь ИК-передатчик стика на телевизор.</small>
 </section>
 <section class="card"><h2>Screen Mirror · трансляция дисплея</h2><canvas id="screen" width="240" height="135"></canvas><div class="row"><button onclick="startMirror()">Включить трансляцию</button><button onclick="stopMirror()">Остановить</button></div><small>Показывает фактическое изображение LCD M5StickS3 в браузере.</small></section>
+<section class="card"><h2>▶ PocketTube · YouTube на M5StickS3</h2>
+<p class="muted">Телефон запускает официальный встроенный YouTube-плеер и передаёт на стик уменьшенные кадры 240×135. На устройстве хранится только текущий кадр: предыдущий сразу освобождается, видео в Flash не записывается.</p>
+<div class="row"><button onclick="openVideoApp()">Открыть YouTube на стике</button><button onclick="stopVideoRelay()">Остановить трансляцию</button></div>
+<div id="videoInfo" class="status">Ожидание PocketTube Bridge на телефоне.</div>
+<small>Открой PocketTube Bridge на Android, введи адрес стика (по умолчанию 192.168.4.1), вставь ссылку YouTube, нажми «Загрузить», затем «Трансляция на стик». Для доступа к интернету используй мобильные данные или подключи стик и телефон к одной сети.</small>
+</section>
 <section class="card"><h2>AppLab · редактор приложений</h2><p class="muted">Пиши программу на StickScript на ПК или телефоне, сохраняй её в память стика и запускай без перепрошивки.</p>
 <div class="row"><select id="appSelect" aria-label="Приложение"><option value="0">App 1</option></select><input id="appName" maxlength="24" value="My App" placeholder="Название приложения"></div>
 <textarea id="code" spellcheck="false"># StickScript v1
@@ -938,12 +1052,14 @@ STOP               остановить приложение</div>
 <section class="card"><h2>Таймер</h2><div class="row"><input id="seconds" type="number" min="1" max="3600" value="60"><button onclick="timer()">Запустить</button></div><button onclick="stopTimer()">Остановить</button></section>
 </main><script>
 const $=id=>document.getElementById(id);
-const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror'];
-const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣'];
+const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror','YouTube'];
+const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣','▶'];
 $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElement('button');b.textContent=appIcons[i]+' '+name;b.onclick=()=>post('/api/app',{app:i}).then(refresh).catch(showError);return b;}));
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'HTTP '+r.status);return d;}
 function showError(e){$('msg').textContent='Ошибка: '+e.message;}
-async function refresh(){try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();$('device').textContent=d.name+' '+d.version;$('version').textContent='v'+d.version;$('online').textContent=d.staConnected?'WIFI CONNECTED':'LOCAL DEVICE';$('state').textContent='Открыто: '+d.app+' · Uptime: '+d.uptime+' сек. · Свободно RAM: '+d.heap+' байт · Клиентов: '+d.apClients+' · Сети: '+d.networks+' · Wi-Fi: '+d.staSsid+' · '+d.lastAction;if(document.activeElement!==$('note'))$('note').value=d.note;}catch(e){$('online').textContent='OFFLINE';$('state').textContent='Нет связи со стиком.';}}
+async function refresh(){try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();$('device').textContent=d.name+' '+d.version;$('version').textContent='v'+d.version;$('online').textContent=d.staConnected?'WIFI CONNECTED':'LOCAL DEVICE';$('state').textContent='Открыто: '+d.app+' · Uptime: '+d.uptime+' сек. · Свободно RAM: '+d.heap+' байт · Клиентов: '+d.apClients+' · Сети: '+d.networks+' · Wi-Fi: '+d.staSsid+' · '+d.lastAction;if(document.activeElement!==$('note'))$('note').value=d.note;if($('videoInfo'))$('videoInfo').textContent=d.videoRelayEnabled?(d.videoReceiving?'Передача идёт · '+d.videoFps+' FPS · кадров: '+d.videoFrames:'Режим включён · ожидание кадров от телефона'):'Трансляция выключена';}catch(e){$('online').textContent='OFFLINE';$('state').textContent='Нет связи со стиком.';}}
+async function openVideoApp(){try{await post('/api/app',{app:9});$('videoInfo').textContent='Открой PocketTube Bridge и запусти трансляцию.';refresh();}catch(e){showError(e);}}
+async function stopVideoRelay(){try{await post('/api/video/stop',{});$('videoInfo').textContent='Трансляция остановлена.';refresh();}catch(e){showError(e);}}
 async function saveNote(){try{await post('/api/note',{note:$('note').value});$('msg').textContent='Заметка сохранена.';refresh();}catch(e){showError(e);}}
 async function timer(){try{await post('/api/timer',{seconds:$('seconds').value});$('msg').textContent='Таймер запущен.';refresh();}catch(e){showError(e);}}
 async function stopTimer(){try{await post('/api/timer',{seconds:0});refresh();}catch(e){showError(e);}}
@@ -1095,6 +1211,10 @@ void setup() {
   server.on("/api/apps/delete", HTTP_POST, handleAppDelete);
   server.on("/api/permissions", HTTP_POST, handlePermissions);
   server.on("/api/screen/frame", HTTP_GET, handleScreenFrame);
+  server.on("/api/video/start", HTTP_POST, handleVideoStart);
+  server.on("/api/video/stop", HTTP_POST, handleVideoStop);
+  server.on("/api/video/status", HTTP_GET, handleVideoStatus);
+  server.on("/api/video/frame", HTTP_POST, handleVideoFrame);
   server.on("/api/ir/list", HTTP_GET, handleIrList);
   server.on("/api/ir/learn", HTTP_POST, handleIrLearn);
   server.on("/api/ir/save", HTTP_POST, handleIrSave);
@@ -1125,6 +1245,7 @@ void loop() {
   }
   if (M5.BtnB.wasPressed()) {
     if (currentApp == APP_WIFI) scanWifi();
+    else if (currentApp == APP_YOUTUBE) { videoRelayEnabled = false; videoReceiving = false; }
     else if (currentApp == APP_NOTES) { noteText = "Hello from M5StickS3"; prefs.putString("note", noteText); }
     else if (currentApp == APP_CLOCK) timerActive = false;
     else if (currentApp == APP_APPS) scriptRunning = false;
@@ -1137,7 +1258,15 @@ void loop() {
   }
   if (millis() - lastDraw > 1000) {
     lastDraw = millis();
-    if (currentApp == APP_CLOCK || currentApp == APP_WIFI || currentApp == APP_TV) drawScreen();
+    if (currentApp == APP_CLOCK || currentApp == APP_WIFI || currentApp == APP_TV || currentApp == APP_YOUTUBE) {
+      if (currentApp == APP_YOUTUBE && videoReceiving && millis() - videoLastFrameMs > 1800) {
+        videoReceiving = false;
+        lastAction = "Waiting for next YouTube frame";
+        drawScreen();
+      } else if (currentApp != APP_YOUTUBE || !videoReceiving) {
+        drawScreen();
+      }
+    }
   }
   delay(5);
 }
