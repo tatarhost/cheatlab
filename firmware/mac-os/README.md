@@ -131,3 +131,8 @@ The firmware is written to the inactive OTA application slot. The running image 
 The built-in IMU is initialized after the HTTP server has started. If the IMU is unavailable, the rest of Mac OS and its web panel continue to work; Air Mouse reports that the sensor is unavailable.
 
 The device keeps its local setup portal available while joining a router. When connected to a router, use the displayed STA IP to open the panel from the same LAN. ESP32 AP+STA shares one Wi-Fi radio, so the setup access point can change channel as the router connection is established.
+
+
+### External OTA manifests
+
+The Boot panel also accepts a third-party HTTPS manifest URL. The manifest must use the same line format as CHEATLAB_OTA_V1 and declare chip=ESP32-S3, layout=default_8MB_ota, an HTTPS BIN URL, the exact file size, and a 64-character SHA-256 digest. The TLS certificate is validated and the downloaded BIN is hashed while streaming into the inactive OTA slot. Images outside the declared partition size are rejected by the updater. This is intended for third-party builds that explicitly support this exact M5StickS3 OTA layout; it is not a generic flasher for arbitrary ESP32 devices.
