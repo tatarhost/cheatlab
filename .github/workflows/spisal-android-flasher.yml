@@ -1,0 +1,165 @@
+name: Build Spisal OS Android Flasher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "firmware/spisal-os/**"
+      - ".github/workflows/spisal-android-flasher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spisal-android-flasher
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    name: Build Android USB-OTG flasher
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout CHEATLAB
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+
+      - name: Build Spisal OS firmware
+        run: |
+          pio run -d firmware/spisal-os -e m5stack-sticks3
+          BUILD_DIR="firmware/spisal-os/.pio/build/m5stack-sticks3"
+          DIST="$RUNNER_TEMP/spisal-firmware"
+          mkdir -p "$DIST"
+          for file in bootloader.bin partitions.bin firmware.bin; do
+            test -s "$BUILD_DIR/$file"
+            cp "$BUILD_DIR/$file" "$DIST/$file"
+          done
+          BOOT_APP0="$(find "$HOME/.platformio/packages" -type f -name boot_app0.bin -print -quit)"
+          test -n "$BOOT_APP0"
+          cp "$BOOT_APP0" "$DIST/boot_app0.bin"
+          VERSION="$(sed -nE 's/.*SPISAL_OS_VERSION "([^"]+)".*/\1/p' firmware/spisal-os/include/os_version.h)"
+          test -n "$VERSION"
+          echo "SPISAL_VERSION=$VERSION" >> "$GITHUB_ENV"
+          VERSION_CODE="$(VERSION="$VERSION" python -c 'import os; p=[int(x) for x in os.environ["VERSION"].split(".")]; print(p[0]*10000 + (p[1] if len(p)>1 else 0)*100 + (p[2] if len(p)>2 else 0))')"
+          echo "SPISAL_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "Built Spisal OS $VERSION"
+
+      - name: Checkout Android USB flasher source
+        run: |
+          git clone https://github.com/drakosha/esp-flash-android.git android-flasher
+          git -C android-flasher checkout c4036ace9d2f5526e3535d1ac8bfb8ac3bafc23d
+
+      - name: Embed Spisal OS firmware and device instructions
+        run: |
+          ASSETS="android-flasher/app/src/main/assets"
+          mkdir -p "$ASSETS"
+          cp "$RUNNER_TEMP/spisal-firmware/"*.bin "$ASSETS/"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          assets = Path("android-flasher/app/src/main/assets")
+          version = os.environ["SPISAL_VERSION"]
+          manifest = {
+              "name": "Spisal OS · M5StickS3",
+              "version": version,
+              "parts": [
+                  {"file": "bootloader.bin", "offset": "0x0"},
+                  {"file": "partitions.bin", "offset": "0x8000"},
+                  {"file": "boot_app0.bin", "offset": "0xE000"},
+                  {"file": "firmware.bin", "offset": "0x10000"}
+              ]
+          }
+          (assets / "firmware.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8"
+          )
+          page = assets / "flash.html"
+          html = page.read_text(encoding="utf-8")
+          html = html.replace(
+              "Зажмите BOOT, нажмите RESET, отпустите BOOT",
+              "Выключите стик. Удерживайте Power при подключении USB-C к телефону и отпустите после появления зелёного индикатора"
+          )
+          html = html.replace(
+              "Hold BOOT, tap RESET, release BOOT",
+              "Power off the Stick. Hold Power while connecting USB-C to the phone; release when the green LED appears"
+          )
+          html = html.replace(
+              "Зажмите BOOT, нажмите RESET, отпустите BOOT и повторите.",
+              "Переведите M5StickS3 в Download Mode: удерживайте Power при подключении USB-C к телефону."
+          )
+          html = html.replace(
+              "Hold BOOT, tap RESET, release BOOT and try again.",
+              "Enter M5StickS3 Download Mode: hold Power while connecting USB-C to the phone."
+          )
+          page.write_text(html, encoding="utf-8")
+          PY
+          cp android-flasher/LICENSE "$ASSETS/UPSTREAM-MIT-LICENSE.txt"
+          if [ -f android-flasher/NOTICE ]; then
+            cp android-flasher/NOTICE "$ASSETS/THIRD-PARTY-NOTICE.txt"
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Bundle esptool-js
+        run: bash scripts/bundle-esptool.sh
+        working-directory: android-flasher
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Build signed debug APK
+        working-directory: android-flasher
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug \
+            -PappId=com.cheatlab.spisalflasher \
+            -PappLabel="Spisal Flasher" \
+            -PversionName="$SPISAL_VERSION" \
+            -PversionCode="$SPISAL_VERSION_CODE"
+          mkdir -p "$RUNNER_TEMP/spisal-apk"
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            "$RUNNER_TEMP/spisal-apk/SpisalFlasher-$SPISAL_VERSION.apk"
+          cat > "$RUNNER_TEMP/spisal-apk/INSTALL.txt" <<EOF
+          Spisal Flasher for M5StickS3
+          Firmware: Spisal OS $SPISAL_VERSION
+
+          1. Install the APK on the Android phone.
+          2. Connect M5StickS3 to the phone with a USB-C data cable and OTG support.
+          3. Approve the Android USB permission dialog.
+          4. Put M5StickS3 into Download Mode as shown in the app.
+          5. Tap Flash and keep the cable connected until the app reports success.
+
+          The firmware is embedded in the APK. Internet is only needed to download this APK.
+          This debug APK is signed with the standard Android debug certificate.
+          EOF
+          cp app/src/main/assets/UPSTREAM-MIT-LICENSE.txt "$RUNNER_TEMP/spisal-apk/"
+          if [ -f app/src/main/assets/THIRD-PARTY-NOTICE.txt ]; then
+            cp app/src/main/assets/THIRD-PARTY-NOTICE.txt "$RUNNER_TEMP/spisal-apk/"
+          fi
+
+      - name: Upload Spisal Flasher APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spisal-Flasher-Android-\${{ env.SPISAL_VERSION }}
+          path: \${{ runner.temp }}/spisal-apk/*
+          if-no-files-found: error
+          retention-days: 30
