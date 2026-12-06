@@ -1574,7 +1574,10 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 <section class="card" id="otaCard">
 <h2>CHEATLAB BOOT · ОБНОВЛЕНИЯ</h2>
 <p class="muted">Проверка наших прошивок через HTTPS. Новая версия пишется в свободный OTA-слот; работающая система не стирается заранее.</p>
-<div class="row"><select id="otaTarget"><option value="mac">CHEATLAB Mac OS</option><option value="spisal">Spisal OS</option></select><button onclick="checkOta()">Проверить обновления</button></div>
+<div class="row"><select id="otaTarget"><option value="mac">CHEATLAB Mac OS</option><option value="spisal">Spisal OS</option><option value="custom">Внешняя прошивка по HTTPS</option></select><button onclick="checkOta()">Проверить обновления</button></div>
+<label for="customOtaManifest">Внешний OTA-манифест (только HTTPS)</label>
+<input id="customOtaManifest" type="url" maxlength="512" placeholder="https://example.com/sticks3/ota.txt" autocomplete="off">
+<small>Манифест должен содержать CHEATLAB_OTA_V1, chip=ESP32-S3, layout=default_8MB_ota, URL BIN, размер и SHA-256. Устанавливай только прошивку от доверенного автора.</small>
 <div id="otaStatus" class="status">Подключи стик к Wi-Fi с интернетом.</div>
 <button id="otaInstall" onclick="installOta()" disabled>Установить выбранную систему</button>
 <small>Устанавливаются только проверенные сборки CHEATLAB для M5StickS3 и подходящей OTA-разметки. Неизвестные сторонние BIN не прошиваются автоматически.</small>
@@ -1700,9 +1703,13 @@ async function refreshMouseStatus(){
 let otaCheckedTarget='';
 let otaAvailable=false;
 async function checkOta(){
-  const target=$('otaTarget').value;$('otaStatus').textContent='Проверяю манифест CHEATLAB…';$('otaInstall').disabled=true;otaAvailable=false;
+  const target=$('otaTarget').value;
+  const manifest=target==='custom'?$('customOtaManifest').value.trim():'';
+  if(target==='custom'&&!manifest.startsWith('https://')){$('otaStatus').textContent='Введи HTTPS-ссылку на OTA-манифест.';return;}
+  $('otaStatus').textContent='Проверяю OTA-манифест…';$('otaInstall').disabled=true;otaAvailable=false;
   try{
-    const d=await(await fetch('/api/update/check?target='+encodeURIComponent(target),{cache:'no-store'})).json();
+    const params=new URLSearchParams({target,manifest});
+    const d=await(await fetch('/api/update/check?'+params.toString(),{cache:'no-store'})).json();
     if(!d.ok)throw new Error(d.error||'Ошибка проверки');
     otaCheckedTarget=target;otaAvailable=!!d.updateAvailable;
     $('otaStatus').textContent=d.name+' · версия '+d.version+' · установлена '+d.current+(otaAvailable?' · есть обновление':' · актуально');
@@ -1713,7 +1720,7 @@ async function installOta(){
   if(!otaAvailable||otaCheckedTarget!==$('otaTarget').value)return;
   if(!confirm('Установить '+$('otaTarget').selectedOptions[0].textContent+'? Стик перезапустится.'))return;
   $('otaInstall').disabled=true;$('otaStatus').textContent='Загружаю и проверяю BIN. Не отключай питание…';
-  try{const d=await post('/api/update/install',{target:otaCheckedTarget});$('otaStatus').textContent=d.restarting?'Обновление записано. Перезагрузка…':'Готово.';}
+  try{const manifest=otaCheckedTarget==='custom'?$('customOtaManifest').value.trim():'';const d=await post('/api/update/install',{target:otaCheckedTarget,manifest});$('otaStatus').textContent=d.restarting?'Обновление записано. Перезагрузка…':'Готово.';}
   catch(e){$('otaStatus').textContent='Обновление не установлено: '+e.message;$('otaInstall').disabled=false;}
 }
 
