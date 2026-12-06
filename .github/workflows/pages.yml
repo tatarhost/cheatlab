@@ -129,6 +129,71 @@ jobs:
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
           PY
 
+      # Build the second, independent Hack Tool firmware for the same M5StickS3.
+      - name: Build CHEATLAB Hack Tool firmware
+        run: |
+          pio run -d firmware/hack-tool -e m5stack-sticks3
+          BUILD_DIR="firmware/hack-tool/.pio/build/m5stack-sticks3"
+          OUTPUT_DIR="public/firmware/hack-tool"
+          mkdir -p "$OUTPUT_DIR"
+          for file in bootloader.bin partitions.bin firmware.bin; do
+            test -s "$BUILD_DIR/$file"
+            cp "$BUILD_DIR/$file" "$OUTPUT_DIR/$file"
+          done
+          BOOT_APP0="$(find "$HOME/.platformio/packages" -type f -name boot_app0.bin -print -quit)"
+          test -n "$BOOT_APP0"
+          cp "$BOOT_APP0" "$OUTPUT_DIR/boot_app0.bin"
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          output = Path("public/firmware/hack-tool")
+          layout = [
+              ("bootloader.bin", "Bootloader", 0x0000),
+              ("partitions.bin", "Partition table", 0x8000),
+              ("boot_app0.bin", "Arduino OTA data init", 0xE000),
+              ("firmware.bin", "CHEATLAB Hack Tool application", 0x10000),
+          ]
+          pieces = []
+          for filename, label, address in layout:
+              data = (output / filename).read_bytes()
+              if not data:
+                  raise SystemExit(f"{filename} is empty")
+              pieces.append((filename, label, address, data))
+          bootloader = pieces[0][3]
+          if len(bootloader) < 8 or bootloader[0] != 0xE9 or bootloader[2] != 2:
+              raise SystemExit("Hack Tool bootloader must be a valid ESP32-S3 DIO image")
+          image_end = max(address + len(data) for _, _, address, data in pieces)
+          merged = bytearray([255]) * image_end
+          for _, _, address, data in pieces:
+              merged[address:address + len(data)] = data
+          merged_path = output / "hack-tool.bin"
+          merged_path.write_bytes(merged)
+          files = [{
+              "file": filename, "name": label, "address": address,
+              "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+          } for filename, label, address, data in pieces]
+          manifest = {
+              "product": "M5StickS3", "chip": "ESP32-S3", "format": "split-bin",
+              "version": "CHEATLAB Hack Tool 1.0.0",
+              "build": os.environ.get("GITHUB_SHA", "local")[:12],
+              "flashSize": "detect", "flashMode": "dio", "flashFreq": "80m",
+              "files": files,
+              "fullImage": {
+                  "file": merged_path.name, "size": len(merged),
+                  "sha256": hashlib.sha256(merged).hexdigest(),
+              },
+              "components": [
+                  {"file": filename, "address": address, "size": len(data)}
+                  for filename, _, address, data in pieces
+              ],
+          }
+          (output / "manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+
       - uses: actions/configure-pages@v5
 
       # Pages serves 404.html for paths that do not have a physical file.
