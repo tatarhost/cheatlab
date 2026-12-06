@@ -97,6 +97,7 @@ class StickMouseApp:
         self.gain_var = tk.DoubleVar(value=18.0)
         self.status_var = tk.StringVar(value="Отключено")
         self.host_info_var = tk.StringVar(value="Укажи IP стика в той же Wi-Fi сети.")
+        self.gain_value = 18.0
         self._build()
         self.root.after(120, self._drain_events)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -130,7 +131,7 @@ class StickMouseApp:
         )
         self.gain_label = ttk.Label(slider_row, text="18", width=4)
         self.gain_label.pack(side="right")
-        self.gain_var.trace_add("write", lambda *_: self.gain_label.configure(text=str(int(self.gain_var.get()))))
+        self.gain_var.trace_add("write", self._gain_changed)
 
         self.connect_button = ttk.Button(outer, text="ПОДКЛЮЧИТЬ МЫШЬ", command=self.connect)
         self.connect_button.pack(fill="x", pady=(4, 8))
@@ -157,6 +158,10 @@ class StickMouseApp:
             style="Muted.TLabel",
             wraplength=410,
         ).pack(anchor="w")
+
+    def _gain_changed(self, *_: object) -> None:
+        self.gain_value = float(self.gain_var.get())
+        self.gain_label.configure(text=str(int(self.gain_value)))
 
     def connect(self) -> None:
         if self.worker and self.worker.is_alive():
@@ -226,7 +231,7 @@ class StickMouseApp:
                 left = int(state.get("left", last_left))
                 right = int(state.get("right", last_right))
 
-                gain = max(4.0, min(60.0, float(self.gain_var.get())))
+                gain = max(4.0, min(60.0, self.gain_value))
                 dx = int((x - last_x) * gain)
                 dy = int((y - last_y) * gain)
                 self._move_cursor(dx, dy)
