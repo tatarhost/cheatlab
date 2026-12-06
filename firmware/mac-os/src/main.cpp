@@ -12,7 +12,7 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.1.0";
+static const char* VERSION = "2.2.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
@@ -741,7 +741,7 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Control from phone browser");
       break;
     case APP_ABOUT:
-      M5.Display.print("CHEATLAB Mac OS 2.1.0");
+      M5.Display.print("CHEATLAB Mac OS 2.2.0");
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("ESP32-S3 / M5StickS3");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.printf("Free heap: %u KB", ESP.getFreeHeap()/1024);
       break;
