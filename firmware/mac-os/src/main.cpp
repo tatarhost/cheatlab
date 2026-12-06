@@ -1,4 +1,7 @@
 #include <M5Unified.h>
+#include "driver/rmt_rx.h"
+#include "driver/rmt_tx.h"
+#include "driver/rmt_encoder.h"
 #include <DNSServer.h>
 #include <LittleFS.h>
 #include <esp_heap_caps.h>
@@ -9,15 +12,15 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.0.0";
+static const char* VERSION = "2.1.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
 
-enum AppPage : uint8_t { APP_FINDER, APP_NOTES, APP_WIFI, APP_CLOCK, APP_SETTINGS, APP_ABOUT, APP_APPS, APP_MIRROR };
-static const char* APP_NAMES[] = {"Finder", "Notes", "Wi-Fi", "Clock", "Settings", "About", "AppLab", "Mirror"};
-static const char* APP_ICONS[] = {"F", "N", "W", "C", "S", "i", "A", "M"};
-static constexpr uint8_t APP_COUNT = 8;
+enum AppPage : uint8_t { APP_FINDER, APP_NOTES, APP_WIFI, APP_CLOCK, APP_SETTINGS, APP_ABOUT, APP_TV, APP_APPS, APP_MIRROR };
+static const char* APP_NAMES[] = {"Finder", "Notes", "Wi-Fi", "Clock", "Settings", "About", "TV Remote", "AppLab", "Mirror"};
+static const char* APP_ICONS[] = {"F", "N", "W", "C", "S", "i", "T", "A", "M"};
+static constexpr uint8_t APP_COUNT = 9;
 uint8_t currentApp = APP_FINDER;
 String noteText = "Welcome to Mac OS for M5StickS3.";
 String lastAction = "System ready";
@@ -36,6 +39,45 @@ uint16_t scriptTextColor = TFT_WHITE;
 static constexpr uint8_t USER_APP_LIMIT = 6;
 static String appPath(uint8_t id) { return String("/app") + String(id) + ".ss"; }
 static String appNameKey(uint8_t id) { return String("appn") + String(id); }
+
+static constexpr uint8_t IR_SLOT_COUNT = 12;
+static constexpr size_t IR_MAX_SYMBOLS = 256;
+static constexpr int IR_RECEIVE_PIN = 42;
+static constexpr int IR_SEND_PIN = 46;
+static constexpr uint32_t IR_DEFAULT_CARRIER_HZ = 38000;
+static rmt_channel_handle_t irRxChannel = NULL;
+static rmt_channel_handle_t irTxChannel = NULL;
+static rmt_encoder_handle_t irCopyEncoder = NULL;
+static rmt_symbol_word_t irRxSymbols[IR_MAX_SYMBOLS];
+static rmt_symbol_word_t irCapturedSymbols[IR_MAX_SYMBOLS];
+static rmt_symbol_word_t irTxSymbols[IR_MAX_SYMBOLS];
+static volatile bool irRxDone = false;
+static volatile size_t irRxSymbolCount = 0;
+static size_t irCapturedCount = 0;
+static bool irLearning = false;
+static int irLearnSlot = -1;
+static String irCapturedName;
+static uint32_t irLearnStartedMs = 0;
+static uint32_t irCarrierHz = IR_DEFAULT_CARRIER_HZ;
+static String irHardwareError;
+static String irPath(uint8_t id) { return String("/ir") + String(id) + ".bin"; }
+static String irNameKey(uint8_t id) { return String("irn") + String(id); }
+static String irDefaultName(uint8_t id) {
+  static const char* names[IR_SLOT_COUNT] = {
+    "Power", "Volume +", "Volume -", "Mute", "Input", "Menu",
+    "Up", "Down", "Left", "Right", "OK", "Back"
+  };
+  return String(names[id < IR_SLOT_COUNT ? id : 0]);
+}
+static uint8_t irSavedCount() {
+  uint8_t count = 0;
+  for (uint8_t i = 0; i < IR_SLOT_COUNT; ++i) if (LittleFS.exists(irPath(i))) ++count;
+  return count;
+}
+static void drawScreen();
+static bool setupIrHardware();
+static bool startIrCapture(uint8_t slot, const String& name);
+static void processIrEvents();
 
 static String escJson(const String& in);
 static String jsonString(const String& value) {
@@ -248,6 +290,256 @@ static String escJson(const String& in) {
   return out;
 }
 
+
+static bool irRxDoneCallback(rmt_channel_handle_t, const rmt_rx_done_event_data_t* data, void*) {
+  irRxSymbolCount = data->num_symbols;
+  irRxDone = true;
+  return true;
+}
+
+static bool setupIrHardware() {
+  M5.Speaker.end(); // Speaker amplifier must be off during IR reception.
+  M5.Power.setExtOutput(true, m5::ext_none);
+
+  rmt_rx_channel_config_t rxCfg = {
+    .gpio_num = (gpio_num_t)IR_RECEIVE_PIN,
+    .clk_src = RMT_CLK_SRC_DEFAULT,
+    .resolution_hz = 1000000,
+    .mem_block_symbols = 128,
+  };
+  if (rmt_new_rx_channel(&rxCfg, &irRxChannel) != ESP_OK) {
+    irHardwareError = "IR receiver init failed";
+    return false;
+  }
+  rmt_rx_event_callbacks_t callbacks = {
+    .on_recv_done = irRxDoneCallback,
+  };
+  if (rmt_rx_register_event_callbacks(irRxChannel, &callbacks, NULL) != ESP_OK ||
+      rmt_enable(irRxChannel) != ESP_OK) {
+    irHardwareError = "IR receiver enable failed";
+    return false;
+  }
+
+  rmt_tx_channel_config_t txCfg = {
+    .gpio_num = (gpio_num_t)IR_SEND_PIN,
+    .clk_src = RMT_CLK_SRC_DEFAULT,
+    .resolution_hz = 1000000,
+    .mem_block_symbols = 128,
+    .trans_queue_depth = 4,
+  };
+  if (rmt_new_tx_channel(&txCfg, &irTxChannel) != ESP_OK) {
+    irHardwareError = "IR transmitter init failed";
+    return false;
+  }
+  rmt_carrier_config_t carrierCfg = {
+    .frequency_hz = IR_DEFAULT_CARRIER_HZ,
+    .duty_cycle = 0.33,
+  };
+  if (rmt_apply_carrier(irTxChannel, &carrierCfg) != ESP_OK) {
+    irHardwareError = "IR carrier setup failed";
+    return false;
+  }
+  rmt_copy_encoder_config_t encoderCfg = {};
+  if (rmt_new_copy_encoder(&encoderCfg, &irCopyEncoder) != ESP_OK ||
+      rmt_enable(irTxChannel) != ESP_OK) {
+    irHardwareError = "IR transmitter enable failed";
+    return false;
+  }
+  irHardwareError = "";
+  return true;
+}
+
+static bool startIrCapture(uint8_t slot, const String& name) {
+  if (irRxChannel == NULL || irLearning || slot >= IR_SLOT_COUNT) return false;
+  irRxDone = false;
+  irRxSymbolCount = 0;
+  irCapturedCount = 0;
+  irLearnSlot = slot;
+  irCapturedName = name.length() ? name : irDefaultName(slot);
+  irLearnStartedMs = millis();
+
+  rmt_receive_config_t rxCfg = {
+    .signal_range_min_ns = 1000,
+    .signal_range_max_ns = 20000000,
+  };
+  esp_err_t result = rmt_receive(irRxChannel, irRxSymbols, sizeof(irRxSymbols), &rxCfg);
+  if (result != ESP_OK) {
+    irHardwareError = String("IR listen failed: ") + String((int)result);
+    irLearnSlot = -1;
+    return false;
+  }
+  irLearning = true;
+  irHardwareError = "";
+  lastAction = String("Learning TV key: ") + irCapturedName;
+  currentApp = APP_TV;
+  drawScreen();
+  return true;
+}
+
+static void processIrEvents() {
+  if (irRxDone) {
+    irRxDone = false;
+    size_t count = irRxSymbolCount;
+    if (count > IR_MAX_SYMBOLS) count = IR_MAX_SYMBOLS;
+    if (count > 0) {
+      memcpy(irCapturedSymbols, irRxSymbols, count * sizeof(rmt_symbol_word_t));
+      irCapturedCount = count;
+      irLearning = false;
+      lastAction = String("IR signal captured: ") + String((unsigned)count) + " symbols";
+      Serial.printf("[MACOS IR] Captured %u raw symbols for slot %d\n",
+                    (unsigned)count, irLearnSlot);
+    } else {
+      irLearning = false;
+      lastAction = "IR signal was empty";
+      irHardwareError = "No IR symbols received";
+    }
+    drawScreen();
+  }
+
+  if (irLearning && millis() - irLearnStartedMs > 30000) {
+    irLearning = false;
+    rmt_disable(irRxChannel);
+    rmt_enable(irRxChannel);
+    lastAction = "IR learning timed out";
+    irHardwareError = "No signal detected; try again";
+    drawScreen();
+  }
+}
+
+static void handleIrList() {
+  String out = "{\"items\":[";
+  for (uint8_t i = 0; i < IR_SLOT_COUNT; ++i) {
+    if (i) out += ",";
+    bool saved = LittleFS.exists(irPath(i));
+    String name = saved ? prefs.getString(irNameKey(i).c_str(), irDefaultName(i))
+                        : irDefaultName(i);
+    size_t symbols = 0;
+    if (saved) {
+      File f = LittleFS.open(irPath(i), "r");
+      if (f) { symbols = f.size() / sizeof(rmt_symbol_word_t); f.close(); }
+    }
+    out += "{\"id\":" + String(i) + ",\"name\":" + jsonString(name) +
+           ",\"saved\":" + String(saved ? "true" : "false") +
+           ",\"symbols\":" + String((unsigned)symbols) + "}";
+  }
+  out += "],\"learning\":" + String(irLearning ? "true" : "false") +
+         ",\"captured\":" + String(irCapturedCount > 0 ? "true" : "false") +
+         ",\"capturedSymbols\":" + String((unsigned)irCapturedCount) +
+         ",\"savedCount\":" + String(irSavedCount()) +
+         ",\"error\":" + jsonString(irHardwareError) + "}";
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleIrLearn() {
+  int id = server.arg("id").toInt();
+  String name = server.arg("name");
+  name.trim();
+  if (id < 0 || id >= IR_SLOT_COUNT) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad slot\"}");
+    return;
+  }
+  if (!startIrCapture((uint8_t)id, name)) {
+    server.send(409, "application/json", "{\"ok\":false,\"error\":\"IR receiver busy or unavailable\"}");
+    return;
+  }
+  server.send(202, "application/json", "{\"ok\":true}");
+}
+
+static void handleIrSave() {
+  int id = server.arg("id").toInt();
+  String name = server.arg("name");
+  name.trim();
+  if (id < 0 || id >= IR_SLOT_COUNT || irCapturedCount == 0) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"capture a remote key first\"}");
+    return;
+  }
+  if (!name.length()) name = irCapturedName.length() ? irCapturedName : irDefaultName((uint8_t)id);
+  if (name.length() > 24) name.remove(24);
+  File f = LittleFS.open(irPath((uint8_t)id), "w");
+  if (!f) {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"flash storage unavailable\"}");
+    return;
+  }
+  size_t bytes = irCapturedCount * sizeof(rmt_symbol_word_t);
+  size_t written = f.write((const uint8_t*)irCapturedSymbols, bytes);
+  f.close();
+  if (written != bytes) {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"IR code write failed\"}");
+    return;
+  }
+  prefs.putString(irNameKey((uint8_t)id).c_str(), name);
+  lastAction = String("Saved TV key: ") + name;
+  server.send(200, "application/json", "{\"ok\":true,\"id\":" + String(id) + "}");
+}
+
+static void handleIrSend() {
+  int id = server.arg("id").toInt();
+  if (id < 0 || id >= IR_SLOT_COUNT || !LittleFS.exists(irPath((uint8_t)id))) {
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"saved key not found\"}");
+    return;
+  }
+  int carrier = server.arg("carrier").toInt();
+  if (carrier != 36000 && carrier != 38000 && carrier != 40000 && carrier != 56000)
+    carrier = IR_DEFAULT_CARRIER_HZ;
+
+  File f = LittleFS.open(irPath((uint8_t)id), "r");
+  if (!f) {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"cannot read saved key\"}");
+    return;
+  }
+  size_t bytes = f.size();
+  if (bytes == 0 || bytes % sizeof(rmt_symbol_word_t) != 0 ||
+      bytes > sizeof(irTxSymbols)) {
+    f.close();
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"saved IR data is invalid\"}");
+    return;
+  }
+  size_t readBytes = f.read((uint8_t*)irTxSymbols, bytes);
+  f.close();
+  if (readBytes != bytes) {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"cannot load saved key\"}");
+    return;
+  }
+
+  if (carrier != (int)irCarrierHz) {
+    if (rmt_disable(irTxChannel) != ESP_OK) {
+      server.send(503, "application/json", "{\"ok\":false,\"error\":\"IR transmitter is busy\"}");
+      return;
+    }
+    rmt_carrier_config_t carrierCfg = {
+      .frequency_hz = (uint32_t)carrier,
+      .duty_cycle = 0.33,
+    };
+    esp_err_t carrierResult = rmt_apply_carrier(irTxChannel, &carrierCfg);
+    if (carrierResult != ESP_OK || rmt_enable(irTxChannel) != ESP_OK) {
+      server.send(500, "application/json", "{\"ok\":false,\"error\":\"IR carrier configuration failed\"}");
+      return;
+    }
+    irCarrierHz = (uint32_t)carrier;
+  }
+
+  rmt_transmit_config_t txCfg = { .loop_count = 0 };
+  esp_err_t txResult = rmt_transmit(irTxChannel, irCopyEncoder, irTxSymbols, bytes, &txCfg);
+  if (txResult != ESP_OK || rmt_tx_wait_all_done(irTxChannel, 1500) != ESP_OK) {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"IR transmission failed\"}");
+    return;
+  }
+  String name = prefs.getString(irNameKey((uint8_t)id).c_str(), irDefaultName((uint8_t)id));
+  lastAction = String("Sent TV key: ") + name;
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+static void handleIrDelete() {
+  int id = server.arg("id").toInt();
+  if (id < 0 || id >= IR_SLOT_COUNT) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad slot\"}");
+    return;
+  }
+  LittleFS.remove(irPath((uint8_t)id));
+  prefs.remove(irNameKey((uint8_t)id).c_str());
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
 static String securityName(wifi_auth_mode_t mode) {
   switch (mode) {
     case WIFI_AUTH_OPEN: return "Open";
@@ -277,6 +569,7 @@ static String stateJson() {
   s += "\"staIp\":\"" + WiFi.localIP().toString() + "\",";
   s += "\"rssi\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",";
   s += "\"networks\":" + String(max(0, networkCount)) + ",";
+  s += "\"irSaved\":" + String(irSavedCount()) + ",";
   s += "\"timerActive\":" + String(timerActive ? "true" : "false") + ",";
   s += "\"timerSeconds\":" + String(timerActive && (int32_t)(timerDeadlineMs - millis()) > 0 ? (timerDeadlineMs - millis()) / 1000 : 0) + ",";
   s += "\"note\":\"" + escJson(noteText) + "\",";
@@ -327,13 +620,13 @@ static void drawDock() {
   M5.Display.fillRoundRect(x, y, dockW, dockH, 8, M5.Display.color565(45, 58, 77));
   M5.Display.drawRoundRect(x, y, dockW, dockH, 8, M5.Display.color565(165, 190, 218));
   for (uint8_t i = 0; i < APP_COUNT; ++i) {
-    const int ix = x + 4 + i * 28;
+    const int ix = x + 4 + i * 25;
     const bool active = i == currentApp;
     const uint16_t bg = active ? M5.Display.color565(230, 238, 248) : M5.Display.color565(88, 125, 162);
-    M5.Display.fillRoundRect(ix, y + 4, 25, 20, 5, bg);
+    M5.Display.fillRoundRect(ix, y + 4, 22, 20, 5, bg);
     M5.Display.setTextColor(active ? TFT_BLACK : TFT_WHITE, bg);
     M5.Display.setTextSize(1);
-    M5.Display.setCursor(ix + 9, y + 10);
+    M5.Display.setCursor(ix + 8, y + 10);
     M5.Display.print(APP_ICONS[i]);
     if (active) M5.Display.fillCircle(ix + 12, y - 2, 1, TFT_WHITE);
   }
@@ -383,9 +676,15 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Control from phone browser");
       break;
     case APP_ABOUT:
-      M5.Display.print("CHEATLAB Mac OS 2.0.0");
+      M5.Display.print("CHEATLAB Mac OS 2.1.0");
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("ESP32-S3 / M5StickS3");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.printf("Free heap: %u KB", ESP.getFreeHeap()/1024);
+      break;
+    case APP_TV:
+      M5.Display.print("Universal IR remote");
+      M5.Display.setCursor(x + 8, y + 38); M5.Display.printf("Saved buttons: %u", irSavedCount());
+      M5.Display.setCursor(x + 8, y + 55);
+      M5.Display.print(irLearning ? "Learning original remote" : "Train keys in browser panel");
       break;
     case APP_APPS:
       M5.Display.print("AppLab / StickScript");
@@ -486,7 +785,7 @@ static const char PAGE[] PROGMEM = R"HTML(
 *{box-sizing:border-box}body{margin:0;background:#090e16;color:#eef3f8;font:15px system-ui;padding:14px;background-image:radial-gradient(ellipse at 75% 8%,#244b61 0,transparent 42%),linear-gradient(145deg,#080d14,#142638);min-height:100vh}
 main{max-width:980px;margin:auto}h1{font-size:25px;margin:6px 0}h2{font-size:18px;margin:2px 0 12px}.muted{color:#a7bacb}.card{border:1px solid #7691a655;background:#b9cddd18;backdrop-filter:blur(16px);padding:15px;margin:12px 0;border-radius:12px;box-shadow:0 10px 28px #0004}
 button,input,textarea,select{font:inherit;padding:11px;background:#102338;color:#eef6ff;border:1px solid #7898b577;border-radius:8px;width:100%;margin:5px 0}button{cursor:pointer;background:linear-gradient(#587f9f,#2c506d);font-weight:650}button:active{filter:brightness(1.2)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{min-height:54px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pill{display:inline-block;padding:4px 8px;border:1px solid #ffffff44;border-radius:20px;color:#c6e8ff;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{min-height:54px}.remote-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.remote-grid button{min-height:56px;background:linear-gradient(#3d617f,#1d3853)}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pill{display:inline-block;padding:4px 8px;border:1px solid #ffffff44;border-radius:20px;color:#c6e8ff;font-size:12px}
 textarea{min-height:180px;resize:vertical;font:13px ui-monospace,monospace;line-height:1.55}.codehelp{font:12px ui-monospace,monospace;white-space:pre-wrap;background:#071321;padding:10px;border-radius:8px;color:#c9e8ff}
 #screen{width:100%;max-width:720px;aspect-ratio:16/9;object-fit:contain;background:#02060a;border:1px solid #9bb9d677;border-radius:8px;image-rendering:pixelated}
 small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}.check{display:flex;align-items:center;gap:10px}.check input{width:auto}.net{border-top:1px solid #ffffff24;padding:8px 0}
@@ -495,6 +794,15 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 <p class="muted">Локальная панель устройства · ПК и телефон · портал открывается автоматически при подключении к сети стика</p>
 <section class="card"><div class="row"><b id="device">Подключение…</b><span class="pill" id="online">ONLINE</span></div><div id="state" class="muted">Получение состояния устройства…</div></section>
 <section class="card"><h2>Рабочий стол</h2><div class="grid" id="apps"></div></section>
+<section class="card"><h2>TV Remote · обучаемый ИК-пульт</h2>
+<p class="muted">Сохраняй команды оригинального пульта и управляй телевизором с телефона. Поддерживаются ИК-пульты; Bluetooth-пульты этот приёмник не считывает.</p>
+<div class="row"><select id="tvSlot" aria-label="Кнопка пульта"></select><input id="tvName" maxlength="24" placeholder="Название кнопки"></div>
+<div class="row"><button onclick="learnTVKey()">Считать оригинальную кнопку</button><button onclick="saveTVKey()">Сохранить сигнал</button></div>
+<div class="row"><select id="irCarrier" aria-label="Частота ИК"><option value="36000">36 kHz</option><option value="38000" selected>38 kHz (обычно)</option><option value="40000">40 kHz</option><option value="56000">56 kHz</option></select><button onclick="loadTVKeys()">Обновить пульт</button></div>
+<div id="tvLearnStatus" class="status">Выбери слот и нажми «Считать».</div>
+<div id="tvKeys" class="remote-grid"></div>
+<div class="row"><button onclick="deleteTVKey()">Удалить выбранную кнопку</button><button onclick="cancelTVLearn()">Отменить обучение</button></div>
+<small>При обучении держи стики и оригинальный пульт друг напротив друга на расстоянии от 30 см. Нажми нужную кнопку один раз.</small></section>
 <section class="card"><h2>Screen Mirror · трансляция дисплея</h2><canvas id="screen" width="240" height="135"></canvas><div class="row"><button onclick="startMirror()">Включить трансляцию</button><button onclick="stopMirror()">Остановить</button></div><small>Показывает фактическое изображение LCD M5StickS3 в браузере.</small></section>
 <section class="card"><h2>AppLab · редактор приложений</h2><p class="muted">Пиши программу на StickScript на ПК или телефоне, сохраняй её в память стика и запускай без перепрошивки.</p>
 <div class="row"><select id="appSelect" aria-label="Приложение"><option value="0">App 1</option></select><input id="appName" maxlength="24" value="My App" placeholder="Название приложения"></div>
@@ -527,8 +835,8 @@ STOP               остановить приложение</div>
 <section class="card"><h2>Таймер</h2><div class="row"><input id="seconds" type="number" min="1" max="3600" value="60"><button onclick="timer()">Запустить</button></div><button onclick="stopTimer()">Остановить</button></section>
 </main><script>
 const $=id=>document.getElementById(id);
-const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','AppLab','Mirror'];
-const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','⌘','▣'];
+const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror'];
+const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣'];
 $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElement('button');b.textContent=appIcons[i]+' '+name;b.onclick=()=>post('/api/app',{app:i}).then(refresh).catch(showError);return b;}));
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
 function showError(e){$('msg').textContent='Ошибка: '+e.message;}
@@ -539,6 +847,18 @@ async function stopTimer(){try{await post('/api/timer',{seconds:0});refresh();}c
 async function scan(){ $('nets').textContent='Сканирование…';try{const d=await(await fetch('/api/scan')).json();$('nets').replaceChildren(...d.items.map(n=>{const el=document.createElement('div');el.className='net';el.textContent=(n.ssid||'(скрытая сеть)')+' · '+n.rssi+' dBm · CH '+n.channel+' · '+n.security;return el;}));if(!d.items.length)$('nets').textContent='Сети не найдены.';refresh();}catch(e){$('nets').textContent='Ошибка сканирования.';}}
 async function connectWifi(){try{await post('/api/wifi/connect',{ssid:$('ssid').value,password:$('password').value});$('msg').textContent='Подключение начато.';refresh();}catch(e){showError(e);}}
 async function disconnectWifi(){try{await post('/api/wifi/disconnect',{});$('msg').textContent='Wi-Fi отключён.';refresh();}catch(e){showError(e);}}
+
+const tvDefaultNames=['Power','Volume +','Volume -','Mute','Input','Menu','Up','Down','Left','Right','OK','Back'];
+$('tvSlot').replaceChildren(...tvDefaultNames.map((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+'. '+name;return o;}));
+$('tvSlot').addEventListener('change',()=>{$('tvName').value=tvDefaultNames[Number($('tvSlot').value)||0];});
+$('tvSlot').dispatchEvent(new Event('change'));
+let irPollTimer=null;
+async function loadTVKeys(){try{const d=await(await fetch('/api/ir/list',{cache:'no-store'})).json();$('tvKeys').replaceChildren(...d.items.filter(x=>x.saved).map(x=>{const b=document.createElement('button');b.textContent=x.name;b.onclick=()=>sendTVKey(x.id);return b;}));$('tvLearnStatus').textContent=d.error||('Сохранено кнопок: '+d.savedCount+' · '+(d.learning?'ожидание сигнала…':d.captured?'сигнал считан ('+d.capturedSymbols+' символов)':'готово'));if(irPollTimer&&!d.learning){clearInterval(irPollTimer);irPollTimer=null;}}catch(e){$('tvLearnStatus').textContent='Ошибка IR: '+e.message;}}
+async function learnTVKey(){try{await post('/api/ir/learn',{id:$('tvSlot').value,name:$('tvName').value});$('tvLearnStatus').textContent='Жду сигнал оригинального пульта…';if(irPollTimer)clearInterval(irPollTimer);irPollTimer=setInterval(loadTVKeys,450);}catch(e){$('tvLearnStatus').textContent='Не удалось начать обучение: '+e.message;}}
+async function saveTVKey(){try{await post('/api/ir/save',{id:$('tvSlot').value,name:$('tvName').value});$('tvLearnStatus').textContent='Кнопка сохранена в память стика.';await loadTVKeys();}catch(e){$('tvLearnStatus').textContent='Сначала считай сигнал оригинального пульта. '+e.message;}}
+async function sendTVKey(id){try{await post('/api/ir/send',{id,carrier:$('irCarrier').value});$('tvLearnStatus').textContent='ИК-команда отправлена.';}catch(e){$('tvLearnStatus').textContent='Ошибка отправки: '+e.message;}}
+async function deleteTVKey(){try{await post('/api/ir/delete',{id:$('tvSlot').value});$('tvLearnStatus').textContent='Кнопка удалена.';await loadTVKeys();}catch(e){$('tvLearnStatus').textContent=e.message;}}
+async function cancelTVLearn(){try{await post('/api/ir/cancel',{});if(irPollTimer){clearInterval(irPollTimer);irPollTimer=null;}$('tvLearnStatus').textContent='Обучение отменено.';await loadTVKeys();}catch(e){$('tvLearnStatus').textContent=e.message;}}
 async function loadApps(){try{const d=await(await fetch('/api/apps')).json();const items=d.items||[];const options=[...items.map(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.name;return o;})];$('appSelect').replaceChildren(...options);if(!items.length){const o=document.createElement('option');o.value='0';o.textContent='Новое приложение';$('appSelect').append(o);} $('fullApi').checked=!!d.fullApiAccess;}catch(e){$('appStatus').textContent='Не удалось загрузить список приложений.';}}
 async function loadApp(){const id=$('appSelect').value;try{const r=await fetch('/api/apps/code?id='+encodeURIComponent(id));if(!r.ok){$('appName').value='My App';return;}const d=await r.json();$('appName').value=d.name;$('code').value=d.code;}catch(e){$('appStatus').textContent=e.message;}}
 async function saveApp(){try{const d=await post('/api/apps/save',{id:$('appSelect').value,name:$('appName').value,code:$('code').value});$('appStatus').textContent='Приложение сохранено во Flash-память стика.';await loadApps();$('appSelect').value=d.id??$('appSelect').value;}catch(e){$('appStatus').textContent='Ошибка сохранения: '+e.message;}}
@@ -553,7 +873,7 @@ let mirrorTimer=null;
 async function mirrorFrame(){try{const r=await fetch('/api/screen/frame',{cache:'no-store'});if(!r.ok)throw new Error('frame '+r.status);const b=await r.arrayBuffer();const pix=new Uint16Array(b);const canvas=$('screen'),ctx=canvas.getContext('2d');const image=ctx.createImageData(240,135);for(let i=0;i<pix.length&&i<240*135;i++){const p=pix[i];const k=i*4;image.data[k]=((p>>11)&31)*255/31;image.data[k+1]=((p>>5)&63)*255/63;image.data[k+2]=(p&31)*255/31;image.data[k+3]=255;}ctx.putImageData(image,0,0);}catch(e){$('appStatus').textContent='Зеркалирование: '+e.message;}}
 function startMirror(){if(mirrorTimer)return;mirrorFrame();mirrorTimer=setInterval(mirrorFrame,250);}
 function stopMirror(){if(mirrorTimer){clearInterval(mirrorTimer);mirrorTimer=null;}}
-refresh();loadApps().then(loadApp);setInterval(refresh,3000);
+refresh();loadApps().then(loadApp);loadTVKeys();setInterval(refresh,3000);
 </script></body></html>
 )HTML";
 
@@ -566,12 +886,14 @@ void setup() {
   cfg.internal_imu = false;
   cfg.internal_rtc = false;
   M5.begin(cfg);
+  M5.Speaker.end();
   M5.Display.setRotation(1);
   M5.Display.setBrightness(220);
   prefs.begin("macos", false);
   fullApiAccess = prefs.getBool("fullapi", false);
   noteText = prefs.getString("note", noteText);
   if (!LittleFS.begin(true)) Serial.println("[MACOS] LittleFS mount failed");
+  if (!setupIrHardware()) Serial.printf("[MACOS] IR hardware unavailable: %s\n", irHardwareError.c_str());
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
   IPAddress apIP(192, 168, 4, 1), apMask(255, 255, 255, 0);
@@ -599,6 +921,12 @@ void setup() {
   server.on("/api/apps/delete", HTTP_POST, handleAppDelete);
   server.on("/api/permissions", HTTP_POST, handlePermissions);
   server.on("/api/screen/frame", HTTP_GET, handleScreenFrame);
+  server.on("/api/ir/list", HTTP_GET, handleIrList);
+  server.on("/api/ir/learn", HTTP_POST, handleIrLearn);
+  server.on("/api/ir/save", HTTP_POST, handleIrSave);
+  server.on("/api/ir/send", HTTP_POST, handleIrSend);
+  server.on("/api/ir/delete", HTTP_POST, handleIrDelete);
+  server.on("/api/ir/cancel", HTTP_POST, [](){ if (irLearning) { irLearning = false; rmt_disable(irRxChannel); rmt_enable(irRxChannel); } server.send(200, "application/json", "{\"ok\":true}"); });
   server.on("/generate_204", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/gen_204", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/hotspot-detect.html", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
@@ -613,6 +941,7 @@ void setup() {
 
 void loop() {
   M5.update();
+  processIrEvents();
   portalDns.processNextRequest();
   server.handleClient();
   runScriptStep();
@@ -634,7 +963,7 @@ void loop() {
   }
   if (millis() - lastDraw > 1000) {
     lastDraw = millis();
-    if (currentApp == APP_CLOCK || currentApp == APP_WIFI) drawScreen();
+    if (currentApp == APP_CLOCK || currentApp == APP_WIFI || currentApp == APP_TV) drawScreen();
   }
   delay(5);
 }
