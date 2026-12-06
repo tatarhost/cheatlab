@@ -84,6 +84,30 @@ jobs:
           page = assets / "flash.html"
           html = page.read_text(encoding="utf-8")
           html = html.replace(
+              '<div id="picker">',
+              '<button class="secondary" id="customFirmwareBtn" style="display:none">Выбрать свой BIN-файл</button>\\n<div id="picker">'
+          )
+          html = html.replace(
+              "subtitleGeneric: 'Flash Espressif chips over USB OTG',",
+              "subtitleGeneric: 'Flash Espressif chips over USB OTG',\\n    customFirmware: 'Choose custom BIN firmware',"
+          )
+          html = html.replace(
+              "subtitleGeneric: 'Прошивка чипов Espressif по USB OTG',",
+              "subtitleGeneric: 'Прошивка чипов Espressif по USB OTG',\\n    customFirmware: 'Выбрать свой BIN-файл',"
+          )
+          html = html.replace(
+              "{ id: 'merged', label: 'Merged image (single .bin)',\\n    parts: [{ offset: '0x0' }] },",
+              "{ id: 'merged', label: 'Merged image (single .bin, 0x0)',\\n    parts: [{ offset: '0x0' }] },\\n  { id: 'appbin', label: 'Single application BIN (0x10000)',\\n    parts: [{ offset: '0x10000' }] },"
+          )
+          html = html.replace(
+              "document.getElementById('picker').style.display = 'none';",
+              "document.getElementById('picker').style.display = 'none';\\n    const customBtn = document.getElementById('customFirmwareBtn');\\n    customBtn.style.display = 'block';\\n    customBtn.textContent = t().customFirmware;"
+          )
+          html = html.replace(
+              "if (!embedded && !loadState()) applyPreset(PRESETS[0].id);",
+              "if (!embedded && !loadState()) applyPreset(PRESETS[0].id);\\n\\ndocument.getElementById('customFirmwareBtn').addEventListener('click', () => {\\n  embedded = null;\\n  document.getElementById('title').textContent = 'ESP Flash';\\n  document.getElementById('subtitle').textContent = t().subtitleGeneric;\\n  document.getElementById('instructions').innerHTML = t().instructions;\\n  document.getElementById('customFirmwareBtn').style.display = 'none';\\n  document.getElementById('picker').style.display = 'block';\\n  document.getElementById('preset').value = 'appbin';\\n  applyPreset('appbin');\\n  saveState();\\n});"
+          )
+          html = html.replace(
               "Зажмите BOOT, нажмите RESET, отпустите BOOT",
               "Выключите стик. Удерживайте Power при подключении USB-C к телефону и отпустите после появления зелёного индикатора"
           )
