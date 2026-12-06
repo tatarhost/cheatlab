@@ -1479,22 +1479,24 @@ static void handleWifiConnect() {
   ssid.trim();
   if (!ssid.length() || ssid.length() > 32 || pass.length() > 63 ||
       (pass.length() && pass.length() < 8)) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Check network credentials\"}");
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Проверь SSID и пароль Wi-Fi (8–63 символа).\"}");
     return;
   }
-  prefs.putString("ssid", ssid);
-  prefs.putString("pass", pass);
-  WiFi.begin(ssid.c_str(), pass.c_str());
-  lastAction = "Connecting to Wi-Fi";
-  server.send(202, "application/json", "{\"ok\":true}");
+  if (!addWifiProfile(ssid, pass)) {
+    server.send(409, "application/json", "{\"ok\":false,\"error\":\"Сохранено максимум 5 сетей. Удали одну из сохранённых.\"}");
+    return;
+  }
+  wifiManualDisconnect = false;
+  const int index = findWifiProfile(ssid);
+  if (index >= 0) startWifiProfile((uint8_t)index);
+  server.send(202, "application/json", "{\"ok\":true,\"saved\":true}");
 }
 
 static void handleWifiDisconnect() {
   WiFi.disconnect(false, false);
-  prefs.remove("ssid");
-  prefs.remove("pass");
-  lastAction = "Disconnected from Wi-Fi";
-  server.send(200, "application/json", "{\"ok\":true}");
+  wifiManualDisconnect = true;
+  lastAction = "Wi-Fi disconnected; saved profiles kept";
+  server.send(200, "application/json", "{\"ok\":true,\"savedProfiles\":" + String(wifiProfileCount) + "}");
 }
 
 static const char PAGE[] PROGMEM = R"HTML(
@@ -1768,6 +1770,7 @@ void setup() {
   M5.Display.setRotation(1);
   M5.Display.setBrightness(220);
   prefs.begin("macos", false);
+  loadWifiProfiles();
   fullApiAccess = prefs.getBool("fullapi", false);
   noteText = prefs.getString("note", noteText);
   if (!LittleFS.begin(true)) Serial.println("[MACOS] LittleFS mount failed");
@@ -1780,9 +1783,11 @@ void setup() {
   WiFi.softAP(AP_SSID, AP_PASS, 6, false, 4);
   portalDns.start(53, "*", apIP);
   Serial.println("[MACOS] Captive portal DNS started");
-  String saved = prefs.getString("ssid", "");
-  String pass = prefs.getString("pass", "");
-  if (saved.length()) WiFi.begin(saved.c_str(), pass.c_str());
+  if (wifiProfileCount) {
+    wifiProfileIndex = -1;
+    wifiRetryAt = millis() + 1000;
+    serviceWifiProfiles();
+  }
 
   server.on("/", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/api/state", HTTP_GET, handleState);
@@ -1792,6 +1797,12 @@ void setup() {
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/wifi/connect", HTTP_POST, handleWifiConnect);
   server.on("/api/wifi/disconnect", HTTP_POST, handleWifiDisconnect);
+  server.on("/api/wifi/profiles", HTTP_GET, handleWifiProfiles);
+  server.on("/api/wifi/forget", HTTP_POST, handleWifiForget);
+  server.on("/api/update/check", HTTP_GET, handleOtaCheck);
+  server.on("/api/update/install", HTTP_POST, handleOtaInstall);
+  server.on("/api/mouse/enable", HTTP_POST, handleMouseEnable);
+  server.on("/api/mouse/state", HTTP_GET, handleMouseState);
   server.on("/api/apps", HTTP_GET, handleApps);
   server.on("/api/apps/code", HTTP_GET, handleAppCode);
   server.on("/api/apps/save", HTTP_POST, handleAppSave);
@@ -1839,6 +1850,7 @@ void setup() {
     handlePortalFallback();
   });
   server.begin();
+  CheatLabOtaManager::markCurrentImageValid();
   drawScreen();
   Serial.printf("[MACOS] Mac OS %s ready at http://192.168.4.1\n", VERSION);
 }
