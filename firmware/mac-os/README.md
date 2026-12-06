@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.8.0
+# CHEATLAB Mac OS 2.8.1
 
 Firmware target: M5StickS3 (ESP32-S3).
 
