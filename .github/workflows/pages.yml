@@ -205,6 +205,18 @@ jobs:
             node --check "$file"
           done
 
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("firmware/spisal-os/include/webui.h").read_text(encoding="utf-8")
+          match = re.search(r"<script>\\s*(.*?)\\s*</script>", source, re.S)
+          if not match:
+              raise SystemExit("Could not extract Spisal OS web panel script")
+          Path("/tmp/spisal-webui.js").write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/spisal-webui.js
+
       # A run/attempt-specific name avoids collisions with artifacts left by
       # previous retries of this workflow.
       - name: Upload static site
