@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.0.0
+# CHEATLAB Mac OS 2.1.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -50,3 +50,18 @@ System API access is disabled by default and can be enabled in AppLab. It curren
 ## Build
 
 The repository's Pages workflow builds the Mac OS firmware and publishes the merged `mac-os.bin` with its bootloader and partition image.
+
+## TV Remote: обучаемый ИК-пульт
+
+Mac OS 2.1.0 adds a browser-based TV Remote app for the StickS3's integrated infrared hardware.
+
+- IR receiver: GPIO 42 (RMT RX).
+- IR transmitter: GPIO 46 (RMT TX).
+- Up to 12 learned buttons are stored as raw RMT symbol data in LittleFS.
+- The web panel can learn, name, save, send, and delete captured buttons from a phone or PC.
+- Selectable transmit carrier: 36, 38, 40, or 56 kHz; 38 kHz is the default.
+- The receiver uses the ESP32 RMT peripheral. The speaker amplifier is disabled while the IR receiver is active, as required by the StickS3 hardware documentation.
+
+Training steps: choose a slot, press **Считать оригинальную кнопку**, point the original remote at the StickS3 and press one key, then press **Сохранить сигнал**. The saved button appears in the remote button grid.
+
+The receiver should be aligned with the original remote and kept at least 30 cm away during learning. This is an IR remote feature: Bluetooth or 2.4 GHz radio remotes are not supported. Some IR remotes can use unusual carrier frequencies or waveforms longer than the capture buffer, so compatibility with every television is not guaranteed.
