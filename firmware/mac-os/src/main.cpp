@@ -8,11 +8,13 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Preferences.h>
+#include <SPI.h>
+#include <SD.h>
 #include <esp_system.h>
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.6.0";
+static const char* VERSION = "2.7.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
@@ -73,6 +75,22 @@ static String irCapturedName;
 static uint32_t irLearnStartedMs = 0;
 static uint32_t irCarrierHz = IR_DEFAULT_CARRIER_HZ;
 static String irHardwareError;
+
+// StickS3 Hat2 microSD SPI mapping: SCK=GPIO5, MISO=GPIO4,
+// MOSI=GPIO6, CS=GPIO7. The mapping is kept separate from LCD/IR pins.
+static constexpr int SD_PIN_SCK = 5;
+static constexpr int SD_PIN_MISO = 4;
+static constexpr int SD_PIN_MOSI = 6;
+static constexpr int SD_PIN_CS = 7;
+static constexpr uint32_t SD_SPI_HZ = 10000000;
+static constexpr size_t SD_TEXT_LIMIT = 16384;
+static constexpr uint32_t SD_UPLOAD_LIMIT = 16UL * 1024UL * 1024UL;
+static SPIClass sdSPI(FSPI);
+static bool sdReady = false;
+static File sdUploadFile;
+static bool sdUploadFailed = false;
+static String sdUploadError;
+static String sdUploadFinalPath;
 static String irPath(uint8_t id) { return String("/ir") + String(id) + ".bin"; }
 static String irNameKey(uint8_t id) { return String("irn") + String(id); }
 static String irDefaultName(uint8_t id) {
@@ -614,6 +632,239 @@ static void handleIrDelete() {
   server.send(200, "application/json", "{\"ok\":true}");
 }
 
+static bool normalizeSdPath(String input, String& output) {
+  input.trim();
+  input.replace('\\', '/');
+  if (!input.length()) input = "/";
+  if (!input.startsWith("/")) input = "/" + input;
+  if (input.length() > 160) return false;
+
+  output = "/";
+  int start = 1;
+  while (start <= input.length()) {
+    int end = input.indexOf('/', start);
+    if (end < 0) end = input.length();
+    String part = input.substring(start, end);
+    if (part.length()) {
+      if (part == "." || part == ".." || part.indexOf(':') >= 0 ||
+          part.indexOf('\\') >= 0) return false;
+      for (size_t i = 0; i < part.length(); ++i) {
+        uint8_t ch = (uint8_t)part[i];
+        if (ch < 32) return false;
+      }
+      if (output.length() > 1) output += "/";
+      output += part;
+    }
+    start = end + 1;
+  }
+  return output.length() <= 160;
+}
+
+static bool mountSdCard() {
+  if (sdReady) {
+    SD.end();
+    sdReady = false;
+  }
+  sdSPI.end();
+  sdSPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
+  sdReady = SD.begin(SD_PIN_CS, sdSPI, SD_SPI_HZ, "/sd", 5, false);
+  if (!sdReady) {
+    sdSPI.end();
+    Serial.println("[MACOS SD] No card / mount failed (no formatting performed)");
+    lastAction = "microSD not detected";
+    return false;
+  }
+  uint8_t type = SD.cardType();
+  Serial.printf("[MACOS SD] mounted, type=%u, size=%llu MB\n",
+                type, (unsigned long long)(SD.cardSize() / (1024ULL * 1024ULL)));
+  lastAction = "microSD mounted";
+  return true;
+}
+
+static void handleSdStatus() {
+  String out = "{\"ready\":" + String(sdReady ? "true" : "false");
+  out += ",\"sck\":" + String(SD_PIN_SCK) + ",\"miso\":" + String(SD_PIN_MISO);
+  out += ",\"mosi\":" + String(SD_PIN_MOSI) + ",\"cs\":" + String(SD_PIN_CS);
+  if (sdReady) {
+    uint8_t type = SD.cardType();
+    const char* typeName = type == CARD_MMC ? "MMC" :
+                           type == CARD_SD ? "SD" :
+                           type == CARD_SDHC ? "SDHC/SDXC" : "Unknown";
+    out += ",\"type\":" + jsonString(typeName);
+    out += ",\"totalBytes\":" + String((unsigned long long)SD.totalBytes());
+    out += ",\"usedBytes\":" + String((unsigned long long)SD.usedBytes());
+    out += ",\"freeBytes\":" + String((unsigned long long)(SD.totalBytes() - SD.usedBytes()));
+  } else {
+    out += ",\"type\":\"none\",\"totalBytes\":0,\"usedBytes\":0,\"freeBytes\":0";
+  }
+  out += "}";
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleSdList() {
+  if (!sdReady) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"microSD is not mounted\"}"); return; }
+  String path;
+  if (!normalizeSdPath(server.arg("path"), path)) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid path\"}"); return; }
+  File dir = SD.open(path);
+  if (!dir || !dir.isDirectory()) {
+    if (dir) dir.close();
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"folder not found\"}");
+    return;
+  }
+  String out = "{\"path\":" + jsonString(path) + ",\"items\":[";
+  bool first = true;
+  uint8_t count = 0;
+  File entry = dir.openNextFile();
+  while (entry && count < 80) {
+    String name = String(entry.name());
+    int slash = name.lastIndexOf('/');
+    if (slash >= 0) name = name.substring(slash + 1);
+    if (name.length() && name != "." && name != "..") {
+      String fullPath = path == "/" ? "/" + name : path + "/" + name;
+      if (!first) out += ",";
+      first = false;
+      out += "{\"name\":" + jsonString(name) + ",\"path\":" + jsonString(fullPath);
+      out += ",\"directory\":" + String(entry.isDirectory() ? "true" : "false");
+      out += ",\"size\":" + String((unsigned long long)entry.size()) + "}";
+      ++count;
+    }
+    entry.close();
+    entry = dir.openNextFile();
+  }
+  if (entry) entry.close();
+  dir.close();
+  out += "],\"truncated\":" + String(count >= 80 ? "true" : "false") + "}";
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleSdRead() {
+  if (!sdReady) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"microSD is not mounted\"}"); return; }
+  String path;
+  if (!normalizeSdPath(server.arg("path"), path) || path == "/") {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid file path\"}"); return;
+  }
+  File file = SD.open(path, FILE_READ);
+  if (!file || file.isDirectory()) {
+    if (file) file.close();
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"file not found\"}"); return;
+  }
+  if (file.size() > SD_TEXT_LIMIT) {
+    file.close();
+    server.send(413, "application/json", "{\"ok\":false,\"error\":\"text editor limit is 16 KiB; download the file instead\"}"); return;
+  }
+  String content;
+  content.reserve(file.size() + 1);
+  while (file.available()) content += (char)file.read();
+  file.close();
+  server.send(200, "application/json; charset=utf-8",
+              "{\"ok\":true,\"path\":" + jsonString(path) + ",\"content\":" + jsonString(content) + "}");
+}
+
+static void handleSdDownload() {
+  if (!sdReady) { server.send(503, "text/plain", "microSD is not mounted"); return; }
+  String path;
+  if (!normalizeSdPath(server.arg("path"), path) || path == "/") {
+    server.send(400, "text/plain", "Invalid file path"); return;
+  }
+  File file = SD.open(path, FILE_READ);
+  if (!file || file.isDirectory()) {
+    if (file) file.close();
+    server.send(404, "text/plain", "File not found"); return;
+  }
+  server.sendHeader("Content-Disposition", "attachment");
+  server.streamFile(file, "application/octet-stream");
+  file.close();
+}
+
+static void handleSdSave() {
+  if (!sdReady) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"microSD is not mounted\"}"); return; }
+  String path, content = server.arg("content");
+  if (!normalizeSdPath(server.arg("path"), path) || path == "/" || content.length() > SD_TEXT_LIMIT) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid path or text exceeds 16 KiB\"}"); return;
+  }
+  File file = SD.open(path, "w");
+  if (!file) { server.send(500, "application/json", "{\"ok\":false,\"error\":\"cannot open file for writing\"}"); return; }
+  size_t written = file.print(content);
+  file.close();
+  if (written != content.length()) { server.send(500, "application/json", "{\"ok\":false,\"error\":\"write failed\"}"); return; }
+  lastAction = "Saved file to microSD";
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+static void handleSdMkdir() {
+  if (!sdReady) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"microSD is not mounted\"}"); return; }
+  String path;
+  if (!normalizeSdPath(server.arg("path"), path) || path == "/") {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid folder path\"}"); return;
+  }
+  bool ok = SD.mkdir(path);
+  server.send(ok ? 200 : 409, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"could not create folder\"}");
+}
+
+static void handleSdDelete() {
+  if (!sdReady) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"microSD is not mounted\"}"); return; }
+  String path;
+  if (!normalizeSdPath(server.arg("path"), path) || path == "/") {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid path\"}"); return;
+  }
+  File target = SD.open(path);
+  if (!target) { server.send(404, "application/json", "{\"ok\":false,\"error\":\"path not found\"}"); return; }
+  bool directory = target.isDirectory();
+  target.close();
+  bool ok = directory ? SD.rmdir(path) : SD.remove(path);
+  server.send(ok ? 200 : 409, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"delete failed; folder may not be empty\"}");
+}
+
+static bool startSdUpload(String folder, const String& filename) {
+  if (!sdReady || filename.length() == 0 || filename == "." || filename == ".." ||
+      filename.indexOf('/') >= 0 || filename.indexOf('\\') >= 0) return false;
+  String parent;
+  if (!normalizeSdPath(folder, parent)) return false;
+  sdUploadFinalPath = parent == "/" ? "/" + filename : parent + "/" + filename;
+  sdUploadFile = SD.open(sdUploadFinalPath, FILE_WRITE);
+  return (bool)sdUploadFile;
+}
+
+static void finishSdUploadResponse() {
+  if (sdUploadFile) sdUploadFile.close();
+  if (sdUploadFailed) {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"" + escJson(sdUploadError) + "\"}");
+  } else {
+    lastAction = "Uploaded file to microSD";
+    server.send(200, "application/json", "{\"ok\":true,\"path\":" + jsonString(sdUploadFinalPath) + "}");
+  }
+  sdUploadFinalPath = "";
+  sdUploadError = "";
+  sdUploadFailed = false;
+}
+
+static void handleSdUploadStream() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    if (sdUploadFile) sdUploadFile.close();
+    sdUploadFailed = upload.totalSize > SD_UPLOAD_LIMIT;
+    sdUploadError = sdUploadFailed ? "upload limit is 16 MiB" : "";
+    if (!sdUploadFailed && !startSdUpload(server.arg("path"), String(upload.filename))) {
+      sdUploadFailed = true;
+      sdUploadError = "cannot create file; check card and file name";
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (!sdUploadFailed && sdUploadFile) {
+      size_t written = sdUploadFile.write(upload.buf, upload.currentSize);
+      if (written != upload.currentSize) {
+        sdUploadFailed = true;
+        sdUploadError = "card write failed";
+      }
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (sdUploadFile) sdUploadFile.close();
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (sdUploadFile) sdUploadFile.close();
+    sdUploadFailed = true;
+    sdUploadError = "upload cancelled";
+  }
+}
+
 static String securityName(wifi_auth_mode_t mode) {
   switch (mode) {
     case WIFI_AUTH_OPEN: return "Open";
@@ -645,6 +896,7 @@ static String stateJson() {
   s += "\"rssi\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",";
   s += "\"networks\":" + String(max(0, networkCount)) + ",";
   s += "\"irSaved\":" + String(irSavedCount()) + ",";
+  s += "\"sdReady\":" + String(sdReady ? "true" : "false") + ",";
   s += "\"timerActive\":" + String(timerActive ? "true" : "false") + ",";
   s += "\"timerSeconds\":" + String(timerActive && (int32_t)(timerDeadlineMs - millis()) > 0 ? (timerDeadlineMs - millis()) / 1000 : 0) + ",";
   s += "\"note\":\"" + escJson(noteText) + "\",";
