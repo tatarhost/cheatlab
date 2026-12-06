@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.4.0
+# CHEATLAB Mac OS 2.5.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -76,26 +76,28 @@ The learning flow keeps the RMT receiver active for up to 30 seconds. Short nois
 The raw signal is saved in LittleFS and replayed using the selected 36, 38, 40, or 56 kHz carrier. The original remote must use infrared; Bluetooth and RF remotes are not supported. Physical reception range and compatibility still need to be verified on the device and television.
 
 
-## PocketTube Web: браузерная передача видео
+## PocketTube Web: browser-only video relay
 
-Mac OS 2.4.0 adds a browser-only video relay endpoint for the CHEATLAB PocketTube page.
+Mac OS 2.5.0 supports PocketTube Web at `https://cheatlab.fun/pockettube.html`. No Android APK or browser extension is needed.
 
-- Open `https://cheatlab.fun/pockettube.html` in a supported desktop browser.
-- The web page plays the official YouTube embedded player and can request permission to capture the current browser tab through the Screen Capture API.
-- Captured frames are downscaled to 240×135 and sent as JPEG over the local Wi-Fi network.
-- The Stick decodes each JPEG directly to the LCD. It does not save video frames or the full video to Flash.
-- The sender allows only one upload at a time; while a frame is in flight, it does not queue additional frames.
-- The firmware accepts JPEG frames up to 48 KiB.
-- Cross-origin requests are restricted to the official CHEATLAB web origins and use CORS preflight for the image upload.
+- The desktop browser plays YouTube in the embedded player and captures the PocketTube tab after the user grants screen-capture permission.
+- Frames are reduced to 240×135 and posted to the Stick over the local Wi-Fi network.
+- The Stick decodes one JPEG directly to the LCD. It does not save frames or the whole video to Flash.
+- The sender allows only one frame upload at a time; it does not queue older frames.
+- The firmware accepts JPEG frames up to 48 KiB and exposes the STA IP address in the Wi-Fi page, state API and small LCD Wi-Fi app.
 
-### Setup
+### Recommended network setup — do not leave the PC on the Stick access point
 
-1. Flash CHEATLAB Mac OS 2.4.0.
-2. Connect the phone or computer to the Stick access point. On a phone, keep mobile data enabled for YouTube, or connect both devices to the same Wi-Fi router.
-3. Open the PocketTube page on CHEATLAB, enter the Stick address (the access-point default is `http://192.168.4.1`), and press **Подключить**.
-4. Paste a YouTube link, press **Загрузить**, and start playback in the embedded player.
-5. Press **Начать трансляцию** and choose the current CHEATLAB tab in the browser's sharing dialog.
+1. For the one-time setup, open the Stick's local panel at `http://192.168.4.1` from a phone or computer connected to `MACOS-STICK`.
+2. In **Wi-Fi / Домашняя сеть**, enter the SSID and password of the same home router that your PC uses.
+3. Wait until the device reports that it is connected. Note the **STA IP** displayed in the Wi-Fi panel or on the Stick LCD.
+4. Reconnect the PC to its normal home Wi-Fi. Do not use `MACOS-STICK` for everyday operation: the ESP32 shares one radio channel between its AP and station connection, so the setup access point can change channel as it joins the router and clients may be disconnected.
+5. Open PocketTube on the PC, enter the Stick's STA IP (for example `192.168.1.120`), press **Подключить** and allow access to the local network if the browser asks.
 
-### Browser limitations
+This keeps the PC online during normal use. You only need the Stick access point for initial Wi-Fi setup or recovery.
 
-This is a web-only bridge; no APK or browser extension is required. The Screen Capture API requires HTTPS and fresh user permission for each capture session. Current Chrome and Firefox on Android do not expose `getDisplayMedia()`, so an Android phone browser can open the web interface and player but cannot relay YouTube video frames to the Stick. Use a compatible desktop browser for screen capture. Some YouTube videos disallow embedding, and protected video surfaces may not be capturable. Audio remains with the YouTube player on the source device.
+### Browser and video limitations
+
+The PocketTube page requests the Screen Capture API and captures the browser tab; it does not read video pixels directly from the cross-origin YouTube iframe. Use a current desktop browser that supports screen capture and HTTPS-to-local-network access. The page marks browser capabilities and reports connection errors. Some YouTube videos disallow embedding or have protected video surfaces that cannot be captured. Audio remains on the PC.
+
+Chrome/Edge's Local Network Access flow requires an HTTPS page, an explicit `targetAddressSpace: "local"` fetch hint, standard CORS headers, and user permission. Other browsers may implement these rules differently; when a request to the Stick is blocked, try a current Chrome or Edge build. Do not disable browser security settings to force the connection.
