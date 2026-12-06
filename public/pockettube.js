@@ -317,8 +317,17 @@
   } else if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
     compatibility.textContent = 'В этом браузере нет захвата вкладки. Используй актуальный Chrome или Edge на ПК.';
   } else {
-    compatibility.classList.add('good');
-    compatibility.textContent = 'Поддерживаемый настольный браузер. При подключении Chrome/Edge попросит разрешить доступ сайту к локальной сети. При трансляции выбери вкладку PocketTube.';
+    let supportsLocalAddressSpace = false;
+    try {
+      supportsLocalAddressSpace =
+        new Request(location.href, { targetAddressSpace: 'local' }).targetAddressSpace === 'local';
+    } catch {}
+    if (supportsLocalAddressSpace) {
+      compatibility.classList.add('good');
+      compatibility.textContent = 'Браузер поддерживает захват и локальный доступ. При первом подключении разреши сайту обращаться к устройствам домашней сети, затем выбери вкладку PocketTube.';
+    } else {
+      compatibility.textContent = 'Захват вкладки работает, но браузер может блокировать HTTPS → HTTP на локальном IP. Разреши доступ к локальной сети, если появится запрос. Если соединение не проходит, попробуй актуальный Chrome или Edge.';
+    }
   }
 
   window.addEventListener('pagehide', () => {
