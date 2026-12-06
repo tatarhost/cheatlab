@@ -1240,6 +1240,7 @@ static const char PAGE[] PROGMEM = R"HTML(
 main{max-width:980px;margin:auto}h1{font-size:25px;margin:6px 0}h2{font-size:18px;margin:2px 0 12px}.muted{color:#a7bacb}.card{border:1px solid #7691a655;background:#b9cddd18;backdrop-filter:blur(16px);padding:15px;margin:12px 0;border-radius:12px;box-shadow:0 10px 28px #0004}
 button,input,textarea,select{font:inherit;padding:11px;background:#102338;color:#eef6ff;border:1px solid #7898b577;border-radius:8px;width:100%;margin:5px 0}button{cursor:pointer;background:linear-gradient(#587f9f,#2c506d);font-weight:650}button:active{filter:brightness(1.2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{min-height:54px}
+.sd-files{display:grid;gap:6px;margin:10px 0}.sd-entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:7px;border:1px solid #7898b533;background:#071321}.sd-entry button,.sd-entry a{width:auto;margin:0;padding:7px 9px;font-size:12px;text-decoration:none}.sd-entry .sd-open{overflow:hidden;text-overflow:ellipsis;text-align:left;white-space:nowrap}.sd-entry small{font-size:10px;opacity:.7}.sd-editor{border:1px solid #7898b533;padding:10px;margin-top:12px}.sd-editor label{display:block;color:#a7bacb;font-size:10px;letter-spacing:1px;margin:8px 0 3px}.sd-editor textarea{width:100%;min-height:180px}.sd-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#a7bacb;font-size:11px}
 .tv-remote-card{background:linear-gradient(155deg,#101d2d,#08121e 78%);border:1px solid #6f91b055;padding:18px}body.remote-only{padding:10px;background:#070a0e}body.remote-only main{max-width:540px;padding:0 0 24px}body.remote-only main>section:not(#tvRemotePanel){display:none!important}body.remote-only main>h1,body.remote-only main>p{display:none!important}body.remote-only #tvRemotePanel{display:block!important;margin:0;min-height:calc(100vh - 20px);padding:14px;border-color:#26394c}body.remote-only .tv-remote-body{margin:8px auto 12px;padding:12px;border-radius:18px}body.remote-only .remote-grid{grid-template-rows:repeat(6, minmax(54px, 9vh));gap:7px;max-width:340px}body.remote-only .remote-grid button{font-size:13px;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}body.remote-only .tv-learn-box{padding:11px}body.remote-only .tv-title-row h2{font-size:23px}body.remote-only .tv-remote-card>small{display:block;line-height:1.45}
 .tv-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.tv-title-row h2{font-size:25px;letter-spacing:-.7px;margin:2px 0 5px}.tv-title-row p{margin:0 0 14px;max-width:440px;font-size:13px}
 .tv-eyebrow{font-size:10px;letter-spacing:2px;color:#7eb9e7;font-weight:800}.tv-online-pill{border:1px solid #78a7d855;color:#aedcff;border-radius:20px;padding:7px 10px;font-size:10px;letter-spacing:1px;white-space:nowrap;margin-top:8px}
@@ -1279,6 +1280,24 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 <p class="muted">Локальная панель устройства · ПК и телефон · для быстрого пульта откройте адрес с ?remote=1</p>
 <section class="card"><div class="row"><b id="device">Подключение…</b><span class="pill" id="online">ONLINE</span></div><div id="state" class="muted">Получение состояния устройства…</div></section>
 <section class="card"><h2>Рабочий стол</h2><div class="grid" id="apps"></div></section>
+<section class="card" id="sdCard">
+<h2>microSD · Диспетчер файлов</h2>
+<p class="muted">Карта памяти через HAT2 · просмотр, папки, текстовые файлы, загрузка и скачивание.</p>
+<div class="row"><b id="sdStatus" class="status">Проверяем карту…</b><button onclick="mountSD()">Повторить подключение</button></div>
+<div class="row"><input id="sdPath" value="/" placeholder="Путь к папке"><button onclick="openSDPath()">Открыть папку</button></div>
+<div class="row"><input id="sdFolderName" maxlength="48" placeholder="Новая папка"><button onclick="createSDFolder()">Создать папку</button></div>
+<div id="sdFiles" class="sd-files">Список файлов появится здесь.</div>
+<div class="row"><input id="sdUploadFiles" type="file" multiple><button onclick="uploadSDFiles()">Загрузить на карту</button></div>
+<div class="sd-editor">
+<label for="sdFileName">ИМЯ ТЕКСТОВОГО ФАЙЛА</label>
+<input id="sdFileName" maxlength="64" placeholder="Например, notes.txt">
+<label for="sdEditor">СОДЕРЖИМОЕ · РЕДАКТОР ДО 16 КБ</label>
+<textarea id="sdEditor" spellcheck="false" placeholder="Выбери текстовый файл или создай новый…"></textarea>
+<div class="row"><button onclick="saveSDFile()">Сохранить текст</button><button onclick="newSDFile()">Новый файл</button></div>
+<div id="sdMessage" class="status"></div>
+</div>
+<small>Карта не форматируется автоматически. Если модуль не определяется, проверь посадку HAT, питание и SPI-пины. Загрузка одного файла ограничена 16 МиБ.</small>
+</section>
 <section class="card tv-remote-card" id="tvRemotePanel">
 <div class="tv-title-row"><div><div class="tv-eyebrow">CHEATLAB · ИК-ПУЛЬТ</div><h2>Универсальный пульт</h2><p class="muted">Управляй телевизором с телефона. Сигналы можно обучить с оригинального пульта любой марки, включая совместимые модели Sber.</p></div><div class="tv-online-pill" id="tvHardware">IR CHECK</div></div>
 <div class="tv-remote-body">
@@ -1449,11 +1468,26 @@ async function stopApp(){try{await post('/api/apps/stop',{});$('appStatus').text
 async function deleteApp(){if(!confirm('Удалить приложение со стика?'))return;try{await post('/api/apps/delete',{id:$('appSelect').value});$('appStatus').textContent='Приложение удалено.';await loadApps();}catch(e){$('appStatus').textContent=e.message;}}
 $('appSelect').addEventListener('change',loadApp);
 $('fullApi').addEventListener('change',async()=>{try{await post('/api/permissions',{enabled:$('fullApi').checked?'1':'0'});$('appStatus').textContent=$('fullApi').checked?'Системный API разрешён.':'Системный API заблокирован.';}catch(e){$('appStatus').textContent=e.message;}});
+let sdCurrentPath='/';
+let sdEditingPath='';
+const sdBytes=n=>{if(!n)return '0 B';const u=['B','KB','MB','GB'];let i=0,v=n;while(v>=1024&&i<u.length-1){v/=1024;i++;}return v.toFixed(i?1:0)+' '+u[i];};
+async function sdApi(path,opts={}){const r=await fetch(path,Object.assign({cache:'no-store'},opts));const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d;}
+async function mountSD(){ $('sdStatus').textContent='Подключаем microSD…';try{await sdApi('/api/sd/mount',{method:'POST'});await refreshSD();}catch(e){$('sdStatus').textContent='Карта не найдена: '+e.message;$('sdFiles').textContent='Проверь HAT2 и нажми «Повторить подключение».';}}
+async function refreshSD(){try{const d=await sdApi('/api/sd/status');if(!d.ready){$('sdStatus').textContent='microSD не обнаружена · SPI GPIO '+d.sck+'/'+d.miso+'/'+d.mosi+'/'+d.cs;$('sdFiles').textContent='Карта не смонтирована. Проверь подключение модуля и нажми повторное подключение.';return;}$('sdStatus').textContent=d.type+' · Всего '+sdBytes(d.totalBytes)+' · Занято '+sdBytes(d.usedBytes)+' · Свободно '+sdBytes(d.freeBytes);await listSD(sdCurrentPath);}catch(e){$('sdStatus').textContent='Ошибка microSD: '+e.message;}}
+async function listSD(path){sdCurrentPath=path||'/';$('sdPath').value=sdCurrentPath;$('sdFiles').textContent='Читаем папку…';try{const d=await sdApi('/api/sd/list?path='+encodeURIComponent(sdCurrentPath));const root=$('sdFiles');root.replaceChildren();if(sdCurrentPath!=='/'){const up=document.createElement('button');up.className='sd-open';up.textContent='↑ ..';up.onclick=()=>listSD(sdCurrentPath.substring(0,sdCurrentPath.lastIndexOf('/'))||'/');root.append(up);}if(!d.items.length){const empty=document.createElement('small');empty.textContent='Папка пустая';root.append(empty);}for(const item of d.items){const row=document.createElement('div');row.className='sd-entry';const open=document.createElement('button');open.className='sd-open';open.textContent=(item.directory?'📁 ':'📄 ')+item.name;open.onclick=()=>item.directory?listSD(item.path):openSDFile(item.path);row.append(open);const meta=document.createElement('small');meta.textContent=item.directory?'ПАПКА':sdBytes(item.size);row.append(meta);const actions=document.createElement('span');const down=document.createElement('a');down.href='/api/sd/download?path='+encodeURIComponent(item.path);down.textContent='↓';down.title='Скачать';actions.append(down);const del=document.createElement('button');del.textContent='×';del.title='Удалить';del.onclick=()=>deleteSDPath(item.path,item.directory);actions.append(del);row.append(actions);root.append(row);}if(d.truncated){const note=document.createElement('small');note.textContent='Показаны первые 80 элементов.';root.append(note);}}catch(e){$('sdFiles').textContent='Ошибка: '+e.message;}}
+async function openSDPath(){await listSD($('sdPath').value.trim()||'/');}
+async function openSDFile(path){try{const d=await sdApi('/api/sd/read?path='+encodeURIComponent(path));sdEditingPath=path;$('sdFileName').value=path.substring(path.lastIndexOf('/')+1);$('sdEditor').value=d.content;$('sdMessage').textContent='Открыт '+path+' · текстовый редактор';$('sdEditor').scrollIntoView({behavior:'smooth',block:'center'});}catch(e){$('sdMessage').textContent=e.message+' — можно скачать файл кнопкой ↓.';}}
+function newSDFile(){sdEditingPath='';$('sdFileName').value='notes.txt';$('sdEditor').value='';$('sdMessage').textContent='Новый текстовый файл в папке '+sdCurrentPath;}
+async function saveSDFile(){const name=$('sdFileName').value.trim();if(!name||name.includes('/')||name.includes('\\\\')){$('sdMessage').textContent='Введи корректное имя файла без слешей.';return;}const path=sdEditingPath||((sdCurrentPath==='/'?'':sdCurrentPath)+'/'+name);try{await sdApi('/api/sd/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({path,content:$('sdEditor').value})});sdEditingPath=path;$('sdMessage').textContent='Сохранено: '+path;await listSD(sdCurrentPath);}catch(e){$('sdMessage').textContent='Не удалось сохранить: '+e.message;}}
+async function createSDFolder(){const name=$('sdFolderName').value.trim();if(!name||name.includes('/')||name.includes('\\\\'))return;const path=(sdCurrentPath==='/'?'':sdCurrentPath)+'/'+name;try{await sdApi('/api/sd/mkdir',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({path})});$('sdFolderName').value='';await listSD(sdCurrentPath);}catch(e){$('sdMessage').textContent=e.message;}}
+async function deleteSDPath(path,isDir){if(!confirm('Удалить '+(isDir?'папку':'файл')+' '+path+'?'))return;try{await sdApi('/api/sd/delete',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({path})});if(sdEditingPath===path){sdEditingPath='';$('sdEditor').value='';}$('sdMessage').textContent='Удалено: '+path;await listSD(sdCurrentPath);}catch(e){$('sdMessage').textContent='Не удалось удалить: '+e.message;}}
+async function uploadSDFiles(){const files=[...$('sdUploadFiles').files];if(!files.length){$('sdMessage').textContent='Сначала выбери файлы.';return;}for(const file of files){try{const form=new FormData();form.append('file',file,file.name);const r=await fetch('/api/sd/upload?path='+encodeURIComponent(sdCurrentPath),{method:'POST',body:form});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));$('sdMessage').textContent='Загружен '+file.name;}catch(e){$('sdMessage').textContent='Ошибка '+file.name+': '+e.message;return;}}$('sdUploadFiles').value='';await listSD(sdCurrentPath);}
+
 let mirrorTimer=null;
 async function mirrorFrame(){try{const r=await fetch('/api/screen/frame',{cache:'no-store'});if(!r.ok)throw new Error('frame '+r.status);const b=await r.arrayBuffer();const pix=new Uint16Array(b);const canvas=$('screen'),ctx=canvas.getContext('2d');const image=ctx.createImageData(240,135);for(let i=0;i<pix.length&&i<240*135;i++){const p=pix[i];const k=i*4;image.data[k]=((p>>11)&31)*255/31;image.data[k+1]=((p>>5)&63)*255/63;image.data[k+2]=(p&31)*255/31;image.data[k+3]=255;}ctx.putImageData(image,0,0);}catch(e){$('appStatus').textContent='Зеркалирование: '+e.message;}}
 function startMirror(){if(mirrorTimer)return;mirrorFrame();mirrorTimer=setInterval(mirrorFrame,250);}
 function stopMirror(){if(mirrorTimer){clearInterval(mirrorTimer);mirrorTimer=null;}}
-refresh();loadApps().then(loadApp);loadTVKeys();setInterval(refresh,3000);
+refresh();loadApps().then(loadApp);loadTVKeys();refreshSD();setInterval(refresh,3000);
 </script></body></html>
 )HTML";
 
@@ -1473,6 +1507,7 @@ void setup() {
   fullApiAccess = prefs.getBool("fullapi", false);
   noteText = prefs.getString("note", noteText);
   if (!LittleFS.begin(true)) Serial.println("[MACOS] LittleFS mount failed");
+  if (!mountSdCard()) Serial.println("[MACOS SD] Insert/check the Hat2 SD module and use Retry in File Manager");
   if (!setupIrHardware()) Serial.printf("[MACOS] IR hardware unavailable: %s\n", irHardwareError.c_str());
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
@@ -1515,6 +1550,15 @@ void setup() {
   server.on("/api/ir/send", HTTP_POST, handleIrSend);
   server.on("/api/ir/delete", HTTP_POST, handleIrDelete);
   server.on("/api/ir/cancel", HTTP_POST, handleIrCancel);
+  server.on("/api/sd/status", HTTP_GET, handleSdStatus);
+  server.on("/api/sd/mount", HTTP_POST, [](){ bool ok = mountSdCard(); server.send(ok ? 200 : 503, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"microSD mount failed\"}"); });
+  server.on("/api/sd/list", HTTP_GET, handleSdList);
+  server.on("/api/sd/read", HTTP_GET, handleSdRead);
+  server.on("/api/sd/download", HTTP_GET, handleSdDownload);
+  server.on("/api/sd/save", HTTP_POST, handleSdSave);
+  server.on("/api/sd/mkdir", HTTP_POST, handleSdMkdir);
+  server.on("/api/sd/delete", HTTP_POST, handleSdDelete);
+  server.on("/api/sd/upload", HTTP_POST, finishSdUploadResponse, handleSdUploadStream);
   server.on("/generate_204", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/gen_204", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/hotspot-detect.html", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
