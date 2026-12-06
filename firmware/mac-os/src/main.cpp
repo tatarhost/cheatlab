@@ -12,7 +12,7 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.4.0";
+static const char* VERSION = "2.5.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
@@ -638,6 +638,7 @@ static String stateJson() {
   s += "\"heap\":" + String(ESP.getFreeHeap()) + ",";
   s += "\"ap\":\"" + String(AP_SSID) + "\",";
   s += "\"apClients\":" + String(WiFi.softAPgetStationNum()) + ",";
+  s += "\"apIp\":" + jsonString(WiFi.softAPIP().toString()) + ",";
   s += "\"staConnected\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false") + ",";
   s += "\"staSsid\":\"" + escJson(WiFi.status() == WL_CONNECTED ? WiFi.SSID() : String("")) + "\",";
   s += "\"staIp\":\"" + WiFi.localIP().toString() + "\",";
@@ -757,7 +758,7 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Control from phone browser");
       break;
     case APP_ABOUT:
-      M5.Display.print("CHEATLAB Mac OS 2.4.0");
+      M5.Display.print("CHEATLAB Mac OS 2.5.0");
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("ESP32-S3 / M5StickS3");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.printf("Free heap: %u KB", ESP.getFreeHeap()/1024);
       break;
@@ -1075,7 +1076,15 @@ STOP               остановить приложение</div>
 <small>Открывает приложениям доступ к доступным API дисплея, Wi‑Fi, таймера и памяти заметок. Это не Linux-root и не разрешение на произвольную прошивку микроконтроллера.</small>
 <div id="appStatus" class="status"></div></section>
 <section class="card"><h2>Заметки</h2><textarea id="note" maxlength="160" placeholder="Текст заметки"></textarea><button onclick="saveNote()">Сохранить на устройстве</button></section>
-<section class="card"><h2>Wi-Fi</h2><div class="row"><input id="ssid" placeholder="Имя сети"><input id="password" type="password" placeholder="Пароль сети"></div><div class="row"><button onclick="connectWifi()">Подключиться</button><button onclick="disconnectWifi()">Отключиться</button></div><button onclick="scan()">Сканировать сети</button><div id="nets"></div><div id="msg" class="status"></div></section>
+<section class="card" id="wifiCard">
+<h2>Wi-Fi / Домашняя сеть</h2>
+<p class="muted">Подключи стик к тому же роутеру, что и ПК. Тогда ПК останется в интернете — подключаться к точке MACOS-STICK для обычной работы не нужно.</p>
+<div class="row"><input id="ssid" placeholder="Имя домашней сети (SSID)" autocomplete="off"><input id="password" type="password" placeholder="Пароль Wi-Fi" autocomplete="new-password"></div>
+<div class="row"><button onclick="connectWifi()">Подключить стик к роутеру</button><button onclick="disconnectWifi()">Отключить Wi-Fi</button></div>
+<div id="wifiStatus" class="status">Проверяем подключение…</div>
+<div id="msg" class="status"></div>
+<small>После подключения смотри IP-адрес ниже. Верни ПК на обычный Wi-Fi роутера и вводи этот IP на странице PocketTube. Точка стика нужна только для первоначальной настройки.</small>
+</section>
 <section class="card"><h2>Таймер</h2><div class="row"><input id="seconds" type="number" min="1" max="3600" value="60"><button onclick="timer()">Запустить</button></div><button onclick="stopTimer()">Остановить</button></section>
 </main><script>
 const $=id=>document.getElementById(id);
@@ -1084,15 +1093,15 @@ const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣','▶']
 $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElement('button');b.textContent=appIcons[i]+' '+name;b.onclick=()=>post('/api/app',{app:i}).then(refresh).catch(showError);return b;}));
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'HTTP '+r.status);return d;}
 function showError(e){$('msg').textContent='Ошибка: '+e.message;}
-async function refresh(){try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();$('device').textContent=d.name+' '+d.version;$('version').textContent='v'+d.version;$('online').textContent=d.staConnected?'WIFI CONNECTED':'LOCAL DEVICE';$('state').textContent='Открыто: '+d.app+' · Uptime: '+d.uptime+' сек. · Свободно RAM: '+d.heap+' байт · Клиентов: '+d.apClients+' · Сети: '+d.networks+' · Wi-Fi: '+d.staSsid+' · '+d.lastAction;if(document.activeElement!==$('note'))$('note').value=d.note;if($('videoInfo'))$('videoInfo').textContent=d.videoRelayEnabled?(d.videoReceiving?'Передача идёт · '+d.videoFps+' FPS · кадров: '+d.videoFrames:'Режим включён · ожидание кадров от телефона'):'Трансляция выключена';}catch(e){$('online').textContent='OFFLINE';$('state').textContent='Нет связи со стиком.';}}
+async function refresh(){try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();$('device').textContent=d.name+' '+d.version;$('version').textContent='v'+d.version;$('online').textContent=d.staConnected?'ROUTER CONNECTED':'SETUP AP';$('state').textContent='Открыто: '+d.app+' · RAM: '+d.heap+' байт · Клиентов точки: '+d.apClients+' · '+d.lastAction;if($('wifiStatus'))$('wifiStatus').textContent=d.staConnected?'ПОДКЛЮЧЕНО К '+d.staSsid+' · IP СТИКА: '+d.staIp+' · СИГНАЛ '+d.rssi+' dBm':'НЕ ПОДКЛЮЧЕНО К РОУТЕРУ · Точка настройки: '+d.apIp;if(document.activeElement!==$('note'))$('note').value=d.note;if($('videoInfo'))$('videoInfo').textContent=d.videoRelayEnabled?(d.videoReceiving?'Передача идёт · '+d.videoFps+' FPS · кадров: '+d.videoFrames:'Режим включён · ожидание кадров от браузера'):'Трансляция выключена';}catch(e){$('online').textContent='OFFLINE';$('state').textContent='Нет связи со стиком.';if($('wifiStatus'))$('wifiStatus').textContent='Не удалось обновить состояние Wi-Fi.';}}
 async function openVideoApp(){try{await post('/api/app',{app:9});$('videoInfo').textContent='Открой PocketTube Bridge и запусти трансляцию.';refresh();}catch(e){showError(e);}}
 async function stopVideoRelay(){try{await post('/api/video/stop',{});$('videoInfo').textContent='Трансляция остановлена.';refresh();}catch(e){showError(e);}}
 async function saveNote(){try{await post('/api/note',{note:$('note').value});$('msg').textContent='Заметка сохранена.';refresh();}catch(e){showError(e);}}
 async function timer(){try{await post('/api/timer',{seconds:$('seconds').value});$('msg').textContent='Таймер запущен.';refresh();}catch(e){showError(e);}}
 async function stopTimer(){try{await post('/api/timer',{seconds:0});refresh();}catch(e){showError(e);}}
-async function scan(){ $('nets').textContent='Сканирование…';try{const d=await(await fetch('/api/scan')).json();$('nets').replaceChildren(...d.items.map(n=>{const el=document.createElement('div');el.className='net';el.textContent=(n.ssid||'(скрытая сеть)')+' · '+n.rssi+' dBm · CH '+n.channel+' · '+n.security;return el;}));if(!d.items.length)$('nets').textContent='Сети не найдены.';refresh();}catch(e){$('nets').textContent='Ошибка сканирования.';}}
-async function connectWifi(){try{await post('/api/wifi/connect',{ssid:$('ssid').value,password:$('password').value});$('msg').textContent='Подключение начато.';refresh();}catch(e){showError(e);}}
-async function disconnectWifi(){try{await post('/api/wifi/disconnect',{});$('msg').textContent='Wi-Fi отключён.';refresh();}catch(e){showError(e);}}
+let wifiPollTimer=null;
+async function connectWifi(){const ssid=$('ssid').value.trim();if(!ssid){$('msg').textContent='Введи имя домашней Wi-Fi сети.';return;}try{await post('/api/wifi/connect',{ssid,password:$('password').value});$('msg').textContent='Подключение начато. Стик проверит сеть до 25 секунд.';$('wifiStatus').textContent='ПОДКЛЮЧАЕМСЯ К '+ssid+'…';if(wifiPollTimer)clearInterval(wifiPollTimer);let checks=0;wifiPollTimer=setInterval(async()=>{checks++;await refresh();try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();if(d.staConnected){clearInterval(wifiPollTimer);wifiPollTimer=null;$('msg').textContent='Готово. Запомни IP стика: '+d.staIp+'; теперь подключи ПК к обычному роутеру.';$('ssid').value='';$('password').value='';}else if(checks>=25){clearInterval(wifiPollTimer);wifiPollTimer=null;$('msg').textContent='Пока нет соединения. Проверь пароль, частоту 2.4 ГГц и доступность роутера.';}}catch(e){if(checks>=25){clearInterval(wifiPollTimer);wifiPollTimer=null;$('msg').textContent='Связь с панелью потеряна. Возможно, точка доступа сменила канал: верни ПК на домашний Wi-Fi и попробуй открыть панель по IP стика.';}}},1000);}catch(e){showError(e);}}
+async function disconnectWifi(){if(wifiPollTimer){clearInterval(wifiPollTimer);wifiPollTimer=null;}try{await post('/api/wifi/disconnect',{});$('msg').textContent='Стик отключён от домашнего роутера.';refresh();}catch(e){showError(e);}}
 
 const tvDefaultNames=['Power','Volume +','Volume -','Mute','Input','Menu','Up','Down','Left','Right','OK','Back'];
 $('tvSlot').replaceChildren(...tvDefaultNames.map((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+'. '+name;return o;}));
