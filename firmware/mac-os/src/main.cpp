@@ -12,7 +12,7 @@
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.3.0";
+static const char* VERSION = "2.4.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
@@ -757,7 +757,7 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Control from phone browser");
       break;
     case APP_ABOUT:
-      M5.Display.print("CHEATLAB Mac OS 2.3.0");
+      M5.Display.print("CHEATLAB Mac OS 2.4.0");
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("ESP32-S3 / M5StickS3");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.printf("Free heap: %u KB", ESP.getFreeHeap()/1024);
       break;
@@ -794,6 +794,33 @@ static void drawScreen() {
   drawDock();
 }
 
+
+
+static bool isPocketTubeOriginAllowed() {
+  const String origin = server.header("Origin");
+  return origin == "https://cheatlab.fun" ||
+         origin == "https://www.cheatlab.fun" ||
+         origin == "https://tatarhost.github.io";
+}
+
+static void sendPocketTubeCorsHeaders() {
+  if (isPocketTubeOriginAllowed()) {
+    server.sendHeader("Access-Control-Allow-Origin", server.header("Origin"));
+  }
+  server.sendHeader("Vary", "Origin");
+  server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.sendHeader("Access-Control-Max-Age", "600");
+}
+
+static void handlePocketTubePreflight() {
+  if (!isPocketTubeOriginAllowed()) {
+    server.send(403, "text/plain", "Origin not allowed");
+    return;
+  }
+  sendPocketTubeCorsHeaders();
+  server.send(204, "text/plain", "");
+}
 
 static void handleVideoStart() {
   String title = server.arg("title");
@@ -1211,10 +1238,14 @@ void setup() {
   server.on("/api/apps/delete", HTTP_POST, handleAppDelete);
   server.on("/api/permissions", HTTP_POST, handlePermissions);
   server.on("/api/screen/frame", HTTP_GET, handleScreenFrame);
-  server.on("/api/video/start", HTTP_POST, handleVideoStart);
-  server.on("/api/video/stop", HTTP_POST, handleVideoStop);
-  server.on("/api/video/status", HTTP_GET, handleVideoStatus);
-  server.on("/api/video/frame", HTTP_POST, handleVideoFrame);
+  server.on("/api/video/start", HTTP_OPTIONS, handlePocketTubePreflight);
+  server.on("/api/video/stop", HTTP_OPTIONS, handlePocketTubePreflight);
+  server.on("/api/video/status", HTTP_OPTIONS, handlePocketTubePreflight);
+  server.on("/api/video/frame", HTTP_OPTIONS, handlePocketTubePreflight);
+  server.on("/api/video/start", HTTP_POST, []() { sendPocketTubeCorsHeaders(); handleVideoStart(); });
+  server.on("/api/video/stop", HTTP_POST, []() { sendPocketTubeCorsHeaders(); handleVideoStop(); });
+  server.on("/api/video/status", HTTP_GET, []() { sendPocketTubeCorsHeaders(); handleVideoStatus(); });
+  server.on("/api/video/frame", HTTP_POST, []() { sendPocketTubeCorsHeaders(); handleVideoFrame(); });
   server.on("/api/ir/list", HTTP_GET, handleIrList);
   server.on("/api/ir/learn", HTTP_POST, handleIrLearn);
   server.on("/api/ir/save", HTTP_POST, handleIrSave);
@@ -1227,7 +1258,15 @@ void setup() {
   server.on("/library/test/success.html", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/connecttest.txt", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
   server.on("/ncsi.txt", HTTP_GET, [](){ server.send_P(200, "text/html; charset=utf-8", PAGE); });
-  server.onNotFound(handlePortalFallback);
+  const char* requestHeaders[] = {"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"};
+  server.collectHeaders(requestHeaders, 3);
+  server.onNotFound([]() {
+    if (server.method() == HTTP_OPTIONS) {
+      handlePocketTubePreflight();
+      return;
+    }
+    handlePortalFallback();
+  });
   server.begin();
   drawScreen();
   Serial.printf("[MACOS] Mac OS %s ready at http://192.168.4.1\n", VERSION);
