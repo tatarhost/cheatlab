@@ -129,12 +129,12 @@ jobs:
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
           PY
 
-      # Build the second, independent Hack Tool firmware for the same M5StickS3.
-      - name: Build CHEATLAB Hack Tool firmware
+      # Build the separate Mac OS-style desktop firmware for M5StickS3.
+      - name: Build CHEATLAB Mac OS firmware
         run: |
-          pio run -d firmware/hack-tool -e m5stack-sticks3
-          BUILD_DIR="firmware/hack-tool/.pio/build/m5stack-sticks3"
-          OUTPUT_DIR="public/firmware/hack-tool"
+          pio run -d firmware/mac-os -e m5stack-sticks3
+          BUILD_DIR="firmware/mac-os/.pio/build/m5stack-sticks3"
+          OUTPUT_DIR="public/firmware/mac-os"
           mkdir -p "$OUTPUT_DIR"
           for file in bootloader.bin partitions.bin firmware.bin; do
             test -s "$BUILD_DIR/$file"
@@ -146,12 +146,12 @@ jobs:
           python - <<'PY'
           import hashlib, json, os
           from pathlib import Path
-          output = Path("public/firmware/hack-tool")
+          output = Path("public/firmware/mac-os")
           layout = [
               ("bootloader.bin", "Bootloader", 0x0000),
               ("partitions.bin", "Partition table", 0x8000),
               ("boot_app0.bin", "Arduino OTA data init", 0xE000),
-              ("firmware.bin", "CHEATLAB Hack Tool application", 0x10000),
+              ("firmware.bin", "CHEATLAB Mac OS application", 0x10000),
           ]
           pieces = []
           for filename, label, address in layout:
@@ -161,12 +161,12 @@ jobs:
               pieces.append((filename, label, address, data))
           bootloader = pieces[0][3]
           if len(bootloader) < 8 or bootloader[0] != 0xE9 or bootloader[2] != 2:
-              raise SystemExit("Hack Tool bootloader must be a valid ESP32-S3 DIO image")
+              raise SystemExit("Mac OS bootloader must be a valid ESP32-S3 DIO image")
           image_end = max(address + len(data) for _, _, address, data in pieces)
           merged = bytearray([255]) * image_end
           for _, _, address, data in pieces:
               merged[address:address + len(data)] = data
-          merged_path = output / "hack-tool.bin"
+          merged_path = output / "mac-os.bin"
           merged_path.write_bytes(merged)
           files = [{
               "file": filename, "name": label, "address": address,
@@ -174,7 +174,7 @@ jobs:
           } for filename, label, address, data in pieces]
           manifest = {
               "product": "M5StickS3", "chip": "ESP32-S3", "format": "split-bin",
-              "version": "CHEATLAB Hack Tool 1.0.0",
+              "version": "CHEATLAB Mac OS 1.0.0",
               "build": os.environ.get("GITHUB_SHA", "local")[:12],
               "flashSize": "detect", "flashMode": "dio", "flashFreq": "80m",
               "files": files,
@@ -188,7 +188,7 @@ jobs:
               ],
           }
           (output / "manifest.json").write_text(
-              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
               encoding="utf-8",
           )
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
