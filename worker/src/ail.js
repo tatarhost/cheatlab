@@ -320,6 +320,37 @@ async function trainingStatus(env) {
   };
 }
 
+const GROQ_DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
+const GROQ_DEFAULT_CHAT_MODEL = 'qwen/qwen3.8-27b';
+const GROQ_DEFAULT_VISION_MODEL = 'qwen/qwen3.8-27b';
+const GROQ_DEFAULT_AUDIO_MODEL = 'whisper-large-v3-turbo';
+
+function groqBaseUrl(value) {
+  const raw = typeof value === 'string' && value.trim() ? value.trim() : GROQ_DEFAULT_BASE_URL;
+  let parsed;
+  try { parsed = new URL(raw); } catch { throw new Error('Некорректный API URL. Нужен https://api.groq.com/openai/v1'); }
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'api.groq.com'
+    || parsed.port || parsed.username || parsed.password || parsed.search || parsed.hash
+    || !['/openai/v1', '/openai/v1/'].includes(parsed.pathname)) {
+    throw new Error('Для Groq укажи официальный адрес https://api.groq.com/openai/v1');
+  }
+  return GROQ_DEFAULT_BASE_URL;
+}
+
+function groqModelId(value, fallback) {
+  const model = typeof value === 'string' ? value.trim() : '';
+  if (!model) return fallback;
+  if (model.length > 160 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(model) || model.includes('..')) {
+    throw new Error('Некорректный ID модели Groq.');
+  }
+  return model;
+}
+
+function groqNumber(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
 function groqErrorMessage(payload, status) {
   const raw = payload?.error?.message || payload?.message || payload?.error || '';
   const message = String(raw || 'Groq не вернул описание ошибки.')
@@ -336,16 +367,24 @@ export async function handleAil(request, env) {
   if (method === 'GET' && path === '/api/spisal/status') {
     const apiKey = (request.headers.get('x-groq-api-key') || '').trim();
     if (!apiKey) {
-      return json({ ok: false, configured: false, provider: 'Groq', model: 'qwen/qwen3.8-27b' });
+      return json({
+        ok: false, configured: false, provider: 'Groq',
+        baseUrl: GROQ_DEFAULT_BASE_URL,
+        defaults: {
+          chatModel: GROQ_DEFAULT_CHAT_MODEL,
+          visionModel: GROQ_DEFAULT_VISION_MODEL,
+          transcriptionModel: GROQ_DEFAULT_AUDIO_MODEL,
+        },
+      });
     }
-    if (apiKey.length > 512) return fail(400, 'Ключ слишком длинный. Проверь, что вставлен только API-ключ без пробелов.');
+    if (apiKey.length > 512) return fail(400, 'Ключ слишком длинный. Вставь только Groq API-ключ без пробелов.');
+    let baseUrl;
+    try { baseUrl = groqBaseUrl(url.searchParams.get('baseUrl')); }
+    catch (error) { return fail(400, error.message); }
     try {
-      // Validate the credential independently from inference, model availability,
-      // billing/rate limits, and completion parameters. The Models endpoint is
-      // documented by Groq for API-key-authenticated model discovery.
-      const probe = await fetch('https://api.groq.com/openai/v1/models', {
+      const probe = await fetch(baseUrl + '/models', {
         method: 'GET',
-        headers: { Authorization: 'Bearer ' + apiKey },
+        headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
         cache: 'no-store',
       });
       const result = await probe.json().catch(() => ({}));
@@ -354,22 +393,30 @@ export async function handleAil(request, env) {
         const status = [400, 401, 403, 429].includes(probe.status) ? probe.status : 502;
         return fail(status, detail);
       }
-      const models = Array.isArray(result?.data) ? result.data : [];
-      const modelAvailable = models.some((item) => item?.id === 'qwen/qwen3.8-27b');
-      if (!modelAvailable) {
-        return fail(502, 'Ключ принят, но Qwen 3.8 27B не найден в списке моделей Groq для этого аккаунта.');
+      if (!Array.isArray(result?.data)) {
+        return fail(502, 'Groq ответил, но список моделей имеет неожиданный формат.');
       }
+      const models = result.data
+        .filter((item) => item && typeof item.id === 'string' && item.id.length <= 160 && item.active !== false)
+        .map((item) => item.id)
+        .slice(0, 200);
       return json({
-        ok: true, configured: true, provider: 'Groq',
-        model: 'qwen/qwen3.8-27b', vision: true, transcription: true,
+        ok: true, configured: true, provider: 'Groq', baseUrl,
+        models,
+        defaults: {
+          chatModel: GROQ_DEFAULT_CHAT_MODEL,
+          visionModel: GROQ_DEFAULT_VISION_MODEL,
+          transcriptionModel: GROQ_DEFAULT_AUDIO_MODEL,
+        },
       });
     } catch (error) {
       console.error('[spisal] Groq key check failed', String(error?.message || error).slice(0, 180));
-      return fail(502, 'Не удалось связаться с api.groq.com. Проверь интернет.');
+      return fail(502, 'Не удалось связаться с api.groq.com. Проверь интернет и доступность Groq.');
     }
   }
 
   // The key is supplied by the phone browser for each request. The Worker
+  // forwards it over HTTPS but never writes it to KV, D1, logs, or settings. for each request. The Worker
   // forwards it over HTTPS but never writes it to KV, D1, logs, or settings.
   if (method === 'POST' && path === '/api/spisal/chat') {
     const apiKey = (request.headers.get('x-groq-api-key') || '').trim();
@@ -388,8 +435,24 @@ export async function handleAil(request, env) {
     if (!message && !imageOk) return fail(400, 'Напиши вопрос или приложи фотографию.');
     if (image && !imageOk) return fail(400, 'Фото должно быть JPEG, PNG или WebP.');
 
+    const config = payload.config && typeof payload.config === 'object' && !Array.isArray(payload.config)
+      ? payload.config : {};
+    let baseUrl, model;
+    try {
+      baseUrl = groqBaseUrl(config.baseUrl);
+      model = imageOk
+        ? groqModelId(config.visionModel, GROQ_DEFAULT_VISION_MODEL)
+        : groqModelId(config.chatModel, GROQ_DEFAULT_CHAT_MODEL);
+    } catch (error) { return fail(400, error.message); }
+
+    const maxCompletionTokens = Math.round(groqNumber(config.maxCompletionTokens, 1200, 64, 8192));
+    const temperature = groqNumber(config.temperature, 0.6, 0, 2);
+    const reasoning = typeof config.reasoningEffort === 'string' ? config.reasoningEffort.trim() : '';
+    if (reasoning && !['none', 'low', 'medium', 'high'].includes(reasoning)) {
+      return fail(400, 'Параметр reasoning effort должен быть auto, none, low, medium или high.');
+    }
+
     const history = Array.isArray(payload.history) ? payload.history.slice(-6) : [];
-    const model = 'qwen/qwen3.8-27b';
     const instruction = 'Ты — Spisal AI, универсальный помощник. Отвечай на языке пользователя, обычно по-русски. Помогай с вопросами, объяснениями и программированием. Анализируй приложенные фотографии и не выдумывай то, чего на них не видно. Отвечай ясно и по делу.';
     const prompt = (message || 'Опиши фотографию и ответь на вопрос по ней.') + '\n\n' + instruction;
     const userContent = imageOk
@@ -398,38 +461,39 @@ export async function handleAil(request, env) {
           { type: 'image_url', image_url: { url: image } },
         ]
       : prompt;
-    // Qwen reasoning models are more compatible when instructions are included
-    // in the user turn rather than as a system-role message.
     const messages = [
       ...history.filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string')
         .map(x => ({ role: x.role, content: x.content.slice(0, 2_000) })),
       { role: 'user', content: userContent },
     ];
+    const requestBody = {
+      model, messages, max_completion_tokens: maxCompletionTokens,
+      temperature, stream: false,
+    };
+    if (reasoning) requestBody.reasoning_effort = reasoning;
+
     try {
-      const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const upstream = await fetch(baseUrl + '/chat/completions', {
         method: 'POST',
         headers: {
           Authorization: 'Bearer ' + apiKey,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          model, messages, max_completion_tokens: 1200,
-          reasoning_effort: 'none', temperature: 0.6, stream: false,
-        }),
+        body: JSON.stringify(requestBody),
       });
       const result = await upstream.json().catch(() => ({}));
       if (!upstream.ok) {
         const detail = groqErrorMessage(result, upstream.status);
         const status = [400, 401, 403, 429].includes(upstream.status) ? upstream.status : 502;
-        return fail(status, detail);
+        return fail(status, detail, { model });
       }
       const answer = typeof result?.choices?.[0]?.message?.content === 'string'
         ? result.choices[0].message.content.trim() : '';
-      if (!answer) return fail(502, 'Groq вернул пустой ответ. Попробуй ещё раз.');
+      if (!answer) return fail(502, 'Groq вернул пустой ответ. Попробуй другую модель или настройки.', { model });
       return json({ answer, model, provider: 'Groq' });
     } catch (error) {
       console.error('[spisal] Groq inference failed', String(error?.message || error).slice(0, 180));
-      return fail(502, 'Не удалось связаться с Groq. Проверь интернет и повтори запрос.');
+      return fail(502, 'Не удалось связаться с Groq. Проверь интернет и адрес API.');
     }
   }
 
@@ -447,13 +511,19 @@ export async function handleAil(request, env) {
     const raw = await request.arrayBuffer();
     if (raw.byteLength < 48 || raw.byteLength > 220_000) return fail(413, 'Запись должна быть короче пяти секунд.');
 
+    let baseUrl, model;
+    try {
+      baseUrl = groqBaseUrl(url.searchParams.get('baseUrl'));
+      model = groqModelId(url.searchParams.get('model'), GROQ_DEFAULT_AUDIO_MODEL);
+    } catch (error) { return fail(400, error.message); }
+
     try {
       const form = new FormData();
       form.append('file', new Blob([raw], { type: 'audio/wav' }), 'spisal-audio.wav');
-      form.append('model', 'whisper-large-v3-turbo');
+      form.append('model', model);
       form.append('language', 'ru');
       form.append('response_format', 'json');
-      const upstream = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      const upstream = await fetch(baseUrl + '/audio/transcriptions', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + apiKey },
         body: form,
@@ -462,11 +532,11 @@ export async function handleAil(request, env) {
       if (!upstream.ok) {
         const detail = groqErrorMessage(result, upstream.status);
         const status = [400, 401, 403, 429].includes(upstream.status) ? upstream.status : 502;
-        return fail(status, detail);
+        return fail(status, detail, { model });
       }
       const transcript = typeof result?.text === 'string' ? result.text.trim() : '';
-      if (!transcript) return fail(502, 'Groq не вернул распознанный текст.');
-      return json({ text: transcript, model: 'whisper-large-v3-turbo', provider: 'Groq' });
+      if (!transcript) return fail(502, 'Groq не вернул распознанный текст.', { model });
+      return json({ text: transcript, model, provider: 'Groq' });
     } catch (error) {
       console.error('[spisal] Groq transcription failed', String(error?.message || error).slice(0, 180));
       return fail(502, 'Не удалось связаться с Groq для распознавания речи.');
