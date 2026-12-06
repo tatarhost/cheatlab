@@ -1,7 +1,7 @@
 const ESPTOOL_CDN = 'https://esm.sh/esptool-js@0.7.1?bundle';
 const FIRMWARE_MANIFESTS = {
   'spisal-os': { path: 'firmware/spisal-os/manifest.json', label: 'Spisal OS' },
-  'hack-tool': { path: 'firmware/hack-tool/manifest.json', label: 'CHEATLAB Hack Tool' },
+  'mac-os': { path: 'firmware/mac-os/manifest.json', label: 'Mac OS' },
 };
 
 function node(tag, className, text) {
