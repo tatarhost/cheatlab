@@ -340,20 +340,13 @@ export async function handleAil(request, env) {
     }
     if (apiKey.length > 512) return fail(400, 'Ключ слишком длинный. Проверь, что вставлен только API-ключ без пробелов.');
     try {
-      // Verify the exact model used by Spisal, not merely the generic API key.
-      const probe = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + apiKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'qwen/qwen3.8-27b',
-          messages: [{ role: 'user', content: 'Ответь одним словом: OK' }],
-          max_completion_tokens: 12,
-          reasoning_effort: 'none',
-          stream: false,
-        }),
+      // Validate the credential independently from inference, model availability,
+      // billing/rate limits, and completion parameters. The Models endpoint is
+      // documented by Groq for API-key-authenticated model discovery.
+      const probe = await fetch('https://api.groq.com/openai/v1/models', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + apiKey },
+        cache: 'no-store',
       });
       const result = await probe.json().catch(() => ({}));
       if (!probe.ok) {
@@ -361,9 +354,10 @@ export async function handleAil(request, env) {
         const status = [400, 401, 403, 429].includes(probe.status) ? probe.status : 502;
         return fail(status, detail);
       }
-      const answer = result?.choices?.[0]?.message?.content;
-      if (typeof answer !== 'string' || !answer.trim()) {
-        return fail(502, 'Groq принял ключ, но тестовая модель не вернула текст. Проверь доступ к Qwen 3.8 в консоли Groq.');
+      const models = Array.isArray(result?.data) ? result.data : [];
+      const modelAvailable = models.some((item) => item?.id === 'qwen/qwen3.8-27b');
+      if (!modelAvailable) {
+        return fail(502, 'Ключ принят, но Qwen 3.8 27B не найден в списке моделей Groq для этого аккаунта.');
       }
       return json({
         ok: true, configured: true, provider: 'Groq',
