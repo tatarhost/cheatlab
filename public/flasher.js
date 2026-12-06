@@ -1,5 +1,8 @@
 const ESPTOOL_CDN = 'https://esm.sh/esptool-js@0.7.1?bundle';
-const MANIFEST_PATH = 'firmware/spisal-os/manifest.json';
+const FIRMWARE_MANIFESTS = {
+  'spisal-os': { path: 'firmware/spisal-os/manifest.json', label: 'Spisal OS' },
+  'hack-tool': { path: 'firmware/hack-tool/manifest.json', label: 'CHEATLAB Hack Tool' },
+};
 
 function node(tag, className, text) {
   const el = document.createElement(tag);
@@ -91,6 +94,19 @@ export async function viewFlasher({ $view, h, icon }) {
   const firmwareStatus = node('span', 'sp-flash-status', 'Загрузка манифеста…');
   firmwareTitle.append(firmwareStatus);
   firmwareCard.append(firmwareTitle);
+  const firmwarePicker = node('label', 'sp-flash-baud-row');
+  firmwarePicker.append(node('span', '', 'Выбери прошивку'));
+  const firmwareSelect = document.createElement('select');
+  firmwareSelect.className = 'sp-flash-baud-select';
+  for (const [value, item] of Object.entries(FIRMWARE_MANIFESTS)) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = item.label;
+    firmwareSelect.append(option);
+  }
+  firmwarePicker.append(firmwareSelect);
+  firmwareCard.append(firmwarePicker);
+
   const firmwareMeta = node('div', 'sp-flash-firmware-meta');
   const firmwareName = node('strong', '', 'Spisal OS для M5StickS3');
   const firmwareVersion = node('span', '', 'Проверяем опубликованную сборку…');
@@ -372,6 +388,7 @@ export async function viewFlasher({ $view, h, icon }) {
     flashBtn.disabled = busy || !loader || !manifest || !connectedPort;
     eraseCheckbox.disabled = busy;
     baudSelect.disabled = busy || Boolean(connectedPort);
+    firmwareSelect.disabled = busy;
   }
 
   function browserSupport() {
@@ -404,9 +421,10 @@ export async function viewFlasher({ $view, h, icon }) {
   }
 
   async function loadManifest(silent = false) {
+    const selectedManifestPath = FIRMWARE_MANIFESTS[firmwareSelect.value].path;
     if (!silent) firmwareStatus.textContent = 'Проверяем сборку…';
     try {
-      const url = new URL(MANIFEST_PATH, document.baseURI);
+      const url = new URL(selectedManifestPath, document.baseURI);
       url.searchParams.set('v', String(Date.now()));
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(response.status === 404
@@ -440,13 +458,16 @@ export async function viewFlasher({ $view, h, icon }) {
       }
       const previousBuild = manifest?.build || '';
       manifest = data;
-      const currentVersion = data.version || 'Spisal OS';
+      const currentVersion = data.version || FIRMWARE_MANIFESTS[firmwareSelect.value].label;
+      firmwareName.textContent = FIRMWARE_MANIFESTS[firmwareSelect.value].label + ' для M5StickS3';
+      flashBtn.textContent = 'Прошить ' + FIRMWARE_MANIFESTS[firmwareSelect.value].label;
       firmwareStatus.textContent = 'СБОРКА ДОСТУПНА';
       firmwareVersion.textContent = currentVersion + ' · ' + (data.build || 'latest');
       eraseText.textContent = 'Полностью очистить Flash перед прошивкой (рекомендуется для ' + currentVersion + ')';
       eraseHint.textContent = 'Для перехода на ' + currentVersion + ' очистка удалит старые разделы, данные загрузки и сохранённые настройки устройства.';
       renderParts();
-      firmwareDownload.href = new URL(data.fullImage.file, new URL(MANIFEST_PATH, document.baseURI)).href;
+      firmwareDownload.href = new URL(data.fullImage.file, new URL(selectedManifestPath, document.baseURI)).href;
+      firmwareDownload.download = data.fullImage.file;
       firmwareDownload.hidden = false;
       if (!silent || (previousBuild && previousBuild !== data.build)) {
         log(previousBuild && previousBuild !== data.build
@@ -600,7 +621,7 @@ export async function viewFlasher({ $view, h, icon }) {
     setBusy(true);
     setProgress(0, 'Подготовка файлов');
     try {
-      const base = new URL(MANIFEST_PATH, document.baseURI);
+      const base = new URL(FIRMWARE_MANIFESTS[firmwareSelect.value].path, document.baseURI);
       base.pathname = base.pathname.slice(0, base.pathname.lastIndexOf('/') + 1);
       const prepared = [];
       for (const part of manifest.files) {
@@ -676,6 +697,15 @@ export async function viewFlasher({ $view, h, icon }) {
   });
 
   clearLogBtn.addEventListener('click', () => { logBox.textContent = ''; });
+  firmwareSelect.addEventListener('change', () => {
+    manifest = null;
+    firmwareName.textContent = FIRMWARE_MANIFESTS[firmwareSelect.value].label + ' для M5StickS3';
+    firmwareVersion.textContent = 'Загружаем версию…';
+    firmwareDownload.hidden = true;
+    flashBtn.textContent = 'Прошить ' + FIRMWARE_MANIFESTS[firmwareSelect.value].label;
+    void loadManifest();
+    setBusy(false);
+  });
   browserSupport();
   await Promise.all([loadManifest(), refreshAuthorizedPorts()]);
   window.setInterval(() => {
