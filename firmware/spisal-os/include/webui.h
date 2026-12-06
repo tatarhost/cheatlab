@@ -47,15 +47,53 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 <section class="card">
   <h2>ПОДКЛЮЧЕНИЕ GROQ API</h2>
-  <p class="hint">Вставь свой Groq API-ключ. Он сохраняется только в браузере этого телефона и передаётся Worker по HTTPS для запросов; сервер его не сохраняет.</p>
+  <p class="hint">Вставь Groq API-ключ. Он хранится только в браузере этого телефона и передаётся Worker по HTTPS. Worker не записывает ключ в базу или логи.</p>
   <label for="groqKey">Groq API-ключ</label>
   <input id="groqKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="gsk_…">
+  <details id="groqOptions" open>
+    <summary>НАСТРОЙКИ ПОДКЛЮЧЕНИЯ И МОДЕЛЕЙ</summary>
+    <label for="groqBaseUrl">API Base URL</label>
+    <input id="groqBaseUrl" type="url" autocomplete="off" spellcheck="false" value="https://api.groq.com/openai/v1">
+    <p class="hint">Используется официальный HTTPS endpoint Groq. Адрес должен быть https://api.groq.com/openai/v1.</p>
+    <div class="two">
+      <div>
+        <label for="groqChatModel">Модель для текста</label>
+        <input id="groqChatModel" list="groqModels" maxlength="160" autocomplete="off" value="qwen/qwen3.8-27b">
+      </div>
+      <div>
+        <label for="groqVisionModel">Модель для фотографий</label>
+        <input id="groqVisionModel" list="groqModels" maxlength="160" autocomplete="off" value="qwen/qwen3.8-27b">
+      </div>
+    </div>
+    <label for="groqAudioModel">Модель для распознавания голоса</label>
+    <input id="groqAudioModel" list="groqModels" maxlength="160" autocomplete="off" value="whisper-large-v3-turbo">
+    <datalist id="groqModels"></datalist>
+    <p class="hint" id="groqModelInfo">Список доступных моделей загрузится после проверки API-ключа.</p>
+    <div class="two">
+      <div>
+        <label for="groqReasoning">Режим рассуждения</label>
+        <select id="groqReasoning">
+          <option value="">AUTO — настройка модели</option>
+          <option value="none">NONE — быстрее</option>
+          <option value="low">LOW</option>
+          <option value="medium">MEDIUM</option>
+          <option value="high">HIGH — подробнее</option>
+        </select>
+      </div>
+      <div>
+        <label for="groqTemperature">Температура (0–2)</label>
+        <input id="groqTemperature" type="number" min="0" max="2" step="0.1" value="0.6">
+      </div>
+    </div>
+    <label for="groqMaxTokens">Максимум токенов ответа (64–8192)</label>
+    <input id="groqMaxTokens" type="number" min="64" max="8192" step="64" value="1200">
+  </details>
   <div class="row">
     <button id="saveGroq">СОХРАНИТЬ И ПРОВЕРИТЬ</button>
     <button class="secondary" id="clearGroq">УДАЛИТЬ КЛЮЧ</button>
   </div>
   <div class="statusline"><span>СТАТУС КЛЮЧА</span><span class="pill" id="groqState">KEY REQUIRED</span></div>
-  <p class="hint">Создать ключ: <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">console.groq.com/keys</a>. Не отправляй ключ в сообщения и не используй на чужих телефонах.</p>
+  <p class="hint">Создать ключ: <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">console.groq.com/keys</a>. Не отправляй ключ в сообщения.</p>
 </section>
 
 <section class="card">
@@ -108,7 +146,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 
 <footer>
-  SPISAL OS 1.17 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.18 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
@@ -125,33 +163,93 @@ let phoneMicChunks=[];
 let phoneMicTimer=null;
 let audioProcessing=false;
 let lastCloudCheck=0;
+const DEFAULT_GROQ_CONFIG={
+  baseUrl:'https://api.groq.com/openai/v1',
+  chatModel:'qwen/qwen3.8-27b',
+  visionModel:'qwen/qwen3.8-27b',
+  transcriptionModel:'whisper-large-v3-turbo',
+  reasoningEffort:'',
+  temperature:0.6,
+  maxCompletionTokens:1200
+};
 let groqApiKey='';
+let groqConfig={...DEFAULT_GROQ_CONFIG};
 try{groqApiKey=localStorage.getItem('spisal_groq_api_key')||'';}catch(_){}
+try{
+  const saved=JSON.parse(localStorage.getItem('spisal_groq_config')||'{}');
+  if(saved&&typeof saved==='object'&&!Array.isArray(saved))groqConfig={...DEFAULT_GROQ_CONFIG,...saved};
+}catch(_){}
 function toast(message){$('toast').textContent=message;}
 function groqKey(){return groqApiKey;}
-async function verifyGroqKey(key){
-  const response=await fetch(WORKER+'/api/spisal/status',{
+function readGroqConfig(){
+  return {
+    baseUrl:$('groqBaseUrl').value.trim()||DEFAULT_GROQ_CONFIG.baseUrl,
+    chatModel:$('groqChatModel').value.trim()||DEFAULT_GROQ_CONFIG.chatModel,
+    visionModel:$('groqVisionModel').value.trim()||DEFAULT_GROQ_CONFIG.visionModel,
+    transcriptionModel:$('groqAudioModel').value.trim()||DEFAULT_GROQ_CONFIG.transcriptionModel,
+    reasoningEffort:$('groqReasoning').value,
+    temperature:Number($('groqTemperature').value),
+    maxCompletionTokens:Number($('groqMaxTokens').value)
+  };
+}
+function applyGroqConfig(config){
+  $('groqBaseUrl').value=config.baseUrl;
+  $('groqChatModel').value=config.chatModel;
+  $('groqVisionModel').value=config.visionModel;
+  $('groqAudioModel').value=config.transcriptionModel;
+  $('groqReasoning').value=config.reasoningEffort||'';
+  $('groqTemperature').value=String(config.temperature);
+  $('groqMaxTokens').value=String(config.maxCompletionTokens);
+}
+function persistGroqConfig(config){
+  groqConfig=config;
+  try{localStorage.setItem('spisal_groq_config',JSON.stringify(config));}catch(_){}
+}
+function updateGroqModels(models){
+  const list=$('groqModels');
+  list.replaceChildren();
+  const ids=Array.isArray(models)?models:[];
+  ids.forEach(id=>{
+    if(typeof id!=='string')return;
+    const option=document.createElement('option');
+    option.value=id;
+    list.appendChild(option);
+  });
+  $('groqModelInfo').textContent=ids.length
+    ? 'API доступен. Найдено моделей: '+ids.length+'. Начни вводить ID модели для подсказок.'
+    : 'API ответил, но список моделей пуст.';
+}
+async function verifyGroqKey(key,config){
+  const query=new URLSearchParams({baseUrl:config.baseUrl});
+  const response=await fetch(WORKER+'/api/spisal/status?'+query.toString(),{
     method:'GET',headers:{'x-groq-api-key':key},cache:'no-store'
   });
   const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw new Error(data.error||'Groq не принял ключ.');
+  if(!response.ok||!data.ok)throw new Error(data.error||('Проверка Groq завершилась с HTTP '+response.status));
+  updateGroqModels(data.models);
   return data;
 }
+applyGroqConfig(groqConfig);
 $('groqKey').value=groqApiKey;
 $('saveGroq').addEventListener('click',async()=>{
   const key=$('groqKey').value.trim();
+  const config=readGroqConfig();
   if(key.length<20){toast('Вставь действующий Groq API-ключ.');return;}
   const button=$('saveGroq');button.disabled=true;
   $('groqState').textContent='CHECKING…';
   try{
-    await verifyGroqKey(key);
+    const data=await verifyGroqKey(key,config);
     groqApiKey=key;
+    persistGroqConfig(config);
     let persisted=true;
     try{localStorage.setItem('spisal_groq_api_key',key);}catch(_){persisted=false;}
-    $('groqState').textContent='CONNECTED';
+    $('groqState').textContent='CONNECTED · '+data.models.length+' MODELS';
     $('cloudState').textContent='GROQ ONLINE';
     $('cloudState').style.color='var(--accent)';
-    toast(persisted?'Groq подключён. Ключ сохранён в браузере этого телефона.':'Groq подключён до закрытия страницы; браузер не разрешил постоянное сохранение ключа.');
+    const chosen=[config.chatModel,config.visionModel,config.transcriptionModel];
+    const missing=chosen.filter(model=>!data.models.includes(model));
+    const note=missing.length?' Не найдена модель: '+missing.join(', ')+'. Выбери доступную из подсказок.':' Все выбранные модели есть в списке.';
+    toast((persisted?'Настройки и ключ сохранены в этом браузере.':'Настройки применены до закрытия страницы.')+note);
     lastCloudCheck=0;
   }catch(error){
     $('groqState').textContent=/Groq API 401:|Groq API 403:/i.test(error.message)?'KEY REJECTED':'CONNECTION ERROR';
@@ -167,7 +265,7 @@ $('clearGroq').addEventListener('click',()=>{
   $('groqState').textContent='KEY REMOVED';
   $('cloudState').textContent='GROQ KEY REQUIRED';
   $('cloudState').style.color='var(--muted)';
-  toast('Ключ удалён из браузера этого телефона.');
+  toast('Ключ удалён из браузера этого телефона. Настройки моделей сохранены.');
 });
 function escText(value){return String(value||'').trim();}
 async function localPost(path,body,contentType){
@@ -221,7 +319,8 @@ function networkErrorText(error){
 async function askAI(message,photo){
   if(!groqKey()){toast('Сначала добавь и проверь Groq API-ключ в настройках выше.');return;}
   const button=$('ask');button.disabled=true;
-  toast(photo?'Qwen 3.8 анализирует фотографию…':'Отправляю вопрос в Groq…');
+  const activeConfig=readGroqConfig();
+  toast(photo?'Модель '+activeConfig.visionModel+' анализирует фотографию…':'Отправляю запрос в '+activeConfig.chatModel+'…');
   try{
     let response;
     try{
@@ -229,7 +328,7 @@ async function askAI(message,photo){
         method:'POST',
         headers:{'Content-Type':'application/json','x-groq-api-key':groqKey()},
         cache:'no-store',
-        body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8)})
+        body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8),config:activeConfig})
       });
     }catch(error){throw new Error(networkErrorText(error));}
     const data=await response.json().catch(()=>({}));
@@ -304,7 +403,9 @@ async function transcribePhoneAudio(blob){
     toast('Распознаю голос…');
     let response;
     try{
-      response=await fetch(WORKER+'/api/spisal/transcribe',{
+      const audioConfig=readGroqConfig();
+      const audioQuery=new URLSearchParams({baseUrl:audioConfig.baseUrl,model:audioConfig.transcriptionModel});
+      response=await fetch(WORKER+'/api/spisal/transcribe?'+audioQuery.toString(),{
         method:'POST',headers:{'Content-Type':'audio/wav','x-groq-api-key':groqKey()},cache:'no-store',body:wav
       });
     }catch(error){throw new Error(networkErrorText(error));}
@@ -404,7 +505,7 @@ async function refreshStatus(){
 }
 async function checkCloud(){
   const now=Date.now();
-  if(now-lastCloudCheck<15000)return;
+  if(now-lastCloudCheck<60000)return;
   lastCloudCheck=now;
   const key=groqKey();
   if(!key){
@@ -414,18 +515,14 @@ async function checkCloud(){
     return;
   }
   try{
-    const response=await fetch(WORKER+'/api/spisal/status',{
-      headers:{'x-groq-api-key':key},cache:'no-store'
-    });
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||'Groq API key check failed');
+    const data=await verifyGroqKey(key,readGroqConfig());
     $('cloudState').textContent='GROQ ONLINE';
     $('cloudState').style.color='var(--accent)';
-    $('groqState').textContent='CONNECTED';
+    $('groqState').textContent='CONNECTED · '+data.models.length;
   }catch(error){
     $('cloudState').textContent='GROQ ERROR';
     $('cloudState').style.color='#ff7777';
-    $('groqState').textContent='CHECK KEY';
+    $('groqState').textContent=String(error.message||'CHECK FAILED').slice(0,42);
   }
 }
 refreshStatus();
