@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.3.0
+# CHEATLAB Mac OS 2.4.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -76,23 +76,26 @@ The learning flow keeps the RMT receiver active for up to 30 seconds. Short nois
 The raw signal is saved in LittleFS and replayed using the selected 36, 38, 40, or 56 kHz carrier. The original remote must use infrared; Bluetooth and RF remotes are not supported. Physical reception range and compatibility still need to be verified on the device and television.
 
 
-## PocketTube: YouTube на экране M5StickS3
+## PocketTube Web: браузерная передача видео
 
-Mac OS 2.3.0 adds a YouTube video-relay app for the StickS3.
+Mac OS 2.4.0 adds a browser-only video relay endpoint for the CHEATLAB PocketTube page.
 
-- The Android companion app is in `apps/pockettube-bridge`.
-- YouTube is played in the official embedded player inside the phone app.
-- Android captures only the player area, scales it to 240×135, and sends JPEG frames over local Wi-Fi.
-- The Stick decodes each frame directly to the LCD. It does not write video frames or a complete video file to Flash.
-- The phone bridge sends at a target of about 6 frames per second and does not queue frames while an earlier frame is being transferred.
-- The Stick accepts JPEG frames up to 48 KiB and releases each request buffer after drawing.
+- Open `https://cheatlab.fun/pockettube.html` in a supported desktop browser.
+- The web page plays the official YouTube embedded player and can request permission to capture the current browser tab through the Screen Capture API.
+- Captured frames are downscaled to 240×135 and sent as JPEG over the local Wi-Fi network.
+- The Stick decodes each JPEG directly to the LCD. It does not save video frames or the full video to Flash.
+- The sender allows only one upload at a time; while a frame is in flight, it does not queue additional frames.
+- The firmware accepts JPEG frames up to 48 KiB.
+- Cross-origin requests are restricted to the official CHEATLAB web origins and use CORS preflight for the image upload.
 
 ### Setup
 
-1. Flash the Mac OS 2.3.0 firmware.
-2. Connect the phone to the Stick access point and keep mobile data enabled, or connect both devices to the same Wi-Fi router.
-3. Install the PocketTube Bridge APK from the GitHub Actions artifact.
-4. Enter the Stick address (the access-point default is `192.168.4.1`), paste a YouTube link, and load it.
-5. Start the video in the embedded player, then tap **НА СТИК**.
+1. Flash CHEATLAB Mac OS 2.4.0.
+2. Connect the phone or computer to the Stick access point. On a phone, keep mobile data enabled for YouTube, or connect both devices to the same Wi-Fi router.
+3. Open the PocketTube page on CHEATLAB, enter the Stick address (the access-point default is `http://192.168.4.1`), and press **Подключить**.
+4. Paste a YouTube link, press **Загрузить**, and start playback in the embedded player.
+5. Press **Начать трансляцию** and choose the current CHEATLAB tab in the browser's sharing dialog.
 
-The embedded player runs on the phone; the Stick is a low-resolution remote display. Audio stays on the phone. Some videos disallow embedding, and Android may block capture of protected video surfaces. Those cases cannot be mirrored by this bridge. This is not a full YouTube browser running on the ESP32.
+### Browser limitations
+
+This is a web-only bridge; no APK or browser extension is required. The Screen Capture API requires HTTPS and fresh user permission for each capture session. Current Chrome and Firefox on Android do not expose `getDisplayMedia()`, so an Android phone browser can open the web interface and player but cannot relay YouTube video frames to the Stick. Use a compatible desktop browser for screen capture. Some YouTube videos disallow embedding, and protected video surfaces may not be capturable. Audio remains with the YouTube player on the source device.
