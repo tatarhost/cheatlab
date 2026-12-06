@@ -88,7 +88,7 @@ Mac OS 2.5.0 supports PocketTube Web at `https://cheatlab.fun/pockettube.html`. 
 
 ### Recommended network setup — do not leave the PC on the Stick access point
 
-1. For the one-time setup, open the Stick's local panel at `http://192.168.4.1` from a phone or computer connected to `MACOS-STICK`.
+1. For the one-time setup, use a phone (not the PC): connect the phone to `MACOS-STICK` and open the Stick's local panel at `http://192.168.4.1`.
 2. In **Wi-Fi / Домашняя сеть**, enter the SSID and password of the same home router that your PC uses.
 3. Wait until the device reports that it is connected. Note the **STA IP** displayed in the Wi-Fi panel or on the Stick LCD.
 4. Reconnect the PC to its normal home Wi-Fi. Do not use `MACOS-STICK` for everyday operation: the ESP32 shares one radio channel between its AP and station connection, so the setup access point can change channel as it joins the router and clients may be disconnected.
