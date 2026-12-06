@@ -1153,6 +1153,8 @@ static String stateJson() {
   s += "\"staSsid\":\"" + escJson(WiFi.status() == WL_CONNECTED ? WiFi.SSID() : String("")) + "\",";
   s += "\"staIp\":\"" + WiFi.localIP().toString() + "\",";
   s += "\"rssi\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",";
+  s += "\"wifiProfiles\":" + String(wifiProfileCount) + ",";
+  s += "\"mouseEnabled\":" + String(mouseMode ? "true" : "false") + ",";
   s += "\"networks\":" + String(max(0, networkCount)) + ",";
   s += "\"irSaved\":" + String(irSavedCount()) + ",";
   s += "\"sdReady\":" + String(sdReady ? "true" : "false") + ",";
@@ -1857,26 +1859,40 @@ void setup() {
 
 void loop() {
   M5.update();
+  updateMouseMotion();
   processIrEvents();
   portalDns.processNextRequest();
   server.handleClient();
+  serviceWifiProfiles();
   runScriptStep();
-  if (M5.BtnA.wasPressed()) {
-    currentApp = (currentApp + 1) % APP_COUNT;
-    if (currentApp != APP_YOUTUBE) {
-      videoRelayEnabled = false;
-      videoReceiving = false;
+  const bool btnA = M5.BtnA.wasPressed();
+  const bool btnB = M5.BtnB.wasPressed();
+  if (mouseMode) {
+    if (btnA) ++mouseLeftClicks;   // Blue/front button = left mouse click.
+    if (btnB) ++mouseRightClicks; // Other button = right mouse click.
+  } else {
+    if (btnA) {
+      currentApp = (currentApp + 1) % APP_COUNT;
+      if (currentApp != APP_YOUTUBE) {
+        videoRelayEnabled = false;
+        videoReceiving = false;
+      }
+      drawScreen();
     }
-    drawScreen();
-  }
-  if (M5.BtnB.wasPressed()) {
-    if (currentApp == APP_WIFI) scanWifi();
-    else if (currentApp == APP_YOUTUBE) { videoRelayEnabled = false; videoReceiving = false; }
-    else if (currentApp == APP_NOTES) { noteText = "Hello from M5StickS3"; prefs.putString("note", noteText); }
-    else if (currentApp == APP_CLOCK) timerActive = false;
-    else if (currentApp == APP_APPS) scriptRunning = false;
-    lastAction = String("Selected ") + APP_NAMES[currentApp];
-    drawScreen();
+    if (btnB) {
+      if (currentApp == APP_WIFI) scanWifi();
+      else if (currentApp == APP_YOUTUBE) { videoRelayEnabled = false; videoReceiving = false; }
+      else if (currentApp == APP_NOTES) { noteText = "Hello from M5StickS3"; prefs.putString("note", noteText); }
+      else if (currentApp == APP_CLOCK) timerActive = false;
+      else if (currentApp == APP_APPS) scriptRunning = false;
+      else if (currentApp == APP_MOUSE) {
+        mouseMode = true;
+        mouseLastSampleUs = micros();
+        lastAction = "Air Mouse enabled";
+      }
+      lastAction = String("Selected ") + APP_NAMES[currentApp];
+      drawScreen();
+    }
   }
   if (timerActive && (int32_t)(millis() - timerDeadlineMs) >= 0) {
     timerActive = false;
@@ -1884,7 +1900,7 @@ void loop() {
   }
   if (millis() - lastDraw > 1000) {
     lastDraw = millis();
-    if (currentApp == APP_CLOCK || currentApp == APP_WIFI || currentApp == APP_TV || currentApp == APP_YOUTUBE) {
+    if (currentApp == APP_CLOCK || currentApp == APP_WIFI || currentApp == APP_TV || currentApp == APP_YOUTUBE || currentApp == APP_MOUSE) {
       if (currentApp == APP_YOUTUBE && videoReceiving && millis() - videoLastFrameMs > 1800) {
         videoReceiving = false;
         lastAction = "Waiting for next YouTube frame";
