@@ -624,6 +624,8 @@ static void handleWifiForget() {
   server.send(200, "application/json", "{\"ok\":true}");
 }
 
+static void addCorsHeaders();
+
 static void startMicCapture() {
   if (micActive) return;
   micPcm.clear();
@@ -806,6 +808,8 @@ static void handleStatus() {
   json += ",\"ssid\":\"SPISAL-OS\"";
   json += ",\"staConnected\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false");
   json += ",\"upstreamIp\":\"" + WiFi.localIP().toString() + "\"";
+  json += ",\"wifiProfiles\":" + String(wifiProfileCount);
+  json += ",\"mouseEnabled\":" + String(mouseMode ? "true" : "false");
   json += ",\"micActive\":" + String(micActive ? "true" : "false");
   json += ",\"micReady\":" + String(micClipReady ? "true" : "false");
   json += ",\"micSamples\":" + String(micPcm.size()) + "}";
@@ -912,8 +916,7 @@ void setup() {
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   settingsStore.begin("spisal-os", false);
-  upstreamSsid = settingsStore.getString("up_ssid", "");
-  upstreamPassword = settingsStore.getString("up_pass", "");
+  loadWifiProfiles();
   bootStep("STARTING WI-FI", "Preparing access point", 38);
 
   const bool configOk = WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);
@@ -926,9 +929,10 @@ void setup() {
     portalDns.start(53, "*", AP_IP);
     Serial.println("[SPISAL] captive portal DNS started");
   }
-  if (upstreamSsid.length()) {
-    Serial.printf("[SPISAL] saved uplink found: %s\n", upstreamSsid.c_str());
-    WiFi.begin(upstreamSsid.c_str(), upstreamPassword.c_str());
+  if (wifiProfileCount) {
+    wifiProfileIndex = -1;
+    wifiRetryAt = millis() + 1000;
+    serviceWifiProfiles();
   }
   bootStep("WI-FI INITIALIZED",
            wifiReady ? "Access point is ready" : "Access point start failed",
@@ -945,6 +949,12 @@ void setup() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/wifi", HTTP_POST, handleWifiConfig);
   server.on("/api/wifi/clear", HTTP_POST, handleWifiClear);
+  server.on("/api/wifi/profiles", HTTP_GET, handleWifiProfiles);
+  server.on("/api/wifi/forget", HTTP_POST, handleWifiForget);
+  server.on("/api/update/check", HTTP_GET, handleOtaCheck);
+  server.on("/api/update/install", HTTP_POST, handleOtaInstall);
+  server.on("/api/mouse/enable", HTTP_POST, handleMouseEnable);
+  server.on("/api/mouse/state", HTTP_GET, handleMouseState);
   server.on("/api/mic/toggle", HTTP_POST, handleMicToggle);
   server.on("/api/mic/clip", HTTP_GET, handleMicClip);
   server.on("/api/text", HTTP_POST, handleText);
@@ -954,6 +964,7 @@ void setup() {
   server.onNotFound(handleNotFound);
   server.begin();
   serverReady = true;
+  CheatLabOtaManager::markCurrentImageValid();
   Serial.println("[SPISAL] HTTP server started");
 
   bootStep("STARTING WEB PANEL", "HTTP server is ready", 94);
@@ -972,6 +983,8 @@ void setup() {
 
 void loop() {
   M5.update();
+  updateMouseMotion();
+  serviceWifiProfiles();
 
   // NTP has no blocking wait; the clock becomes valid after the Wi-Fi uplink is online.
   if (WiFi.status() == WL_CONNECTED && !ntpClockConfigured) {
