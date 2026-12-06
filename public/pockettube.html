@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080a0c">
+  <meta name="theme-color" content="#08090a">
   <title>PocketTube — CHEATLAB</title>
   <script>
     document.write('<base href="' +
@@ -11,119 +11,134 @@
       '">');
   </script>
   <style>
+    :root{color-scheme:dark;--bg:#08090a;--panel:#101214;--line:#303438;--muted:#9ba2a8;--white:#f5f6f7;--good:#a8e2bb;--warn:#f0d7a2}
     *{box-sizing:border-box}
-    body{margin:0;background:#080a0c;color:#f4f6f7;font:14px system-ui,sans-serif}
-    main{max-width:980px;margin:0 auto;padding:18px 16px 40px}
-    a{color:inherit}
-    .pt-top{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:1px solid #30373d;padding:4px 0 16px}
-    .pt-top a{text-decoration:none;font:700 10px ui-monospace,monospace;letter-spacing:1px}
-    .pt-kicker{font:700 10px ui-monospace,monospace;letter-spacing:2px;color:#aab2b8}
-    h1{font-size:clamp(34px,6vw,58px);letter-spacing:-2px;line-height:1;margin:20px 0 8px}
-    .pt-lead{margin:0 0 18px;color:#929ba2;font-size:14px}
-    .pt-panel{background:#101316;border:1px solid #333a40;padding:16px;margin:12px 0}
-    .pt-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #252b30;font:700 10px ui-monospace,monospace;letter-spacing:1.2px;color:#aeb6bc}
-    .pt-panel-head strong{color:#f4f6f7;font-size:10px}
-    label{display:block;font:600 11px ui-monospace,monospace;color:#aab2b8;margin:5px 0}
-    input{min-width:0;width:100%;background:#080b0e;border:1px solid #454d54;color:#fff;padding:12px;font:13px ui-monospace,monospace;outline:none}
-    input:focus{border-color:#f4f6f7}
-    button{border:1px solid #e8ecef;background:#e8ecef;color:#090b0d;padding:12px 15px;font:800 10px ui-monospace,monospace;letter-spacing:.7px;cursor:pointer;white-space:nowrap}
+    body{margin:0;background:var(--bg);color:var(--white);font:14px/1.5 system-ui,sans-serif}
+    main{max-width:900px;margin:0 auto;padding:16px 18px 48px}
+    a{color:inherit;text-decoration:none}
+    button,input{font:inherit;border-radius:0}
+    button{min-height:44px;padding:0 18px;border:1px solid var(--white);background:var(--white);color:#08090a;font:800 11px ui-monospace,monospace;letter-spacing:.7px;cursor:pointer}
     button:disabled{opacity:.35;cursor:not-allowed}
-    .pt-row{display:flex;gap:8px;align-items:stretch}
-    .pt-row input{flex:1}
-    .pt-help{color:#929ba2;font-size:12px;line-height:1.6;margin:10px 0 0}
-    .pt-message{font:12px/1.5 ui-monospace,monospace;color:#e3e7ea;margin-top:12px;min-height:18px;overflow-wrap:anywhere}
-    .pt-stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid #30373d;margin-top:14px;overflow:hidden}
-    .pt-stage iframe{border:0;width:100%;height:100%;position:absolute;inset:0}
-    .pt-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;color:#929ba2;font:700 10px ui-monospace,monospace;letter-spacing:1px}
-    .pt-placeholder small{font:11px system-ui;letter-spacing:0}
-    .pt-play{font-size:32px;color:#f4f6f7}
-    .pt-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #30373d;margin:12px 0}
-    .pt-stats div{padding:12px;border-right:1px solid #30373d;min-width:0}
-    .pt-stats div:last-child{border:0}
-    .pt-stats small{display:block;font:9px ui-monospace,monospace;color:#929ba2;letter-spacing:.7px}
-    .pt-stats strong{display:block;font:700 23px ui-monospace,monospace;margin-top:5px;overflow-wrap:anywhere}
-    .pt-actions{display:flex;gap:8px;flex-wrap:wrap}
-    .pt-actions button{flex:1;min-width:150px}
-    .pt-compat{font-size:12px;line-height:1.6;color:#f0d7a2;background:#211b11;border-left:3px solid #b68b3b;padding:10px 12px;margin-top:12px}
-    .pt-compat.ok{color:#c6ead4;background:#101d16;border-color:#50936a}
-    .pt-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#77818a;font:9px ui-monospace,monospace;letter-spacing:.7px;padding:12px 0}
+    input{min-width:0;width:100%;height:44px;padding:0 12px;border:1px solid #454b50;background:#080a0b;color:var(--white);outline:none;font:13px ui-monospace,monospace}
+    input:focus{border-color:var(--white)}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0 15px;border-bottom:1px solid var(--line);font:700 10px ui-monospace,monospace;letter-spacing:1px}
+    .brand{display:flex;align-items:center;gap:9px}
+    .brand-mark{display:grid;place-items:center;width:26px;height:26px;background:#fff;color:#000;font-weight:900}
+    .version{color:var(--muted)}
+    .hero{padding:30px 0 22px}
+    .eyebrow{font:700 10px ui-monospace,monospace;letter-spacing:2px;color:#aab1b7}
+    h1{font-size:clamp(42px,8vw,72px);line-height:.98;letter-spacing:-3px;margin:12px 0 12px}
+    .lead{max-width:620px;margin:0;color:#aeb5bb;font-size:15px}
+    .panel{border:1px solid var(--line);background:var(--panel);margin:14px 0;padding:17px}
+    .panel-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #292d31}
+    .step{font:700 10px ui-monospace,monospace;letter-spacing:1.3px;color:#aeb5bb}
+    .state{font:800 10px ui-monospace,monospace;letter-spacing:.7px;color:var(--muted);text-align:right}
+    .state.good{color:var(--good)}
+    label{display:block;color:#aeb5bb;font:700 10px ui-monospace,monospace;letter-spacing:.8px;margin:10px 0 6px}
+    .row{display:flex;gap:8px}
+    .row input{flex:1}
+    .message{min-height:20px;margin-top:12px;color:#dce1e5;font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+    .callout{display:grid;grid-template-columns:24px 1fr;gap:10px;padding:13px;border:1px solid #5b4b2b;background:#1a160f;color:var(--warn);font-size:12px;line-height:1.55;margin-top:14px}
+    .callout strong{color:#fff}
+    .howto{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
+    .howto div{background:#0b0d0e;padding:12px}
+    .howto b{display:block;font:800 10px ui-monospace,monospace;margin-bottom:5px}
+    .howto span{display:block;color:var(--muted);font-size:11px;line-height:1.5}
+    .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid #353a3e;overflow:hidden}
+    .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+    .placeholder{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;color:#aeb5bb;text-align:center;font:700 10px ui-monospace,monospace;letter-spacing:1px}
+    .play{font-size:34px;color:#fff}
+    .placeholder small{font:12px system-ui;letter-spacing:0;color:var(--muted)}
+    .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);margin:12px 0}
+    .stats div{padding:12px;border-right:1px solid var(--line);min-width:0}
+    .stats div:last-child{border:0}
+    .stats small{display:block;color:var(--muted);font:9px ui-monospace,monospace;letter-spacing:.6px}
+    .stats strong{display:block;font:800 23px ui-monospace,monospace;margin-top:5px;overflow-wrap:anywhere}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .actions button{flex:1;min-width:160px}
+    #pt-stop{background:#171a1c;color:#fff;border-color:#53595e}
+    .help{margin:10px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
+    .compat{padding:12px;border:1px solid #594d30;background:#17140e;color:var(--warn);font-size:12px;line-height:1.6;margin-top:14px}
+    .compat.good{border-color:#335b42;background:#0d1811;color:var(--good)}
+    footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:17px;color:#778087;font:9px ui-monospace,monospace;letter-spacing:.7px}
     #pt-capture-source{position:fixed;left:-10000px;top:-10000px;width:240px;height:135px;opacity:.001;pointer-events:none}
-    .pt-stop-floating{position:fixed;z-index:2147483647;top:12px;right:12px;background:#ffeded;color:#6b1010;border-color:#ffeded;padding:8px 10px}
-    body.pt-broadcasting{overflow:hidden}
-    body.pt-broadcasting main{position:fixed;inset:0;z-index:2147483000;max-width:none;margin:0;padding:0;background:#000}
-    body.pt-broadcasting .pt-top,body.pt-broadcasting #pt-hero,body.pt-broadcasting #pt-device,body.pt-broadcasting #pt-relay,body.pt-broadcasting .pt-footer{display:none!important}
-    body.pt-broadcasting #pt-player-panel{position:fixed;inset:0;margin:0;padding:0;border:0;background:#000}
-    body.pt-broadcasting #pt-player-panel .pt-panel-head,body.pt-broadcasting #pt-player-panel label,body.pt-broadcasting #pt-player-panel .pt-row,body.pt-broadcasting #pt-player-panel .pt-help{display:none!important}
-    body.pt-broadcasting #pt-stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;margin:0;border:0}
-    body.pt-broadcasting #pt-stage iframe{width:100%;height:100%}
-    @media(max-width:620px){main{padding:12px 12px 30px}.pt-panel{padding:12px}.pt-row{flex-direction:column}.pt-row button{min-height:42px}.pt-stats div{padding:9px}.pt-stats strong{font-size:18px}.pt-footer{font-size:8px}}
+    .floating-stop{position:fixed;z-index:2147483647;top:12px;right:12px;min-height:36px;padding:0 12px;background:#fff;color:#000;border:1px solid #fff}
+    body.broadcasting{overflow:hidden}
+    body.broadcasting main{position:fixed;inset:0;z-index:2147483000;max-width:none;padding:0;background:#000}
+    body.broadcasting .top,body.broadcasting .hero,body.broadcasting #pt-connection,body.broadcasting #pt-relay,body.broadcasting footer{display:none!important}
+    body.broadcasting #pt-player-panel{position:fixed;inset:0;margin:0;padding:0;border:0;background:#000}
+    body.broadcasting #pt-player-panel .panel-head,body.broadcasting #pt-player-panel label,body.broadcasting #pt-player-panel .row,body.broadcasting #pt-player-panel .help{display:none!important}
+    body.broadcasting #pt-stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;margin:0;border:0}
+    body.broadcasting #pt-stage iframe{width:100%;height:100%}
+    @media(max-width:620px){main{padding:12px 12px 30px}.hero{padding:24px 0 16px}h1{letter-spacing:-2px}.panel{padding:12px}.row{flex-direction:column}.row button{width:100%}.howto{grid-template-columns:1fr}.stats div{padding:9px}.stats strong{font-size:18px}.top{align-items:flex-start}}
   </style>
-  <script src="pockettube.js?v=1" defer></script>
+  <script src="pockettube.js?v=2" defer></script>
 </head>
 <body>
   <main>
-    <div class="pt-top">
-      <a href="./">← CHEATLAB</a>
-      <span class="pt-kicker">M5STICKS3 / MAC OS 2.4.0</span>
+    <div class="top">
+      <a class="brand" href="./"><span class="brand-mark">C</span><span>CHEATLAB / POCKETTUBE</span></a>
+      <span class="version">MAC OS 2.5.0 · WEB</span>
     </div>
 
-    <header id="pt-hero">
-      <div class="pt-kicker">CHEATLAB / WEB VIDEO RELAY</div>
+    <header class="hero">
+      <div class="eyebrow">M5STICKS3 / LIVE VIDEO RELAY</div>
       <h1>PocketTube</h1>
-      <p class="pt-lead">YouTube → M5StickS3. Только браузер, без APK и расширений.</p>
+      <p class="lead">Запускай YouTube на компьютере и выводи изображение на маленький экран M5StickS3. Без APK, без расширений и без сохранения видео на стике.</p>
     </header>
 
-    <section class="pt-panel" id="pt-device">
-      <div class="pt-panel-head"><span>01 / ПОДКЛЮЧЕНИЕ</span><strong id="pt-device-state">НЕ ПОДКЛЮЧЕНО</strong></div>
-      <label for="pt-device-address">Адрес M5StickS3</label>
-      <div class="pt-row">
-        <input id="pt-device-address" type="url" value="http://192.168.4.1" autocomplete="url" spellcheck="false">
+    <section class="panel" id="pt-connection">
+      <div class="panel-head"><span class="step">01 / СЕТЬ И УСТРОЙСТВО</span><strong id="pt-device-state" class="state">НЕ ПОДКЛЮЧЕНО</strong></div>
+      <label for="pt-device-address">ЛОКАЛЬНЫЙ IP СТИКА В ДОМАШНЕЙ СЕТИ</label>
+      <div class="row">
+        <input id="pt-device-address" type="text" inputmode="url" placeholder="Например, 192.168.1.120" autocomplete="off" spellcheck="false">
         <button id="pt-connect" type="button">ПОДКЛЮЧИТЬ</button>
       </div>
-      <p class="pt-help">Подключи телефон или компьютер к Wi‑Fi стика. Для интернета на телефоне оставь мобильные данные включёнными. Также можно подключить оба устройства к одному роутеру и указать IP стика.</p>
-      <div id="pt-device-message" class="pt-message" role="status">Нажми «Подключить» для проверки соединения.</div>
+      <div id="pt-device-message" class="message" role="status">Введите IP-адрес, который показала панель Wi-Fi стика.</div>
+      <div class="callout">
+        <span>!</span>
+        <div><strong>Не подключай ПК к MACOS-STICK для обычной работы.</strong> Подключи стик к домашнему роутеру, а ПК оставь в этой же домашней сети. Тогда интернет на ПК не пропадает.</div>
+      </div>
+      <div class="howto">
+        <div><b>1 · НАСТРОЙ ОДИН РАЗ</b><span>Временно открой панель стика по 192.168.4.1 и введи домашний Wi-Fi.</span></div>
+        <div><b>2 · ВЕРНИ ПК В РОУТЕР</b><span>После подключения стика отключись от MACOS-STICK и верни ПК в обычную Wi-Fi сеть.</span></div>
+        <div><b>3 · ВВЕДИ IP</b><span>Возьми STA IP из панели стика и подключись здесь. Разреши сайту доступ к локальной сети.</span></div>
+      </div>
     </section>
 
-    <section class="pt-panel" id="pt-player-panel">
-      <div class="pt-panel-head"><span>02 / YOUTUBE PLAYER</span><strong id="pt-player-state">ОЖИДАНИЕ</strong></div>
-      <label for="pt-youtube-link">Ссылка на YouTube</label>
-      <div class="pt-row">
+    <section class="panel" id="pt-player-panel">
+      <div class="panel-head"><span class="step">02 / YOUTUBE</span><strong id="pt-player-state" class="state">ОЖИДАНИЕ</strong></div>
+      <label for="pt-youtube-link">ССЫЛКА НА ВИДЕО</label>
+      <div class="row">
         <input id="pt-youtube-link" type="url" placeholder="https://youtube.com/watch?v=…" autocomplete="url" spellcheck="false">
-        <button id="pt-load" type="button">ЗАГРУЗИТЬ</button>
+        <button id="pt-load" type="button">ОТКРЫТЬ ВИДЕО</button>
       </div>
-      <div class="pt-stage" id="pt-stage">
-        <div id="pt-player-placeholder" class="pt-placeholder">
-          <span class="pt-play">▶</span>
-          <strong>ВИДЕО ЕЩЁ НЕ ВЫБРАНО</strong>
-          <small>Вставь ссылку YouTube выше</small>
-        </div>
+      <div class="stage" id="pt-stage">
+        <div id="pt-player-placeholder" class="placeholder"><span class="play">▶</span><strong>ВИДЕО НЕ ВЫБРАНО</strong><small>Вставь ссылку YouTube выше</small></div>
         <iframe id="pt-player" title="YouTube player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe>
       </div>
-      <p class="pt-help">Сначала запусти воспроизведение в плеере. Некоторые ролики запрещают встраивание и не откроются здесь.</p>
+      <p class="help">Запусти воспроизведение в этом плеере до начала трансляции. Ролики, для которых запрещено встраивание, могут не открыться.</p>
     </section>
 
-    <section class="pt-panel" id="pt-relay">
-      <div class="pt-panel-head"><span>03 / ПЕРЕДАЧА НА СТИК</span><strong id="pt-relay-state">STOPPED</strong></div>
-      <div class="pt-stats">
+    <section class="panel" id="pt-relay">
+      <div class="panel-head"><span class="step">03 / ВЫВОД НА M5STICKS3</span><strong id="pt-relay-state" class="state">STOPPED</strong></div>
+      <div class="stats">
         <div><small>FPS</small><strong id="pt-fps">0</strong></div>
-        <div><small>ОТПРАВЛЕНО КАДРОВ</small><strong id="pt-frames">0</strong></div>
-        <div><small>РАЗМЕР КАДРА</small><strong>240 × 135</strong></div>
+        <div><small>КАДРЫ</small><strong id="pt-frames">0</strong></div>
+        <div><small>РАЗМЕР</small><strong>240×135</strong></div>
       </div>
-      <div class="pt-actions">
+      <div class="actions">
         <button id="pt-start" type="button">НАЧАТЬ ТРАНСЛЯЦИЮ</button>
         <button id="pt-stop" type="button" disabled>ОСТАНОВИТЬ</button>
       </div>
-      <div id="pt-relay-message" class="pt-message" role="status">Подключи стик и загрузи ролик, затем начинай трансляцию.</div>
-      <div id="pt-compatibility" class="pt-compat" role="note"></div>
+      <div id="pt-relay-message" class="message" role="status">Подключи устройство и открой видео, затем запускай трансляцию.</div>
+      <div id="pt-compatibility" class="compat" role="note"></div>
     </section>
 
-    <div class="pt-footer">
-      <span>NO APK · NO EXTENSION · NO VIDEO FILE SAVED</span>
-      <span>ЦЕЛЬ: ДО 6 КАДРОВ/СЕК</span>
-    </div>
+    <footer><span>WEB ONLY · NO APK · NO VIDEO FILE SAVED</span><span>UP TO 6 FPS · SINGLE FRAME BUFFER</span></footer>
     <video id="pt-capture-source" muted playsinline></video>
     <canvas id="pt-capture-canvas" width="240" height="135" hidden></canvas>
-    <button id="pt-stop-floating" class="pt-stop-floating" type="button" hidden>■ STOP</button>
+    <button id="pt-stop-floating" class="floating-stop" type="button" hidden>■ STOP</button>
   </main>
 </body>
 </html>
