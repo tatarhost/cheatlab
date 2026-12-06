@@ -222,7 +222,7 @@ jobs:
           from pathlib import Path
 
           source = Path("firmware/mac-os/src/main.cpp").read_text(encoding="utf-8")
-          page = re.search(r'static const char PAGE\[\] PROGMEM = R"HTML\\((.*?)\\)HTML";', source, re.S)
+          page = re.search(r'static const char PAGE\[\] PROGMEM = R"HTML\((.*?)\)HTML";', source, re.S)
           if not page:
               raise SystemExit("Could not extract Mac OS web panel")
           script = re.search(r"<script>\s*(.*?)\s*</script>", page.group(1), re.S)
