@@ -30,6 +30,8 @@ String upstreamPassword;
 bool upstreamReady = false;
 bool natEnabled = false;
 
+static void addCorsHeaders();
+
 static constexpr uint8_t WIFI_PROFILE_LIMIT = 5;
 static String wifiProfileSsids[WIFI_PROFILE_LIMIT];
 static String wifiProfilePasswords[WIFI_PROFILE_LIMIT];
@@ -644,7 +646,7 @@ static void handleWifiForget() {
   server.send(200, "application/json", "{\"ok\":true}");
 }
 
-static void addCorsHeaders();
+
 
 static void startMicCapture() {
   if (micActive) return;
