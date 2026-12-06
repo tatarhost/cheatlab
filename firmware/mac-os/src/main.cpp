@@ -170,7 +170,7 @@ static void handleAppSave() {
   if (written != code.length()) { server.send(500, "application/json", "{\"ok\":false,\"error\":\"write failed\"}"); return; }
   prefs.putString(appNameKey((uint8_t)id).c_str(), name);
   lastAction = String("Saved app: ") + name;
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.send(200, "application/json", "{\"ok\":true,\"id\":" + String(id) + "}");
 }
 static void handleAppRun() {
   int id = server.arg("id").toInt();
@@ -506,6 +506,7 @@ WAIT 1000
 COLOR WHITE
 PRINT "App is running"
 </textarea>
+<div class="row"><input id="importFile" type="file" accept=".ss,.txt,text/plain" aria-label="Открыть файл StickScript"><button onclick="exportApp()">Скачать .ss</button></div>
 <div class="row"><button onclick="saveApp()">Сохранить</button><button onclick="runApp()">Запустить</button></div><div class="row"><button onclick="stopApp()">Остановить приложение</button><button onclick="deleteApp()">Удалить приложение</button></div>
 <div class="codehelp">Команды StickScript:
 PRINT "текст"       вывести текст
@@ -541,6 +542,8 @@ async function disconnectWifi(){try{await post('/api/wifi/disconnect',{});$('msg
 async function loadApps(){try{const d=await(await fetch('/api/apps')).json();const items=d.items||[];const options=[...items.map(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.name;return o;})];$('appSelect').replaceChildren(...options);if(!items.length){const o=document.createElement('option');o.value='0';o.textContent='Новое приложение';$('appSelect').append(o);} $('fullApi').checked=!!d.fullApiAccess;}catch(e){$('appStatus').textContent='Не удалось загрузить список приложений.';}}
 async function loadApp(){const id=$('appSelect').value;try{const r=await fetch('/api/apps/code?id='+encodeURIComponent(id));if(!r.ok){$('appName').value='My App';return;}const d=await r.json();$('appName').value=d.name;$('code').value=d.code;}catch(e){$('appStatus').textContent=e.message;}}
 async function saveApp(){try{const d=await post('/api/apps/save',{id:$('appSelect').value,name:$('appName').value,code:$('code').value});$('appStatus').textContent='Приложение сохранено во Flash-память стика.';await loadApps();$('appSelect').value=d.id??$('appSelect').value;}catch(e){$('appStatus').textContent='Ошибка сохранения: '+e.message;}}
+function exportApp(){const blob=new Blob([$('code').value],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=($('appName').value||'app').replace(/[^a-z0-9_-]/gi,'_')+'.ss';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+$('importFile').addEventListener('change',async()=>{const f=$('importFile').files[0];if(!f)return;$('code').value=await f.text();$('appName').value=f.name.replace(/\.(ss|txt)$/i,'').slice(0,24);$('appStatus').textContent='Файл загружен в редактор. Нажми «Сохранить» для записи на стик.';});
 async function runApp(){try{await post('/api/apps/run',{id:$('appSelect').value});$('appStatus').textContent='Приложение запущено на стике.';refresh();}catch(e){$('appStatus').textContent='Ошибка запуска: '+e.message;}}
 async function stopApp(){try{await post('/api/apps/stop',{});$('appStatus').textContent='Приложение остановлено.';}catch(e){$('appStatus').textContent=e.message;}}
 async function deleteApp(){if(!confirm('Удалить приложение со стика?'))return;try{await post('/api/apps/delete',{id:$('appSelect').value});$('appStatus').textContent='Приложение удалено.';await loadApps();}catch(e){$('appStatus').textContent=e.message;}}
