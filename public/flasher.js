@@ -453,7 +453,7 @@ export async function viewFlasher({ $view, h, icon }) {
           throw new Error('Неверный образ или адрес записи: ожидался ' + expected.file + ' по ' + prettyAddress(expected.address) + '.');
         }
       }
-      if (!data.fullImage?.file || !/^[A-Za-z0-9._-]+\\.bin$/i.test(data.fullImage.file)) {
+      if (!data.fullImage?.file || !/^[A-Za-z0-9._-]+\.bin$/i.test(data.fullImage.file)) {
         throw new Error('В манифесте нет корректного полного BIN для скачивания.');
       }
       const previousBuild = manifest?.build || '';
