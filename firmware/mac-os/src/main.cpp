@@ -19,7 +19,7 @@ String noteText = "Welcome to Mac OS for M5StickS3.";
 String lastAction = "System ready";
 int networkCount = -1;
 uint32_t lastScan = 0;
-uint32_t timerEnd = 0;
+uint32_t timerDeadlineMs = 0;
 bool timerActive = false;
 uint32_t lastDraw = 0;
 
@@ -64,7 +64,7 @@ static String stateJson() {
   s += "\"rssi\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",";
   s += "\"networks\":" + String(max(0, networkCount)) + ",";
   s += "\"timerActive\":" + String(timerActive ? "true" : "false") + ",";
-  s += "\"timerSeconds\":" + String(timerActive && (int32_t)(timerEnd - millis()) > 0 ? (timerEnd - millis()) / 1000 : 0) + ",";
+  s += "\"timerSeconds\":" + String(timerActive && (int32_t)(timerDeadlineMs - millis()) > 0 ? (timerDeadlineMs - millis()) / 1000 : 0) + ",";
   s += "\"note\":\"" + escJson(noteText) + "\",";
   s += "\"lastAction\":\"" + escJson(lastAction) + "\"}";
   return s;
@@ -159,8 +159,8 @@ static void drawWindow() {
     case APP_CLOCK:
       M5.Display.printf("Uptime %lu sec", (unsigned long)(millis() / 1000));
       M5.Display.setCursor(x + 8, y + 38);
-      if (timerActive && (int32_t)(timerEnd - millis()) > 0)
-        M5.Display.printf("Timer: %lu sec", (unsigned long)((timerEnd - millis()) / 1000));
+      if (timerActive && (int32_t)(timerDeadlineMs - millis()) > 0)
+        M5.Display.printf("Timer: %lu sec", (unsigned long)((timerDeadlineMs - millis()) / 1000));
       else M5.Display.print("Timer is idle");
       break;
     case APP_SETTINGS:
@@ -212,7 +212,7 @@ static void handleNote() {
 static void handleTimer() {
   int seconds = constrain(server.arg("seconds").toInt(), 0, 3600);
   timerActive = seconds > 0;
-  timerEnd = millis() + (uint32_t)seconds * 1000;
+  timerDeadlineMs = millis() + (uint32_t)seconds * 1000;
   currentApp = APP_CLOCK;
   drawScreen();
   lastAction = seconds ? "Timer started" : "Timer stopped";
@@ -339,7 +339,7 @@ void loop() {
     lastAction = String("Selected ") + APP_NAMES[currentApp];
     drawScreen();
   }
-  if (timerActive && (int32_t)(millis() - timerEnd) >= 0) {
+  if (timerActive && (int32_t)(millis() - timerDeadlineMs) >= 0) {
     timerActive = false;
     lastAction = "Timer finished";
   }
