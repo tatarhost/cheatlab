@@ -41,8 +41,14 @@ class CheatLabOtaManager {
   }
 
   static bool validManifestUrl(const String& url) {
-    return url.startsWith("https://cheatlab.fun/firmware/mac-os/") ||
-           url.startsWith("https://cheatlab.fun/firmware/spisal-os/");
+    if (!url.startsWith("https://") || url.length() > 512 || url.indexOf('@') >= 0)
+      return false;
+    for (size_t i = 0; i < url.length(); ++i) {
+      const char c = url[i];
+      if (c <= 0x20 || c == '\\' || c == '"' || c == '<' || c == '>')
+        return false;
+    }
+    return true;
   }
 
  public:
