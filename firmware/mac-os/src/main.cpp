@@ -37,8 +37,9 @@ static constexpr uint8_t USER_APP_LIMIT = 6;
 static String appPath(uint8_t id) { return String("/app") + String(id) + ".ss"; }
 static String appNameKey(uint8_t id) { return String("appn") + String(id); }
 
+static String escJson(const String& in);
 static String jsonString(const String& value) {
-  return String("\\"") + escJson(value) + "\\"";
+  return String("\"") + escJson(value) + "\"";
 }
 static String readAppCode(uint8_t id) {
   File f = LittleFS.open(appPath(id), "r");
@@ -129,27 +130,29 @@ static void runScriptStep() {
 }
 
 static void handleApps() {
-  String out = "{\\"items\\":[";
+  String out = "{\"items\":[";
   bool first = true;
   for (uint8_t i = 0; i < USER_APP_LIMIT; ++i) {
-    if (!LittleFS.exists(appPath(i))) continue;
     if (!first) out += ",";
     first = false;
-    String name = prefs.getString(appNameKey(i).c_str(), String("App ") + String(i + 1));
-    out += "{\\"id\\":" + String(i) + ",\\"name\\":" + jsonString(name) + "}";
+    bool saved = LittleFS.exists(appPath(i));
+    String name = saved ? prefs.getString(appNameKey(i).c_str(), String("App ") + String(i + 1))
+                        : String("New app ") + String(i + 1);
+    out += "{\"id\":" + String(i) + ",\"name\":" + jsonString(name) +
+           ",\"saved\":" + String(saved ? "true" : "false") + "}";
   }
-  out += "],\\"fullApiAccess\\":" + String(fullApiAccess ? "true" : "false") + "}";
+  out += "],\"fullApiAccess\":" + String(fullApiAccess ? "true" : "false") + "}";
   server.send(200, "application/json; charset=utf-8", out);
 }
 static bool validAppId(int id) { return id >= 0 && id < USER_APP_LIMIT; }
 static void handleAppCode() {
   int id = server.arg("id").toInt();
   if (!validAppId(id) || !LittleFS.exists(appPath((uint8_t)id))) {
-    server.send(404, "application/json", "{\\"ok\\":false,\\"error\\":\\"app not found\\"}");
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"app not found\"}");
     return;
   }
   String name = prefs.getString(appNameKey((uint8_t)id).c_str(), String("App ") + String(id + 1));
-  String out = "{\\"id\\":" + String(id) + ",\\"name\\":" + jsonString(name) + ",\\"code\\":" + jsonString(readAppCode((uint8_t)id)) + "}";
+  String out = "{\"id\":" + String(id) + ",\"name\":" + jsonString(name) + ",\"code\":" + jsonString(readAppCode((uint8_t)id)) + "}";
   server.send(200, "application/json; charset=utf-8", out);
 }
 static void handleAppSave() {
@@ -157,22 +160,22 @@ static void handleAppSave() {
   String name = server.arg("name"), code = server.arg("code");
   name.trim();
   if (!validAppId(id) || !name.length() || name.length() > 24 || code.length() > 4096) {
-    server.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"invalid app, name or source too large\\"}");
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid app, name or source too large\"}");
     return;
   }
   File f = LittleFS.open(appPath((uint8_t)id), "w");
-  if (!f) { server.send(500, "application/json", "{\\"ok\\":false,\\"error\\":\\"storage unavailable\\"}"); return; }
+  if (!f) { server.send(500, "application/json", "{\"ok\":false,\"error\":\"storage unavailable\"}"); return; }
   size_t written = f.print(code);
   f.close();
-  if (written != code.length()) { server.send(500, "application/json", "{\\"ok\\":false,\\"error\\":\\"write failed\\"}"); return; }
+  if (written != code.length()) { server.send(500, "application/json", "{\"ok\":false,\"error\":\"write failed\"}"); return; }
   prefs.putString(appNameKey((uint8_t)id).c_str(), name);
   lastAction = String("Saved app: ") + name;
-  server.send(200, "application/json", "{\\"ok\\":true}");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 static void handleAppRun() {
   int id = server.arg("id").toInt();
   if (!validAppId(id) || !LittleFS.exists(appPath((uint8_t)id))) {
-    server.send(404, "application/json", "{\\"ok\\":false,\\"error\\":\\"app not found\\"}");
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"app not found\"}");
     return;
   }
   scriptCode = readAppCode((uint8_t)id);
@@ -184,28 +187,28 @@ static void handleAppRun() {
   scriptRunning = true;
   currentApp = APP_APPS;
   lastAction = String("Running app: ") + scriptName;
-  server.send(200, "application/json", "{\\"ok\\":true}");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 static void handleAppStop() {
   scriptRunning = false;
   lastAction = "App stopped from editor";
-  server.send(200, "application/json", "{\\"ok\\":true}");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 static void handleAppDelete() {
   int id = server.arg("id").toInt();
   if (!validAppId(id) || !LittleFS.exists(appPath((uint8_t)id))) {
-    server.send(404, "application/json", "{\\"ok\\":false,\\"error\\":\\"app not found\\"}");
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"app not found\"}");
     return;
   }
   LittleFS.remove(appPath((uint8_t)id));
   prefs.remove(appNameKey((uint8_t)id).c_str());
-  server.send(200, "application/json", "{\\"ok\\":true}");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 static void handlePermissions() {
   fullApiAccess = server.arg("enabled") == "1";
   prefs.putBool("fullapi", fullApiAccess);
   lastAction = fullApiAccess ? "Full device API access enabled" : "Device APIs locked";
-  server.send(200, "application/json", "{\\"ok\\":true}");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 static void handleScreenFrame() {
   const int w = M5.Display.width(), h = M5.Display.height();
@@ -319,12 +322,12 @@ static void drawTopBar() {
 
 static void drawDock() {
   const int w = M5.Display.width();
-  const int dockW = 204, dockH = 29;
-  const int x = (w - dockW) / 2, y = M5.Display.height() - dockH - 4;
+  const int dockW = w - 8, dockH = 29;
+  const int x = 4, y = M5.Display.height() - dockH - 4;
   M5.Display.fillRoundRect(x, y, dockW, dockH, 8, M5.Display.color565(45, 58, 77));
   M5.Display.drawRoundRect(x, y, dockW, dockH, 8, M5.Display.color565(165, 190, 218));
   for (uint8_t i = 0; i < APP_COUNT; ++i) {
-    const int ix = x + 7 + i * 32;
+    const int ix = x + 4 + i * 28;
     const bool active = i == currentApp;
     const uint16_t bg = active ? M5.Display.color565(230, 238, 248) : M5.Display.color565(88, 125, 162);
     M5.Display.fillRoundRect(ix, y + 4, 25, 20, 5, bg);
@@ -380,9 +383,19 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Control from phone browser");
       break;
     case APP_ABOUT:
-      M5.Display.print("CHEATLAB Mac OS 1.0.0");
+      M5.Display.print("CHEATLAB Mac OS 2.0.0");
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("ESP32-S3 / M5StickS3");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.printf("Free heap: %u KB", ESP.getFreeHeap()/1024);
+      break;
+    case APP_APPS:
+      M5.Display.print("AppLab / StickScript");
+      M5.Display.setCursor(x + 8, y + 38); M5.Display.print(scriptRunning ? scriptName : "Ready for app");
+      M5.Display.setCursor(x + 8, y + 55); M5.Display.print(fullApiAccess ? "System API: enabled" : "System API: locked");
+      break;
+    case APP_MIRROR:
+      M5.Display.print("Screen Mirror");
+      M5.Display.setCursor(x + 8, y + 38); M5.Display.print("Live view in browser");
+      M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Open the device panel");
       break;
   }
 }
