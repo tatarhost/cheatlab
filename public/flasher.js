@@ -613,9 +613,10 @@ export async function viewFlasher({ $view, h, icon }) {
 
   flashBtn.addEventListener('click', async () => {
     if (!loader || !manifest || operationBusy) return;
+    const selectedLabel = FIRMWARE_MANIFESTS[firmwareSelect.value].label;
     const message = eraseCheckbox.checked
-      ? 'Будет полностью стёрта Flash-память M5StickS3, включая сохранённые настройки. Продолжить?'
-      : 'Будут заменены загрузчик, таблица разделов и приложение Spisal OS. Продолжить?';
+      ? 'Будет полностью стёрта Flash-память M5StickS3, включая сохранённые настройки. Установить ' + selectedLabel + '? Продолжить?'
+      : 'Будут заменены загрузчик, таблица разделов и приложение ' + selectedLabel + '. Продолжить?';
     if (!window.confirm(message)) return;
 
     setBusy(true);
