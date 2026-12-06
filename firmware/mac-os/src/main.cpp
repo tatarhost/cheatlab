@@ -1542,12 +1542,27 @@ button,input,textarea,select{font:inherit;padding:11px;background:#102338;color:
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pill{display:inline-block;padding:4px 8px;border:1px solid #ffffff44;border-radius:20px;color:#c6e8ff;font-size:12px}
 textarea{min-height:180px;resize:vertical;font:13px ui-monospace,monospace;line-height:1.55}.codehelp{font:12px ui-monospace,monospace;white-space:pre-wrap;background:#071321;padding:10px;border-radius:8px;color:#c9e8ff}
 #screen{width:100%;max-width:720px;aspect-ratio:16/9;object-fit:contain;background:#02060a;border:1px solid #9bb9d677;border-radius:8px;image-rendering:pixelated}
-small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}.check{display:flex;align-items:center;gap:10px}.check input{width:auto}.net{border-top:1px solid #ffffff24;padding:8px 0}
+small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}.check{display:flex;align-items:center;gap:10px}.check input{width:auto}.net{border-top:1px solid #ffffff24;padding:8px 0}.profile-list{display:grid;gap:6px;margin:10px 0}.wifi-profile{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid #7898b533;background:#071321;font-size:12px}.wifi-profile button{width:auto;padding:6px 9px;margin:0}.wifi-profile .active{color:#a7f3ca}
 </style></head><body><main>
 <h1>CHEATLAB Mac OS <span class="pill" id="version">M5StickS3</span></h1>
 <p class="muted">Локальная панель устройства · ПК и телефон · для быстрого пульта откройте адрес с ?remote=1</p>
 <section class="card"><div class="row"><b id="device">Подключение…</b><span class="pill" id="online">ONLINE</span></div><div id="state" class="muted">Получение состояния устройства…</div></section>
 <section class="card"><h2>Рабочий стол</h2><div class="grid" id="apps"></div></section>
+<section class="card" id="mouseCard">
+<h2>AIR MOUSE · ГИРОСКОП</h2>
+<p class="muted">Поворачивай StickS3, чтобы двигать курсор Windows. Синяя передняя кнопка A — ЛКМ, кнопка B — ПКМ.</p>
+<div class="row"><b id="mouseStatus" class="status">IMU READY / OFF</b><button onclick="setMouseMode(true)">Включить мышь</button></div>
+<div class="row"><button onclick="setMouseMode(false)">Выключить мышь</button><a href="https://github.com/tatarhost/cheatlab/actions/workflows/stick-mouse-exe.yml">StickMouse для Windows</a></div>
+<small>Для системного курсора запусти StickMouse на ПК и укажи IP стика. Сайт сам не имеет права управлять курсором Windows.</small>
+</section>
+<section class="card" id="otaCard">
+<h2>CHEATLAB BOOT · ОБНОВЛЕНИЯ</h2>
+<p class="muted">Проверка наших прошивок через HTTPS. Новая версия пишется в свободный OTA-слот; работающая система не стирается заранее.</p>
+<div class="row"><select id="otaTarget"><option value="mac">CHEATLAB Mac OS</option><option value="spisal">Spisal OS</option></select><button onclick="checkOta()">Проверить обновления</button></div>
+<div id="otaStatus" class="status">Подключи стик к Wi-Fi с интернетом.</div>
+<button id="otaInstall" onclick="installOta()" disabled>Установить выбранную систему</button>
+<small>Устанавливаются только проверенные сборки CHEATLAB для M5StickS3 и подходящей OTA-разметки. Неизвестные сторонние BIN не прошиваются автоматически.</small>
+</section>
 <section class="card" id="sdCard">
 <h2>microSD · Диспетчер файлов</h2>
 <p class="muted">Карта памяти через HAT2 · просмотр, папки, текстовые файлы, загрузка и скачивание.</p>
@@ -1622,15 +1637,16 @@ STOP               остановить приложение</div>
 <div class="row"><input id="ssid" placeholder="Имя домашней сети (SSID)" autocomplete="off"><input id="password" type="password" placeholder="Пароль Wi-Fi" autocomplete="new-password"></div>
 <div class="row"><button onclick="connectWifi()">Подключить стик к роутеру</button><button onclick="disconnectWifi()">Отключить Wi-Fi</button></div>
 <div id="wifiStatus" class="status">Проверяем подключение…</div>
+<div class="profile-list" id="wifiProfiles">Сохранённые сети загружаются…</div>
 <div id="msg" class="status"></div>
-<small>После подключения смотри IP-адрес ниже. Верни ПК на обычный Wi-Fi роутера и вводи этот IP на странице PocketTube. Точка стика нужна только для первоначальной настройки.</small>
+<small>Стик хранит до пяти сетей и паролей в памяти устройства и автоматически перебирает сохранённые сети при потере связи. Пароли в списке не отображаются.</small>
 </section>
 <section class="card"><h2>Таймер</h2><div class="row"><input id="seconds" type="number" min="1" max="3600" value="60"><button onclick="timer()">Запустить</button></div><button onclick="stopTimer()">Остановить</button></section>
 </main><script>
 const $=id=>document.getElementById(id);
 if(new URLSearchParams(location.search).get("remote")==="1")document.body.classList.add("remote-only");
-const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror','YouTube'];
-const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣','▶'];
+const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror','YouTube','Air Mouse'];
+const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣','▶','🖱'];
 $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElement('button');b.textContent=appIcons[i]+' '+name;b.onclick=()=>post('/api/app',{app:i}).then(refresh).catch(showError);return b;}));
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'HTTP '+r.status);return d;}
 function showError(e){$('msg').textContent='Ошибка: '+e.message;}
@@ -1643,6 +1659,48 @@ async function stopTimer(){try{await post('/api/timer',{seconds:0});refresh();}c
 let wifiPollTimer=null;
 async function connectWifi(){const ssid=$('ssid').value.trim();if(!ssid){$('msg').textContent='Введи имя домашней Wi-Fi сети.';return;}try{await post('/api/wifi/connect',{ssid,password:$('password').value});$('msg').textContent='Подключение начато. Стик проверит сеть до 25 секунд.';$('wifiStatus').textContent='ПОДКЛЮЧАЕМСЯ К '+ssid+'…';if(wifiPollTimer)clearInterval(wifiPollTimer);let checks=0;wifiPollTimer=setInterval(async()=>{checks++;await refresh();try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();if(d.staConnected){clearInterval(wifiPollTimer);wifiPollTimer=null;$('msg').textContent='Готово. Запомни IP стика: '+d.staIp+'; теперь подключи ПК к обычному роутеру.';$('ssid').value='';$('password').value='';}else if(checks>=25){clearInterval(wifiPollTimer);wifiPollTimer=null;$('msg').textContent='Пока нет соединения. Проверь пароль, частоту 2.4 ГГц и доступность роутера.';}}catch(e){if(checks>=25){clearInterval(wifiPollTimer);wifiPollTimer=null;$('msg').textContent='Связь с панелью потеряна. Возможно, точка доступа сменила канал: верни ПК на домашний Wi-Fi и попробуй открыть панель по IP стика.';}}},1000);}catch(e){showError(e);}}
 async function disconnectWifi(){if(wifiPollTimer){clearInterval(wifiPollTimer);wifiPollTimer=null;}try{await post('/api/wifi/disconnect',{});$('msg').textContent='Стик отключён от домашнего роутера.';refresh();}catch(e){showError(e);}}
+async function loadWifiProfiles(){
+  try{
+    const d=await(await fetch('/api/wifi/profiles',{cache:'no-store'})).json();
+    const root=$('wifiProfiles');root.replaceChildren();
+    if(!d.items||!d.items.length){root.textContent='Сохранённых сетей пока нет.';return;}
+    for(const x of d.items){
+      const row=document.createElement('div');row.className='wifi-profile';
+      const name=document.createElement('span');name.textContent=x.ssid+(x.connected?' · ПОДКЛЮЧЕНО':'');if(x.connected)name.className='active';
+      const forget=document.createElement('button');forget.textContent='Забыть';
+      forget.onclick=async()=>{try{await post('/api/wifi/forget',{index:x.index});await loadWifiProfiles();}catch(e){showError(e);}};
+      row.append(name,forget);root.append(row);
+    }
+  }catch(e){$('wifiProfiles').textContent='Не удалось загрузить список сетей.';}
+}
+async function setMouseMode(enabled){
+  try{const d=await post('/api/mouse/enable',{enabled:enabled?'1':'0'});$('mouseStatus').textContent=d.enabled?'AIR MOUSE ON · A=ЛКМ · B=ПКМ':'AIR MOUSE OFF';}
+  catch(e){$('mouseStatus').textContent='Ошибка IMU: '+e.message;}
+}
+async function refreshMouseStatus(){
+  try{const d=await(await fetch('/api/mouse/state',{cache:'no-store'})).json();$('mouseStatus').textContent=d.enabled?'AIR MOUSE ON · A=ЛКМ · B=ПКМ':'IMU READY / OFF';}
+  catch(e){$('mouseStatus').textContent='IMU недоступен.';}
+}
+let otaCheckedTarget='';
+let otaAvailable=false;
+async function checkOta(){
+  const target=$('otaTarget').value;$('otaStatus').textContent='Проверяю манифест CHEATLAB…';$('otaInstall').disabled=true;otaAvailable=false;
+  try{
+    const d=await(await fetch('/api/update/check?target='+encodeURIComponent(target),{cache:'no-store'})).json();
+    if(!d.ok)throw new Error(d.error||'Ошибка проверки');
+    otaCheckedTarget=target;otaAvailable=!!d.updateAvailable;
+    $('otaStatus').textContent=d.name+' · версия '+d.version+' · установлена '+d.current+(otaAvailable?' · есть обновление':' · актуально');
+    $('otaInstall').disabled=!otaAvailable;
+  }catch(e){$('otaStatus').textContent='Проверка не удалась: '+e.message;}
+}
+async function installOta(){
+  if(!otaAvailable||otaCheckedTarget!==$('otaTarget').value)return;
+  if(!confirm('Установить '+$('otaTarget').selectedOptions[0].textContent+'? Стик перезапустится.'))return;
+  $('otaInstall').disabled=true;$('otaStatus').textContent='Загружаю и проверяю BIN. Не отключай питание…';
+  try{const d=await post('/api/update/install',{target:otaCheckedTarget});$('otaStatus').textContent=d.restarting?'Обновление записано. Перезагрузка…':'Готово.';}
+  catch(e){$('otaStatus').textContent='Обновление не установлено: '+e.message;$('otaInstall').disabled=false;}
+}
+
 
 const tvDefaultNames=['Power','Volume +','Volume -','Mute','Input','Menu','Up','Down','Left','Right','OK','Back'];
 $('tvSlot').replaceChildren(...tvDefaultNames.map((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+'. '+name;return o;}));
@@ -1755,7 +1813,7 @@ let mirrorTimer=null;
 async function mirrorFrame(){try{const r=await fetch('/api/screen/frame',{cache:'no-store'});if(!r.ok)throw new Error('frame '+r.status);const b=await r.arrayBuffer();const pix=new Uint16Array(b);const canvas=$('screen'),ctx=canvas.getContext('2d');const image=ctx.createImageData(240,135);for(let i=0;i<pix.length&&i<240*135;i++){const p=pix[i];const k=i*4;image.data[k]=((p>>11)&31)*255/31;image.data[k+1]=((p>>5)&63)*255/63;image.data[k+2]=(p&31)*255/31;image.data[k+3]=255;}ctx.putImageData(image,0,0);}catch(e){$('appStatus').textContent='Зеркалирование: '+e.message;}}
 function startMirror(){if(mirrorTimer)return;mirrorFrame();mirrorTimer=setInterval(mirrorFrame,250);}
 function stopMirror(){if(mirrorTimer){clearInterval(mirrorTimer);mirrorTimer=null;}}
-refresh();loadApps().then(loadApp);loadTVKeys();refreshSD();setInterval(refresh,3000);
+refresh();loadApps().then(loadApp);loadTVKeys();refreshSD();loadWifiProfiles();refreshMouseStatus();setInterval(()=>{refresh();loadWifiProfiles();refreshMouseStatus();},5000);
 </script></body></html>
 )HTML";
 
