@@ -1,9 +1,11 @@
 #pragma once
 
 #include <Arduino.h>
+#include <WiFi.h>
 #include <HTTPClient.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <ctype.h>
 
 struct CheatLabOtaManifest {
   String name;
@@ -38,8 +40,8 @@ class CheatLabOtaManager {
       return false;
     }
 
-    String values[8];
-    const char* keys[8] = {"name","version","chip","url","sha256","size","layout","unused"};
+    String values[7];
+    const char* keys[7] = {"name","version","chip","url","sha256","size","layout"};
     int start = 0;
     while (start < body.length()) {
       int end = body.indexOf('\n', start);
@@ -53,7 +55,7 @@ class CheatLabOtaManager {
       String key = line.substring(0, equal);
       String value = line.substring(equal + 1);
       value.trim();
-      for (int i = 0; i < 8; ++i) {
+      for (int i = 0; i < 7; ++i) {
         if (key == keys[i]) values[i] = value;
       }
     }
@@ -72,8 +74,7 @@ class CheatLabOtaManager {
       return false;
     }
     for (size_t i = 0; i < out.sha256.length(); ++i) {
-      const char c = out.sha256[i];
-      if (!isxdigit((unsigned char)c)) {
+      if (!isxdigit((unsigned char)out.sha256[i])) {
         error = "Некорректная SHA-256 сумма в манифесте.";
         return false;
       }
