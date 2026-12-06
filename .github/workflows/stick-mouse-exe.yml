@@ -1,0 +1,38 @@
+name: Build CHEATLAB StickMouse for Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pc-bridge/stick_mouse.py"
+      - ".github/workflows/stick-mouse-exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Python source
+        run: python -m py_compile pc-bridge/stick_mouse.py
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+      - name: Build Windows application
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name CHEATLAB-StickMouse pc-bridge/stick_mouse.py
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist/CHEATLAB-StickMouse.exe")) { throw "StickMouse executable was not created" }
+          Get-Item "dist/CHEATLAB-StickMouse.exe" | Format-List Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CHEATLAB-StickMouse-Windows
+          path: dist/CHEATLAB-StickMouse.exe
+          if-no-files-found: error
+          retention-days: 14
