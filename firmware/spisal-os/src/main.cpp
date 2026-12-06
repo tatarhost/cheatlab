@@ -39,6 +39,7 @@ static uint32_t wifiRetryAt = 0;
 static bool wifiManualDisconnect = false;
 static const char* OTA_SPISAL_MANIFEST = "https://cheatlab.fun/firmware/spisal-os/ota.txt";
 static const char* OTA_MAC_MANIFEST = "https://cheatlab.fun/firmware/mac-os/ota.txt";
+static bool imuReady = false;
 static bool mouseMode = false;
 static float mouseTotalX = 0.0f;
 static float mouseTotalY = 0.0f;
@@ -566,7 +567,7 @@ static void handleOtaInstall() {
 }
 
 static void updateMouseMotion() {
-  if (!mouseMode) return;
+  if (!mouseMode || !imuReady) return;
   const uint32_t now = micros();
   if (!mouseLastSampleUs) { mouseLastSampleUs = now; return; }
   const float dt = min(0.05f, (now - mouseLastSampleUs) / 1000000.0f);
@@ -582,7 +583,12 @@ static void updateMouseMotion() {
 }
 
 static void handleMouseEnable() {
-  mouseMode = server.arg("enabled") == "1";
+  const bool requested = server.arg("enabled") == "1";
+  if (requested && !imuReady) {
+    server.send(503, "application/json", "{\"ok\":false,\"error\":\"IMU не инициализирован; остальные функции Spisal OS работают.\"}");
+    return;
+  }
+  mouseMode = requested;
   mouseLastSampleUs = micros();
   if (mouseMode) {
     mouseTotalX = mouseTotalY = 0.0f;
@@ -596,6 +602,7 @@ static void handleMouseState() {
   out += ",\"y\":" + String(mouseTotalY, 4);
   out += ",\"left\":" + String((unsigned long)mouseLeftClicks);
   out += ",\"right\":" + String((unsigned long)mouseRightClicks);
+  out += ",\"imuReady\":" + String(imuReady ? "true" : "false");
   out += ",\"ip\":\"" + WiFi.localIP().toString() + "\"}";
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json; charset=utf-8", out);
@@ -873,7 +880,7 @@ void setup() {
   // speaker disabled so the stick stays a quiet display terminal.
   cfg.internal_mic = false;
   cfg.internal_spk = false;
-  cfg.internal_imu = true;
+  cfg.internal_imu = false;
   cfg.internal_rtc = false;
   M5.begin(cfg);
   Serial.println("[SPISAL] phone microphone mode; on-device audio disabled");
@@ -964,6 +971,8 @@ void setup() {
   server.onNotFound(handleNotFound);
   server.begin();
   serverReady = true;
+  imuReady = M5.Imu.begin(nullptr, m5::board_t::board_M5StickS3);
+  Serial.printf("[SPISAL] IMU initialized after HTTP startup: %s\n", imuReady ? "yes" : "no");
   CheatLabOtaManager::markCurrentImageValid();
   Serial.println("[SPISAL] HTTP server started");
 
