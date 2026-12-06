@@ -85,7 +85,7 @@ jobs:
           html = page.read_text(encoding="utf-8")
           html = html.replace(
               '<div id="picker">',
-              '<button class="secondary" id="customFirmwareBtn" style="display:none">Выбрать свой BIN-файл</button>\\n<div id="picker">'
+              '<button class="secondary" id="customFirmwareBtn">Выбрать свою прошивку BIN</button>\n<div id="picker">'
           )
           html = html.replace(
               "subtitleGeneric: 'Flash Espressif chips over USB OTG',",
