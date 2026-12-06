@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.7.0
+# CHEATLAB Mac OS 2.8.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -116,3 +116,18 @@ Mac OS 2.7.0 adds SPI microSD support for compatible StickS3 Hat2 SD modules.
 - If the card is inserted after boot, use the reconnect button in the File Manager.
 - This pin mapping is for common StickS3 Hat2 SPI microSD wiring. HATs with a different PCB pinout may require changing the SD_PIN_* constants in src/main.cpp.
 - Other peripherals sharing the Hat2 SPI bus may need coordinated chip-select wiring and must not drive the bus at the same time.
+
+
+## Air Mouse, multi-network Wi-Fi and CHEATLAB Boot
+
+Mac OS 2.8.0 adds three system features:
+
+- **Air Mouse:** the StickS3 IMU gyroscope provides relative cursor movement. Button A (blue front button) is left click; Button B is right click. The small Windows companion CHEATLAB-StickMouse.exe polls the device's local /api/mouse/state endpoint and sends relative mouse movement/clicks to Windows. A browser page alone cannot control the Windows system cursor.
+- **Wi-Fi profiles:** up to five SSID/password profiles are kept in Preferences/NVS. The firmware migrates the former single saved network, keeps the setup access point active, and tries stored profiles again after a connection loss. Passwords are not returned by the profile-list API.
+- **CHEATLAB Boot:** /api/update/check reads the CHEATLAB OTA manifest and /api/update/install installs the selected CHEATLAB Mac OS or Spisal OS image from HTTPS. The manifest limits images to ESP32-S3, default_8MB_ota, and the cheatlab.fun/firmware/ path; the firmware size and SHA-256 are checked before reboot.
+
+The firmware is written to the inactive OTA application slot. The running image is not erased first. The new image becomes active only after the OTA write completes; the app marks itself valid after the system starts. NVS preferences are separate from the application image and survive normal OTA updates. A full flash erase or reformat can still remove saved networks.
+
+The built-in IMU is initialized after the HTTP server has started. If the IMU is unavailable, the rest of Mac OS and its web panel continue to work; Air Mouse reports that the sensor is unavailable.
+
+The device keeps its local setup portal available while joining a router. When connected to a router, use the displayed STA IP to open the panel from the same LAN. ESP32 AP+STA shares one Wi-Fi radio, so the setup access point can change channel as the router connection is established.
