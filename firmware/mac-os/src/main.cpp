@@ -73,7 +73,7 @@ static String stateJson() {
 static void scanWifi() {
   lastAction = "Scanning visible Wi-Fi networks";
   WiFi.scanDelete();
-  networkCount = WiFi.scanNetworks(false, true, false, 300);
+  networkCount = WiFi.scanNetworks(false, true, true, 300);
   lastScan = millis();
   lastAction = networkCount >= 0 ? "Wi-Fi scan complete" : "Wi-Fi scan failed";
   Serial.printf("[MACOS] scan=%d\n", networkCount);
