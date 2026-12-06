@@ -587,7 +587,6 @@ static void handleMouseEnable() {
   if (mouseMode) {
     mouseTotalX = mouseTotalY = 0.0f;
   }
-  addCorsHeaders();
   server.send(200, "application/json", "{\"ok\":true,\"enabled\":" + String(mouseMode ? "true" : "false") + "}");
 }
 
@@ -598,7 +597,6 @@ static void handleMouseState() {
   out += ",\"left\":" + String((unsigned long)mouseLeftClicks);
   out += ",\"right\":" + String((unsigned long)mouseRightClicks);
   out += ",\"ip\":\"" + WiFi.localIP().toString() + "\"}";
-  addCorsHeaders();
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json; charset=utf-8", out);
 }
@@ -715,30 +713,36 @@ static void handleWifiConfig() {
   if (!ssid.length() || ssid.length() > 32 || password.length() > 63
       || (password.length() > 0 && password.length() < 8)) {
     server.send(400, "application/json; charset=utf-8",
-      "{\"ok\":false,\"error\":\"Проверь имя сети и пароль (пароль от 8 символов).\"}");
+      "{\"ok\":false,\"error\":\"Проверь SSID и пароль Wi-Fi (8–63 символа).\"}");
     return;
   }
-  settingsStore.putString("up_ssid", ssid);
-  settingsStore.putString("up_pass", password);
-  upstreamSsid = ssid;
-  upstreamPassword = password;
-  upstreamReady = false;
-  natEnabled = false;
-  WiFi.disconnect(false, false);
-  WiFi.begin(upstreamSsid.c_str(), upstreamPassword.c_str());
+  if (!addWifiProfile(ssid, password)) {
+    server.send(409, "application/json; charset=utf-8",
+      "{\"ok\":false,\"error\":\"Сохранено максимум 5 сетей. Удали одну из сохранённых.\"}");
+    return;
+  }
+  wifiManualDisconnect = false;
+  const int index = findWifiProfile(ssid);
+  if (index >= 0) startWifiProfile((uint8_t)index);
   server.send(202, "application/json; charset=utf-8",
-    "{\"ok\":true,\"message\":\"Подключаюсь к сети. Точка SPISAL-OS останется включённой.\"}");
-  Serial.printf("[SPISAL] connecting upstream Wi-Fi SSID=%s\n", upstreamSsid.c_str());
+    "{\"ok\":true,\"saved\":true,\"message\":\"Сеть сохранена. Точка SPISAL-OS останется включённой.\"}");
 }
 
 static void handleWifiClear() {
+  for (uint8_t i = 0; i < WIFI_PROFILE_LIMIT; ++i) {
+    wifiProfileSsids[i] = "";
+    wifiProfilePasswords[i] = "";
+  }
+  wifiProfileCount = 0;
+  persistWifiProfiles();
   settingsStore.remove("up_ssid");
   settingsStore.remove("up_pass");
   upstreamSsid = "";
   upstreamPassword = "";
-  if (WiFi.status() == WL_CONNECTED) WiFi.disconnect(false, false);
+  wifiManualDisconnect = true;
+  WiFi.disconnect(false, false);
   restoreLocalPortal();
-  server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+  server.send(200, "application/json; charset=utf-8", "{\"ok\":true,\"deletedAll\":true}");
 }
 
 static void handleMicToggle() {
