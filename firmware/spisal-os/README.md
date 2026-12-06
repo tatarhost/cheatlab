@@ -18,4 +18,18 @@ The web panel offers Mac OS and Spisal OS from the CHEATLAB firmware catalog. Th
 
 The running firmware is not erased first. The new image becomes active after the write succeeds and the device reboots; the application confirms a pending image after startup. Saved NVS Wi-Fi profiles survive ordinary OTA updates. A full flash erase can still remove them.
 
-Only CHEATLAB images produced for M5StickS3 and the matching OTA partition layout are offered. An arbitrary third-party BIN is not installed without verifying its target and partition layout.
+The Boot panel also accepts a third-party HTTPS manifest URL when the publisher supplies the same CHEATLAB_OTA_V1 line format and declares ESP32-S3, default_8MB_ota, a HTTPS BIN URL, exact file size, and SHA-256. The device validates TLS and checks the streamed BIN digest before activating it. Images without a manifest, for another chip, or for another partition layout are rejected.
+
+
+Example external manifest:
+
+CHEATLAB_OTA_V1
+name=Community OS
+version=1.0.0
+chip=ESP32-S3
+url=https://example.com/releases/community-os.bin
+sha256=PUT_THE_64_CHARACTER_SHA256_HERE
+size=1234567
+layout=default_8MB_ota
+
+Replace the example URL, digest, and size with values published by the firmware author. Use only a trusted publisher.
