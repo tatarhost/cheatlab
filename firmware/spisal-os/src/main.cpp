@@ -383,6 +383,249 @@ static void restoreLocalPortal() {
   Serial.println("[SPISAL] Local captive portal DNS enabled");
 }
 
+
+static void persistWifiProfiles() {
+  settingsStore.putUChar("wcount", wifiProfileCount);
+  for (uint8_t i = 0; i < WIFI_PROFILE_LIMIT; ++i) {
+    String sk = String("wss") + i;
+    String pk = String("wsp") + i;
+    settingsStore.putString(sk.c_str(), i < wifiProfileCount ? wifiProfileSsids[i] : "");
+    settingsStore.putString(pk.c_str(), i < wifiProfileCount ? wifiProfilePasswords[i] : "");
+  }
+}
+
+static int findWifiProfile(const String& ssid) {
+  for (uint8_t i = 0; i < wifiProfileCount; ++i)
+    if (wifiProfileSsids[i] == ssid) return (int)i;
+  return -1;
+}
+
+static bool addWifiProfile(const String& ssid, const String& password) {
+  int existing = findWifiProfile(ssid);
+  if (existing >= 0) {
+    wifiProfilePasswords[existing] = password;
+    persistWifiProfiles();
+    return true;
+  }
+  if (wifiProfileCount >= WIFI_PROFILE_LIMIT) return false;
+  wifiProfileSsids[wifiProfileCount] = ssid;
+  wifiProfilePasswords[wifiProfileCount] = password;
+  ++wifiProfileCount;
+  persistWifiProfiles();
+  return true;
+}
+
+static void loadWifiProfiles() {
+  wifiProfileCount = 0;
+  for (uint8_t i = 0; i < WIFI_PROFILE_LIMIT; ++i) {
+    String sk = String("wss") + i;
+    String pk = String("wsp") + i;
+    String ssid = settingsStore.getString(sk.c_str(), "");
+    String password = settingsStore.getString(pk.c_str(), "");
+    if (ssid.length()) {
+      wifiProfileSsids[wifiProfileCount] = ssid;
+      wifiProfilePasswords[wifiProfileCount] = password;
+      ++wifiProfileCount;
+    }
+  }
+
+  // Migrate the previous single-network format.
+  String legacySsid = settingsStore.getString("up_ssid", "");
+  String legacyPassword = settingsStore.getString("up_pass", "");
+  if (legacySsid.length()) {
+    if (findWifiProfile(legacySsid) < 0 && wifiProfileCount < WIFI_PROFILE_LIMIT) {
+      wifiProfileSsids[wifiProfileCount] = legacySsid;
+      wifiProfilePasswords[wifiProfileCount] = legacyPassword;
+      ++wifiProfileCount;
+      persistWifiProfiles();
+    }
+    settingsStore.remove("up_ssid");
+    settingsStore.remove("up_pass");
+  }
+  upstreamSsid = "";
+  upstreamPassword = "";
+}
+
+static bool removeWifiProfile(uint8_t index) {
+  if (index >= wifiProfileCount) return false;
+  const String removed = wifiProfileSsids[index];
+  for (uint8_t i = index; i + 1 < wifiProfileCount; ++i) {
+    wifiProfileSsids[i] = wifiProfileSsids[i + 1];
+    wifiProfilePasswords[i] = wifiProfilePasswords[i + 1];
+  }
+  --wifiProfileCount;
+  wifiProfileSsids[wifiProfileCount] = "";
+  wifiProfilePasswords[wifiProfileCount] = "";
+  persistWifiProfiles();
+  if (WiFi.status() == WL_CONNECTED && WiFi.SSID() == removed) {
+    WiFi.disconnect(false, false);
+    upstreamReady = false;
+    restoreLocalPortal();
+    wifiProfileIndex = -1;
+  }
+  if (wifiProfileIndex == (int)index) wifiProfileIndex = -1;
+  else if (wifiProfileIndex > (int)index) --wifiProfileIndex;
+  wifiManualDisconnect = false;
+  wifiRetryAt = millis() + 1000;
+  return true;
+}
+
+static void startWifiProfile(uint8_t index) {
+  if (index >= wifiProfileCount) return;
+  if (natEnabled) restoreLocalPortal();
+  wifiProfileIndex = index;
+  upstreamSsid = wifiProfileSsids[index];
+  upstreamPassword = wifiProfilePasswords[index];
+  upstreamReady = false;
+  WiFi.disconnect(false, false);
+  WiFi.begin(upstreamSsid.c_str(), upstreamPassword.c_str());
+  wifiRetryAt = millis() + 25000;
+  Serial.printf("[SPISAL] trying saved Wi-Fi profile %u/%u: %s\n",
+                (unsigned)(index + 1), (unsigned)wifiProfileCount, upstreamSsid.c_str());
+}
+
+static void serviceWifiProfiles() {
+  if (WiFi.status() == WL_CONNECTED) {
+    int active = findWifiProfile(WiFi.SSID());
+    if (active >= 0) {
+      wifiProfileIndex = active;
+      upstreamSsid = wifiProfileSsids[active];
+      upstreamPassword = wifiProfilePasswords[active];
+    }
+    return;
+  }
+  if (wifiManualDisconnect || wifiProfileCount == 0 ||
+      (int32_t)(millis() - wifiRetryAt) < 0) return;
+  uint8_t next = wifiProfileIndex < 0 ? 0 :
+    (uint8_t)((wifiProfileIndex + 1) % wifiProfileCount);
+  startWifiProfile(next);
+}
+
+static bool versionIsNewer(const String& latest, const String& current) {
+  size_t pa = 0, pb = 0;
+  while (pa < latest.length() || pb < current.length()) {
+    int ea = latest.indexOf('.', pa); if (ea < 0) ea = latest.length();
+    int eb = current.indexOf('.', pb); if (eb < 0) eb = current.length();
+    const int a = latest.substring(pa, ea).toInt();
+    const int b = current.substring(pb, eb).toInt();
+    if (a != b) return a > b;
+    pa = ea + 1;
+    pb = eb + 1;
+  }
+  return false;
+}
+
+static bool getOtaManifestForTarget(const String& target, CheatLabOtaManifest& info, String& error) {
+  if (target == "spisal") return CheatLabOtaManager::fetch(OTA_SPISAL_MANIFEST, info, error);
+  if (target == "mac") return CheatLabOtaManager::fetch(OTA_MAC_MANIFEST, info, error);
+  error = "Неизвестная система.";
+  return false;
+}
+
+static void handleOtaCheck() {
+  const String target = server.arg("target");
+  CheatLabOtaManifest info;
+  String error;
+  if (!getOtaManifestForTarget(target, info, error)) {
+    addCorsHeaders();
+    server.send(502, "application/json", "{\"ok\":false,\"error\":" + String("\"") + error + "\"}");
+    return;
+  }
+  const bool available = target == "spisal"
+    ? versionIsNewer(info.version, OS_VERSION) : true;
+  String out = "{\"ok\":true,\"name\":\"" + info.name + "\",\"version\":\"" + info.version +
+    "\",\"current\":\"" + String(OS_VERSION) + "\",\"updateAvailable\":" +
+    String(available ? "true" : "false") + ",\"size\":" + String(info.size) + "}";
+  addCorsHeaders();
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleOtaInstall() {
+  const String target = server.arg("target");
+  CheatLabOtaManifest info;
+  String error;
+  if (!getOtaManifestForTarget(target, info, error)) {
+    addCorsHeaders();
+    server.send(502, "application/json", "{\"ok\":false,\"error\":\"OTA manifest unavailable\"}");
+    return;
+  }
+  if (target == "spisal" && !versionIsNewer(info.version, OS_VERSION)) {
+    addCorsHeaders();
+    server.send(409, "application/json", "{\"ok\":false,\"error\":\"Установлена последняя версия Spisal OS.\"}");
+    return;
+  }
+  if (!CheatLabOtaManager::install(info, error)) {
+    addCorsHeaders();
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"OTA install failed\"}");
+    return;
+  }
+  addCorsHeaders();
+  server.send(200, "application/json", "{\"ok\":true,\"restarting\":true}");
+  delay(800);
+  ESP.restart();
+}
+
+static void updateMouseMotion() {
+  if (!mouseMode) return;
+  const uint32_t now = micros();
+  if (!mouseLastSampleUs) { mouseLastSampleUs = now; return; }
+  const float dt = min(0.05f, (now - mouseLastSampleUs) / 1000000.0f);
+  mouseLastSampleUs = now;
+  if (dt <= 0.0f || !M5.Imu.update()) return;
+  const auto data = M5.Imu.getImuData();
+  float horizontal = data.gyro.y;
+  float vertical = data.gyro.x;
+  if (fabsf(horizontal) < MOUSE_DEADZONE_DPS) horizontal = 0.0f;
+  if (fabsf(vertical) < MOUSE_DEADZONE_DPS) vertical = 0.0f;
+  mouseTotalX += horizontal * dt;
+  mouseTotalY += vertical * dt;
+}
+
+static void handleMouseEnable() {
+  mouseMode = server.arg("enabled") == "1";
+  mouseLastSampleUs = micros();
+  if (mouseMode) {
+    mouseTotalX = mouseTotalY = 0.0f;
+  }
+  addCorsHeaders();
+  server.send(200, "application/json", "{\"ok\":true,\"enabled\":" + String(mouseMode ? "true" : "false") + "}");
+}
+
+static void handleMouseState() {
+  String out = "{\"enabled\":" + String(mouseMode ? "true" : "false");
+  out += ",\"x\":" + String(mouseTotalX, 4);
+  out += ",\"y\":" + String(mouseTotalY, 4);
+  out += ",\"left\":" + String((unsigned long)mouseLeftClicks);
+  out += ",\"right\":" + String((unsigned long)mouseRightClicks);
+  out += ",\"ip\":\"" + WiFi.localIP().toString() + "\"}";
+  addCorsHeaders();
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleWifiProfiles() {
+  String out = "{\"items\":[";
+  for (uint8_t i = 0; i < wifiProfileCount; ++i) {
+    if (i) out += ",";
+    out += "{\"index\":" + String(i) + ",\"ssid\":\"" + wifiProfileSsids[i] +
+      "\",\"connected\":" + String(WiFi.status() == WL_CONNECTED && WiFi.SSID() == wifiProfileSsids[i] ? "true" : "false") + "}";
+  }
+  out += "],\"limit\":" + String(WIFI_PROFILE_LIMIT) + "}";
+  addCorsHeaders();
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleWifiForget() {
+  int index = server.arg("index").toInt();
+  if (index < 0 || index >= wifiProfileCount || !removeWifiProfile((uint8_t)index)) {
+    addCorsHeaders();
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"saved network not found\"}");
+    return;
+  }
+  addCorsHeaders();
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
 static void startMicCapture() {
   if (micActive) return;
   micPcm.clear();
