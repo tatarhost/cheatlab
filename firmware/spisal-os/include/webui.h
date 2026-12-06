@@ -502,14 +502,87 @@ $('saveWifi').addEventListener('click',async()=>{
     const response=await localPost('/api/wifi',body,'application/x-www-form-urlencoded;charset=UTF-8');
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'Не удалось сохранить Wi-Fi.');
-    toast('Подключаюсь к твоей раздаче. Следи за статусом INTERNET LINK; сеть SPISAL-OS останется включённой.');
+    toast('Сеть сохранена. Стик подключается; SPISAL-OS остаётся включённой.');await loadWifiProfiles();
   }catch(error){toast(error.message);}
   finally{button.disabled=false;}
 });
 $('clearWifi').addEventListener('click',async()=>{
-  try{await localPost('/api/wifi/clear','','');toast('Сохранённая сеть удалена.');}
+  try{await localPost('/api/wifi/clear','','');toast('Все сохранённые Wi-Fi сети удалены.');await loadWifiProfiles();}
   catch(error){toast(error.message);}
 });
+async function loadWifiProfiles(){
+  try{
+    const response=await fetch('/api/wifi/profiles',{cache:'no-store'});
+    const data=await response.json();
+    const root=$('wifiProfiles');root.replaceChildren();
+    if(!data.items||!data.items.length){root.textContent='Сохранённых сетей пока нет.';return;}
+    data.items.forEach(item=>{
+      const row=document.createElement('div');row.className='wifi-profile';
+      const name=document.createElement('span');
+      name.textContent=item.ssid+(item.connected?' · ПОДКЛЮЧЕНО':'');
+      if(item.connected)name.className='active';
+      const forget=document.createElement('button');forget.className='secondary';forget.textContent='ЗАБЫТЬ';
+      forget.addEventListener('click',async()=>{
+        try{
+          const body=new URLSearchParams({index:item.index});
+          const response=await localPost('/api/wifi/forget',body,'application/x-www-form-urlencoded;charset=UTF-8');
+          if(!response.ok)throw new Error('Не удалось удалить сеть.');
+          await loadWifiProfiles();toast('Профиль Wi-Fi удалён.');
+        }catch(error){toast(error.message);}
+      });
+      row.append(name,forget);root.append(row);
+    });
+  }catch(error){$('wifiProfiles').textContent='Не удалось загрузить список сетей.';}
+}
+async function setMouseMode(enabled){
+  try{
+    const body=new URLSearchParams({enabled:enabled?'1':'0'});
+    const response=await localPost('/api/mouse/enable',body,'application/x-www-form-urlencoded;charset=UTF-8');
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Ошибка IMU');
+    $('mouseState').textContent=data.enabled?'AIR MOUSE ON · A=ЛКМ · B=ПКМ':'IMU READY / OFF';
+  }catch(error){$('mouseState').textContent='IMU ERROR';toast(error.message);}
+}
+async function refreshMouseState(){
+  try{
+    const response=await fetch('/api/mouse/state',{cache:'no-store'});
+    const data=await response.json();
+    $('mouseState').textContent=data.enabled?'AIR MOUSE ON · A=ЛКМ · B=ПКМ':'IMU READY / OFF';
+  }catch(_){$('mouseState').textContent='IMU OFFLINE';}
+}
+let otaAvailable=false;
+let otaTargetChecked='';
+async function checkOta(){
+  const target=$('otaTarget').value;
+  $('otaStatus').textContent='Проверяю манифест CHEATLAB через HTTPS…';
+  $('otaInstall').disabled=true;otaAvailable=false;
+  try{
+    const response=await fetch('/api/update/check?target='+encodeURIComponent(target),{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||'Ошибка проверки');
+    otaTargetChecked=target;otaAvailable=!!data.updateAvailable;
+    $('otaStatus').textContent=data.name+' · версия '+data.version+' · установлена '+data.current+(otaAvailable?' · есть обновление':' · уже актуально');
+    $('otaInstall').disabled=!otaAvailable;
+  }catch(error){$('otaStatus').textContent='Проверка не удалась: '+error.message;}
+}
+async function installOta(){
+  if(!otaAvailable||otaTargetChecked!==$('otaTarget').value)return;
+  if(!confirm('Установить '+$('otaTarget').selectedOptions[0].textContent+'? Стик перезапустится.'))return;
+  $('otaInstall').disabled=true;
+  $('otaStatus').textContent='Загружаю и проверяю BIN. Не отключай питание…';
+  try{
+    const body=new URLSearchParams({target:otaTargetChecked});
+    const response=await localPost('/api/update/install',body,'application/x-www-form-urlencoded;charset=UTF-8');
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'OTA не установлено.');
+    $('otaStatus').textContent=data.restarting?'Обновление записано. Перезагрузка…':'Готово.';
+  }catch(error){$('otaStatus').textContent='Обновление не установлено: '+error.message;$('otaInstall').disabled=false;}
+}
+$('mouseEnable').addEventListener('click',()=>setMouseMode(true));
+$('mouseDisable').addEventListener('click',()=>setMouseMode(false));
+$('otaCheck').addEventListener('click',checkOta);
+$('otaInstall').addEventListener('click',installOta);
+
 async function refreshStatus(){
   try{
     const response=await fetch('/api/status',{cache:'no-store'});
@@ -546,8 +619,10 @@ async function checkCloud(){
   }
 }
 refreshStatus();
+loadWifiProfiles();
+refreshMouseState();
 void checkCloud();
-setInterval(()=>{void refreshStatus();void checkCloud();},5000);
+setInterval(()=>{void refreshStatus();void loadWifiProfiles();void refreshMouseState();void checkCloud();},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refreshStatus();void checkCloud();}});
 })();
 </script>
