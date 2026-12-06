@@ -531,9 +531,18 @@ static bool versionIsNewer(const String& latest, const String& current) {
   return false;
 }
 
-static bool getOtaManifestForTarget(const String& target, CheatLabOtaManifest& info, String& error) {
+static bool getOtaManifestForTarget(const String& target, const String& manifestUrl, CheatLabOtaManifest& info, String& error) {
   if (target == "spisal") return CheatLabOtaManager::fetch(OTA_SPISAL_MANIFEST, info, error);
   if (target == "mac") return CheatLabOtaManager::fetch(OTA_MAC_MANIFEST, info, error);
+  if (target == "custom") {
+    String url = manifestUrl;
+    url.trim();
+    if (!url.startsWith("https://") || url.length() > 512 || url.indexOf('@') >= 0) {
+      error = "Внешний манифест должен иметь HTTPS-адрес (до 512 символов).";
+      return false;
+    }
+    return CheatLabOtaManager::fetch(url.c_str(), info, error);
+  }
   error = "Неизвестная система.";
   return false;
 }
@@ -542,7 +551,7 @@ static void handleOtaCheck() {
   const String target = server.arg("target");
   CheatLabOtaManifest info;
   String error;
-  if (!getOtaManifestForTarget(target, info, error)) {
+  if (!getOtaManifestForTarget(target, server.arg("manifest"), info, error)) {
     addCorsHeaders();
     server.send(502, "application/json", "{\"ok\":false,\"error\":\"" + jsonEscape(error) + "\"}");
     return;
