@@ -1,4 +1,4 @@
-package fun.cheatlab.pockettube
+package com.cheatlab.pockettube
 
 import android.app.Activity
 import android.graphics.Bitmap
