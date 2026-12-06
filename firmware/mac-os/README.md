@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.5.0
+# CHEATLAB Mac OS 2.7.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -101,3 +101,18 @@ This keeps the PC online during normal use. You only need the Stick access point
 The PocketTube page requests the Screen Capture API and captures the browser tab; it does not read video pixels directly from the cross-origin YouTube iframe. Use a current desktop browser that supports screen capture and HTTPS-to-local-network access. The page marks browser capabilities and reports connection errors. Some YouTube videos disallow embedding or have protected video surfaces that cannot be captured. Audio remains on the PC.
 
 Chrome/Edge's Local Network Access flow requires an HTTPS page, an explicit `targetAddressSpace: "local"` fetch hint, standard CORS headers, and user permission. Other browsers may implement these rules differently; when a request to the Stick is blocked, try a current Chrome or Edge build. Do not disable browser security settings to force the connection.
+
+## microSD via M5StickS3 Hat2
+
+Mac OS 2.7.0 adds SPI microSD support for compatible StickS3 Hat2 SD modules.
+
+- SPI clock: GPIO 5 (SCK)
+- SPI MISO: GPIO 4
+- SPI MOSI: GPIO 6
+- Chip select: GPIO 7
+- The firmware mounts the card at startup and exposes capacity/free-space information in the local web panel.
+- The File Manager supports browsing folders, creating folders, viewing/editing plain text files up to 16 KiB, uploading files up to 16 MiB per file, downloading files, and deleting files or empty folders.
+- The firmware never formats a card automatically. Format it as FAT32 on a computer if the card is new or uses an unsupported filesystem.
+- If the card is inserted after boot, use the reconnect button in the File Manager.
+- This pin mapping is for common StickS3 Hat2 SPI microSD wiring. HATs with a different PCB pinout may require changing the SD_PIN_* constants in src/main.cpp.
+- Other peripherals sharing the Hat2 SPI bus may need coordinated chip-select wiring and must not drive the bus at the same time.
