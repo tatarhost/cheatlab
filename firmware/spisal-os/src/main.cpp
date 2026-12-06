@@ -5,6 +5,8 @@
 #include <Preferences.h>
 #include <M5Unified.h>
 #include <esp_system.h>
+#include <math.h>
+#include "ota_manager.h"
 #include <time.h>
 #include <esp_netif.h>
 #include <lwip/ip4_addr.h>
@@ -27,6 +29,23 @@ String upstreamSsid;
 String upstreamPassword;
 bool upstreamReady = false;
 bool natEnabled = false;
+
+static constexpr uint8_t WIFI_PROFILE_LIMIT = 5;
+static String wifiProfileSsids[WIFI_PROFILE_LIMIT];
+static String wifiProfilePasswords[WIFI_PROFILE_LIMIT];
+static uint8_t wifiProfileCount = 0;
+static int wifiProfileIndex = -1;
+static uint32_t wifiRetryAt = 0;
+static bool wifiManualDisconnect = false;
+static const char* OTA_SPISAL_MANIFEST = "https://cheatlab.fun/firmware/spisal-os/ota.txt";
+static const char* OTA_MAC_MANIFEST = "https://cheatlab.fun/firmware/mac-os/ota.txt";
+static bool mouseMode = false;
+static float mouseTotalX = 0.0f;
+static float mouseTotalY = 0.0f;
+static uint32_t mouseLeftClicks = 0;
+static uint32_t mouseRightClicks = 0;
+static uint32_t mouseLastSampleUs = 0;
+static constexpr float MOUSE_DEADZONE_DPS = 2.0f;
 
 static constexpr uint32_t MIC_SAMPLE_RATE = 16000;
 static constexpr size_t MIC_MAX_SAMPLES = 80000; // 5 seconds
@@ -603,7 +622,7 @@ void setup() {
   // speaker disabled so the stick stays a quiet display terminal.
   cfg.internal_mic = false;
   cfg.internal_spk = false;
-  cfg.internal_imu = false;
+  cfg.internal_imu = true;
   cfg.internal_rtc = false;
   M5.begin(cfg);
   Serial.println("[SPISAL] phone microphone mode; on-device audio disabled");
