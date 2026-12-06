@@ -1014,6 +1014,11 @@ void loop() {
 
   if (serverReady) server.handleClient();
 
+  if (mouseMode) {
+    // The front blue Button A is the left mouse button; Button B is right.
+    if (M5.BtnA.wasPressed()) ++mouseLeftClicks;
+    if (M5.BtnB.wasPressed()) ++mouseRightClicks;
+  } else {
   // A short A press turns the page. A deliberate 1.2 s hold toggles the
   // on-device microphone. It is always OFF after boot.
   const bool aPressed = M5.BtnA.isPressed();
@@ -1083,6 +1088,8 @@ void loop() {
       }
     }
     buttonBLongHandled = false;
+  }
+
   }
 
   if (needsRedraw) {
