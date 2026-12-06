@@ -416,7 +416,6 @@ export async function handleAil(request, env) {
   }
 
   // The key is supplied by the phone browser for each request. The Worker
-  // forwards it over HTTPS but never writes it to KV, D1, logs, or settings. for each request. The Worker
   // forwards it over HTTPS but never writes it to KV, D1, logs, or settings.
   if (method === 'POST' && path === '/api/spisal/chat') {
     const apiKey = (request.headers.get('x-groq-api-key') || '').trim();
