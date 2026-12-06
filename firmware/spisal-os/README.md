@@ -1,4 +1,4 @@
-# Spisal OS 1.19
+# Spisal OS 1.20
 
 Firmware for M5StickS3 (ESP32-S3, 8 MB Flash, 8 MB PSRAM).
 
