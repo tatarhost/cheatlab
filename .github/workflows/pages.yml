@@ -217,6 +217,21 @@ jobs:
           PY
           node --check /tmp/spisal-webui.js
 
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("firmware/mac-os/src/main.cpp").read_text(encoding="utf-8")
+          page = re.search(r'static const char PAGE\\[\\] PROGMEM = R"HTML\\((.*?)\\)HTML";', source, re.S)
+          if not page:
+              raise SystemExit("Could not extract Mac OS web panel")
+          script = re.search(r"<script>\\s*(.*?)\\s*</script>", page.group(1), re.S)
+          if not script:
+              raise SystemExit("Could not extract Mac OS web panel script")
+          Path("/tmp/mac-os-webui.js").write_text(script.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/mac-os-webui.js
+
       # A run/attempt-specific name avoids collisions with artifacts left by
       # previous retries of this workflow.
       - name: Upload static site
