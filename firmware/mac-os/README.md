@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.1.0
+# CHEATLAB Mac OS 2.2.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -65,3 +65,12 @@ Mac OS 2.1.0 adds a browser-based TV Remote app for the StickS3's integrated inf
 Training steps: choose a slot, press **Считать оригинальную кнопку**, point the original remote at the StickS3 and press one key, then press **Сохранить сигнал**. The saved button appears in the remote button grid.
 
 The receiver should be aligned with the original remote and kept at least 30 cm away during learning. This is an IR remote feature: Bluetooth or 2.4 GHz radio remotes are not supported. Some IR remotes can use unusual carrier frequencies or waveforms longer than the capture buffer, so compatibility with every television is not guaranteed.
+
+
+## TV Remote: updated learning and control
+
+Mac OS 2.2.0 includes a visual remote keypad with Power, volume, mute, input, menu, navigation, OK, and Back slots. Each slot can be learned from an original infrared remote and saved to the device. Tapping a saved key in the browser panel transmits its captured waveform through the built-in IR transmitter.
+
+The learning flow keeps the RMT receiver active for up to 30 seconds. Short noise bursts are ignored and the receiver is re-armed, following the M5Stack StickS3 RMT receive example. The panel reports receiver/transmitter readiness, elapsed/remaining time, captured symbol count, and any initialization/receive errors.
+
+The raw signal is saved in LittleFS and replayed using the selected 36, 38, 40, or 56 kHz carrier. The original remote must use infrared; Bluetooth and RF remotes are not supported. Physical reception range and compatibility still need to be verified on the device and television.
