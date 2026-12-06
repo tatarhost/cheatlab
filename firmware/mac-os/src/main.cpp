@@ -11,18 +11,37 @@
 #include <SPI.h>
 #include <SD.h>
 #include <esp_system.h>
+#include <math.h>
+#include "ota_manager.h"
 
 static const char* AP_SSID = "MACOS-STICK";
 static const char* AP_PASS = "s3study88";
-static const char* VERSION = "2.7.0";
+static const char* VERSION = "2.8.0";
 WebServer server(80);
 DNSServer portalDns;
 Preferences prefs;
 
-enum AppPage : uint8_t { APP_FINDER, APP_NOTES, APP_WIFI, APP_CLOCK, APP_SETTINGS, APP_ABOUT, APP_TV, APP_APPS, APP_MIRROR, APP_YOUTUBE };
-static const char* APP_NAMES[] = {"Finder", "Notes", "Wi-Fi", "Clock", "Settings", "About", "TV Remote", "AppLab", "Mirror", "YouTube"};
-static const char* APP_ICONS[] = {"F", "N", "W", "C", "S", "i", "T", "A", "M", "Y"};
-static constexpr uint8_t APP_COUNT = 10;
+static constexpr uint8_t WIFI_PROFILE_LIMIT = 5;
+static String wifiProfileSsids[WIFI_PROFILE_LIMIT];
+static String wifiProfilePasswords[WIFI_PROFILE_LIMIT];
+static uint8_t wifiProfileCount = 0;
+static int wifiProfileIndex = -1;
+static uint32_t wifiRetryAt = 0;
+static bool wifiManualDisconnect = false;
+static const char* OTA_MAC_MANIFEST = "https://cheatlab.fun/firmware/mac-os/ota.txt";
+static const char* OTA_SPISAL_MANIFEST = "https://cheatlab.fun/firmware/spisal-os/ota.txt";
+static bool mouseMode = false;
+static float mouseTotalX = 0.0f;
+static float mouseTotalY = 0.0f;
+static uint32_t mouseLeftClicks = 0;
+static uint32_t mouseRightClicks = 0;
+static uint32_t mouseLastSampleUs = 0;
+static constexpr float MOUSE_DEADZONE_DPS = 2.0f;
+
+enum AppPage : uint8_t { APP_FINDER, APP_NOTES, APP_WIFI, APP_CLOCK, APP_SETTINGS, APP_ABOUT, APP_TV, APP_APPS, APP_MIRROR, APP_YOUTUBE, APP_MOUSE };
+static const char* APP_NAMES[] = {"Finder", "Notes", "Wi-Fi", "Clock", "Settings", "About", "TV Remote", "AppLab", "Mirror", "YouTube", "Air Mouse"};
+static const char* APP_ICONS[] = {"F", "N", "W", "C", "S", "i", "T", "A", "M", "Y", "X"};
+static constexpr uint8_t APP_COUNT = 11;
 uint8_t currentApp = APP_FINDER;
 String noteText = "Welcome to Mac OS for M5StickS3.";
 String lastAction = "System ready";
@@ -1049,6 +1068,11 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55);
       M5.Display.print(videoRelayEnabled ? (videoReceiving ? "Browser is sending video" : "Waiting for browser frames") : "Open PocketTube on PC");
       break;
+    case APP_MOUSE:
+      M5.Display.print(mouseMode ? "AIR MOUSE ACTIVE" : "Air Mouse / IMU");
+      M5.Display.setCursor(x + 8, y + 38); M5.Display.print("A: LEFT CLICK");
+      M5.Display.setCursor(x + 8, y + 55); M5.Display.print("B: RIGHT CLICK");
+      break;
   }
 }
 
@@ -1508,7 +1532,7 @@ void setup() {
   cfg.fallback_board = m5::board_t::board_M5StickS3;
   cfg.internal_mic = false;
   cfg.internal_spk = false;
-  cfg.internal_imu = false;
+  cfg.internal_imu = true;
   cfg.internal_rtc = false;
   M5.begin(cfg);
   M5.Speaker.end();
