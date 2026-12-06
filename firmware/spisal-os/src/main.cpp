@@ -569,7 +569,7 @@ static void handleOtaInstall() {
   const String target = server.arg("target");
   CheatLabOtaManifest info;
   String error;
-  if (!getOtaManifestForTarget(target, info, error)) {
+  if (!getOtaManifestForTarget(target, server.arg("manifest"), info, error)) {
     addCorsHeaders();
     server.send(502, "application/json", "{\"ok\":false,\"error\":\"OTA manifest unavailable\"}");
     return;
