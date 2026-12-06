@@ -1,4 +1,4 @@
-# CHEATLAB Mac OS 2.2.0
+# CHEATLAB Mac OS 2.3.0
 
 Firmware target: M5StickS3 (ESP32-S3).
 
@@ -74,3 +74,25 @@ Mac OS 2.2.0 includes a visual remote keypad with Power, volume, mute, input, me
 The learning flow keeps the RMT receiver active for up to 30 seconds. Short noise bursts are ignored and the receiver is re-armed, following the M5Stack StickS3 RMT receive example. The panel reports receiver/transmitter readiness, elapsed/remaining time, captured symbol count, and any initialization/receive errors.
 
 The raw signal is saved in LittleFS and replayed using the selected 36, 38, 40, or 56 kHz carrier. The original remote must use infrared; Bluetooth and RF remotes are not supported. Physical reception range and compatibility still need to be verified on the device and television.
+
+
+## PocketTube: YouTube на экране M5StickS3
+
+Mac OS 2.3.0 adds a YouTube video-relay app for the StickS3.
+
+- The Android companion app is in `apps/pockettube-bridge`.
+- YouTube is played in the official embedded player inside the phone app.
+- Android captures only the player area, scales it to 240×135, and sends JPEG frames over local Wi-Fi.
+- The Stick decodes each frame directly to the LCD. It does not write video frames or a complete video file to Flash.
+- The phone bridge sends at a target of about 6 frames per second and does not queue frames while an earlier frame is being transferred.
+- The Stick accepts JPEG frames up to 48 KiB and releases each request buffer after drawing.
+
+### Setup
+
+1. Flash the Mac OS 2.3.0 firmware.
+2. Connect the phone to the Stick access point and keep mobile data enabled, or connect both devices to the same Wi-Fi router.
+3. Install the PocketTube Bridge APK from the GitHub Actions artifact.
+4. Enter the Stick address (the access-point default is `192.168.4.1`), paste a YouTube link, and load it.
+5. Start the video in the embedded player, then tap **НА СТИК**.
+
+The embedded player runs on the phone; the Stick is a low-resolution remote display. Audio stays on the phone. Some videos disallow embedding, and Android may block capture of protected video surfaces. Those cases cannot be mirrored by this bridge. This is not a full YouTube browser running on the ESP32.
