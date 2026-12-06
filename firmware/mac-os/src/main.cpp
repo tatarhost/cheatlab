@@ -757,7 +757,7 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 55); M5.Display.print("Control from phone browser");
       break;
     case APP_ABOUT:
-      M5.Display.print("CHEATLAB Mac OS 2.2.0");
+      M5.Display.print("CHEATLAB Mac OS 2.3.0");
       M5.Display.setCursor(x + 8, y + 38); M5.Display.print("ESP32-S3 / M5StickS3");
       M5.Display.setCursor(x + 8, y + 55); M5.Display.printf("Free heap: %u KB", ESP.getFreeHeap()/1024);
       break;
@@ -1241,6 +1241,10 @@ void loop() {
   runScriptStep();
   if (M5.BtnA.wasPressed()) {
     currentApp = (currentApp + 1) % APP_COUNT;
+    if (currentApp != APP_YOUTUBE) {
+      videoRelayEnabled = false;
+      videoReceiving = false;
+    }
     drawScreen();
   }
   if (M5.BtnB.wasPressed()) {
