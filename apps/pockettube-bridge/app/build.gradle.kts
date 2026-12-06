@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "fun.cheatlab.pockettube"
+    namespace = "com.cheatlab.pockettube"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "fun.cheatlab.pockettube"
+        applicationId = "com.cheatlab.pockettube"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
