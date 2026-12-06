@@ -453,8 +453,8 @@ export async function viewFlasher({ $view, h, icon }) {
           throw new Error('Неверный образ или адрес записи: ожидался ' + expected.file + ' по ' + prettyAddress(expected.address) + '.');
         }
       }
-      if (!data.fullImage?.file || data.fullImage.file !== 'spisal-os.bin') {
-        throw new Error('В манифесте нет отдельного полного BIN для скачивания.');
+      if (!data.fullImage?.file || !/^[A-Za-z0-9._-]+\\.bin$/i.test(data.fullImage.file)) {
+        throw new Error('В манифесте нет корректного полного BIN для скачивания.');
       }
       const previousBuild = manifest?.build || '';
       manifest = data;
@@ -660,7 +660,7 @@ export async function viewFlasher({ $view, h, icon }) {
         },
       });
       setProgress(100, 'Проверка завершена');
-      log('Все четыре образа записаны по штатным адресам. esptool-js проверил MD5 каждого образа.');
+      log('Все образы выбранной прошивки записаны по штатным адресам. esptool-js проверил MD5 каждого образа.');
       try {
         await loader.after('hard_reset');
         log('Устройство перезапущено.');
@@ -671,7 +671,7 @@ export async function viewFlasher({ $view, h, icon }) {
       setProgress(100, 'Готово');
       deviceStatus.textContent = 'ПРОШИВКА ЗАВЕРШЕНА';
       deviceStatus.textContent = 'ЗАПИСЬ ПРОВЕРЕНА';
-      log('Запись и MD5-проверка четырёх образов завершены. После перезапуска проверь экран, Wi-Fi и Serial 115200.');
+      log('Запись и MD5-проверка образов завершены. После перезапуска проверь экран, Wi-Fi и Serial 115200.');
     } catch (error) {
       log('Ошибка прошивки: ' + (error.message || error));
       setProgress(0, 'Ошибка');
