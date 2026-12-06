@@ -740,10 +740,11 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 39); M5.Display.print(noteText.substring(0, 27));
       break;
     case APP_WIFI:
-      M5.Display.printf("Visible networks: %d", max(0, networkCount));
+      M5.Display.print("Home Wi-Fi / router");
       M5.Display.setCursor(x + 8, y + 38);
       M5.Display.print(WiFi.status() == WL_CONNECTED ? WiFi.SSID() : "Not connected");
-      M5.Display.setCursor(x + 8, y + 55); M5.Display.print("A: scan   Phone: network list");
+      M5.Display.setCursor(x + 8, y + 55);
+      M5.Display.print(WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : "Set network in browser");
       break;
     case APP_CLOCK:
       M5.Display.printf("Uptime %lu sec", (unsigned long)(millis() / 1000));
