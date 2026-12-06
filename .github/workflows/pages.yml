@@ -213,7 +213,7 @@ jobs:
           ota_manifest = "\n".join([
               "CHEATLAB_OTA_V1",
               "name=CHEATLAB Mac OS",
-              f"version={match.group(1)}",
+              f"version={version_match.group(1)}",
               "chip=ESP32-S3",
               "url=https://cheatlab.fun/firmware/mac-os/firmware.bin",
               f"sha256={hashlib.sha256(app_data).hexdigest()}",
