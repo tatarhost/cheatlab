@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080a0c">
+  <title>PocketTube — CHEATLAB</title>
+  <script>
+    document.write('<base href="' +
+      (location.hostname === 'tatarhost.github.io' ? '/cheatlab/' : '/') +
+      '">');
+  </script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#080a0c;color:#f4f6f7;font:14px system-ui,sans-serif}
+    main{max-width:980px;margin:0 auto;padding:18px 16px 40px}
+    a{color:inherit}
+    .pt-top{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:1px solid #30373d;padding:4px 0 16px}
+    .pt-top a{text-decoration:none;font:700 10px ui-monospace,monospace;letter-spacing:1px}
+    .pt-kicker{font:700 10px ui-monospace,monospace;letter-spacing:2px;color:#aab2b8}
+    h1{font-size:clamp(34px,6vw,58px);letter-spacing:-2px;line-height:1;margin:20px 0 8px}
+    .pt-lead{margin:0 0 18px;color:#929ba2;font-size:14px}
+    .pt-panel{background:#101316;border:1px solid #333a40;padding:16px;margin:12px 0}
+    .pt-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #252b30;font:700 10px ui-monospace,monospace;letter-spacing:1.2px;color:#aeb6bc}
+    .pt-panel-head strong{color:#f4f6f7;font-size:10px}
+    label{display:block;font:600 11px ui-monospace,monospace;color:#aab2b8;margin:5px 0}
+    input{min-width:0;width:100%;background:#080b0e;border:1px solid #454d54;color:#fff;padding:12px;font:13px ui-monospace,monospace;outline:none}
+    input:focus{border-color:#f4f6f7}
+    button{border:1px solid #e8ecef;background:#e8ecef;color:#090b0d;padding:12px 15px;font:800 10px ui-monospace,monospace;letter-spacing:.7px;cursor:pointer;white-space:nowrap}
+    button:disabled{opacity:.35;cursor:not-allowed}
+    .pt-row{display:flex;gap:8px;align-items:stretch}
+    .pt-row input{flex:1}
+    .pt-help{color:#929ba2;font-size:12px;line-height:1.6;margin:10px 0 0}
+    .pt-message{font:12px/1.5 ui-monospace,monospace;color:#e3e7ea;margin-top:12px;min-height:18px;overflow-wrap:anywhere}
+    .pt-stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid #30373d;margin-top:14px;overflow:hidden}
+    .pt-stage iframe{border:0;width:100%;height:100%;position:absolute;inset:0}
+    .pt-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;color:#929ba2;font:700 10px ui-monospace,monospace;letter-spacing:1px}
+    .pt-placeholder small{font:11px system-ui;letter-spacing:0}
+    .pt-play{font-size:32px;color:#f4f6f7}
+    .pt-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #30373d;margin:12px 0}
+    .pt-stats div{padding:12px;border-right:1px solid #30373d;min-width:0}
+    .pt-stats div:last-child{border:0}
+    .pt-stats small{display:block;font:9px ui-monospace,monospace;color:#929ba2;letter-spacing:.7px}
+    .pt-stats strong{display:block;font:700 23px ui-monospace,monospace;margin-top:5px;overflow-wrap:anywhere}
+    .pt-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .pt-actions button{flex:1;min-width:150px}
+    .pt-compat{font-size:12px;line-height:1.6;color:#f0d7a2;background:#211b11;border-left:3px solid #b68b3b;padding:10px 12px;margin-top:12px}
+    .pt-compat.ok{color:#c6ead4;background:#101d16;border-color:#50936a}
+    .pt-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#77818a;font:9px ui-monospace,monospace;letter-spacing:.7px;padding:12px 0}
+    #pt-capture-source{position:fixed;left:-10000px;top:-10000px;width:240px;height:135px;opacity:.001;pointer-events:none}
+    .pt-stop-floating{position:fixed;z-index:2147483647;top:12px;right:12px;background:#ffeded;color:#6b1010;border-color:#ffeded;padding:8px 10px}
+    body.pt-broadcasting{overflow:hidden}
+    body.pt-broadcasting main{position:fixed;inset:0;z-index:2147483000;max-width:none;margin:0;padding:0;background:#000}
+    body.pt-broadcasting .pt-top,body.pt-broadcasting #pt-hero,body.pt-broadcasting #pt-device,body.pt-broadcasting #pt-relay,body.pt-broadcasting .pt-footer{display:none!important}
+    body.pt-broadcasting #pt-player-panel{position:fixed;inset:0;margin:0;padding:0;border:0;background:#000}
+    body.pt-broadcasting #pt-player-panel .pt-panel-head,body.pt-broadcasting #pt-player-panel label,body.pt-broadcasting #pt-player-panel .pt-row,body.pt-broadcasting #pt-player-panel .pt-help{display:none!important}
+    body.pt-broadcasting #pt-stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;margin:0;border:0}
+    body.pt-broadcasting #pt-stage iframe{width:100%;height:100%}
+    @media(max-width:620px){main{padding:12px 12px 30px}.pt-panel{padding:12px}.pt-row{flex-direction:column}.pt-row button{min-height:42px}.pt-stats div{padding:9px}.pt-stats strong{font-size:18px}.pt-footer{font-size:8px}}
+  </style>
+  <script src="pockettube.js?v=1" defer></script>
+</head>
+<body>
+  <main>
+    <div class="pt-top">
+      <a href="./">← CHEATLAB</a>
+      <span class="pt-kicker">M5STICKS3 / MAC OS 2.4.0</span>
+    </div>
+
+    <header id="pt-hero">
+      <div class="pt-kicker">CHEATLAB / WEB VIDEO RELAY</div>
+      <h1>PocketTube</h1>
+      <p class="pt-lead">YouTube → M5StickS3. Только браузер, без APK и расширений.</p>
+    </header>
+
+    <section class="pt-panel" id="pt-device">
+      <div class="pt-panel-head"><span>01 / ПОДКЛЮЧЕНИЕ</span><strong id="pt-device-state">НЕ ПОДКЛЮЧЕНО</strong></div>
+      <label for="pt-device-address">Адрес M5StickS3</label>
+      <div class="pt-row">
+        <input id="pt-device-address" type="url" value="http://192.168.4.1" autocomplete="url" spellcheck="false">
+        <button id="pt-connect" type="button">ПОДКЛЮЧИТЬ</button>
+      </div>
+      <p class="pt-help">Подключи телефон или компьютер к Wi‑Fi стика. Для интернета на телефоне оставь мобильные данные включёнными. Также можно подключить оба устройства к одному роутеру и указать IP стика.</p>
+      <div id="pt-device-message" class="pt-message" role="status">Нажми «Подключить» для проверки соединения.</div>
+    </section>
+
+    <section class="pt-panel" id="pt-player-panel">
+      <div class="pt-panel-head"><span>02 / YOUTUBE PLAYER</span><strong id="pt-player-state">ОЖИДАНИЕ</strong></div>
+      <label for="pt-youtube-link">Ссылка на YouTube</label>
+      <div class="pt-row">
+        <input id="pt-youtube-link" type="url" placeholder="https://youtube.com/watch?v=…" autocomplete="url" spellcheck="false">
+        <button id="pt-load" type="button">ЗАГРУЗИТЬ</button>
+      </div>
+      <div class="pt-stage" id="pt-stage">
+        <div id="pt-player-placeholder" class="pt-placeholder">
+          <span class="pt-play">▶</span>
+          <strong>ВИДЕО ЕЩЁ НЕ ВЫБРАНО</strong>
+          <small>Вставь ссылку YouTube выше</small>
+        </div>
+        <iframe id="pt-player" title="YouTube player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe>
+      </div>
+      <p class="pt-help">Сначала запусти воспроизведение в плеере. Некоторые ролики запрещают встраивание и не откроются здесь.</p>
+    </section>
+
+    <section class="pt-panel" id="pt-relay">
+      <div class="pt-panel-head"><span>03 / ПЕРЕДАЧА НА СТИК</span><strong id="pt-relay-state">STOPPED</strong></div>
+      <div class="pt-stats">
+        <div><small>FPS</small><strong id="pt-fps">0</strong></div>
+        <div><small>ОТПРАВЛЕНО КАДРОВ</small><strong id="pt-frames">0</strong></div>
+        <div><small>РАЗМЕР КАДРА</small><strong>240 × 135</strong></div>
+      </div>
+      <div class="pt-actions">
+        <button id="pt-start" type="button">НАЧАТЬ ТРАНСЛЯЦИЮ</button>
+        <button id="pt-stop" type="button" disabled>ОСТАНОВИТЬ</button>
+      </div>
+      <div id="pt-relay-message" class="pt-message" role="status">Подключи стик и загрузи ролик, затем начинай трансляцию.</div>
+      <div id="pt-compatibility" class="pt-compat" role="note"></div>
+    </section>
+
+    <div class="pt-footer">
+      <span>NO APK · NO EXTENSION · NO VIDEO FILE SAVED</span>
+      <span>ЦЕЛЬ: ДО 6 КАДРОВ/СЕК</span>
+    </div>
+    <video id="pt-capture-source" muted playsinline></video>
+    <canvas id="pt-capture-canvas" width="240" height="135" hidden></canvas>
+    <button id="pt-stop-floating" class="pt-stop-floating" type="button" hidden>■ STOP</button>
+  </main>
+</body>
+</html>
