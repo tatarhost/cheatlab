@@ -144,8 +144,12 @@ jobs:
           test -n "$BOOT_APP0"
           cp "$BOOT_APP0" "$OUTPUT_DIR/boot_app0.bin"
           python - <<'PY'
-          import hashlib, json, os
+          import hashlib, json, os, re
           from pathlib import Path
+          source = Path("firmware/mac-os/src/main.cpp").read_text(encoding="utf-8")
+          version_match = re.search(r'VERSION = "([^"]+)"', source)
+          if not version_match:
+              raise SystemExit("Could not read Mac OS version from firmware source")
           output = Path("public/firmware/mac-os")
           layout = [
               ("bootloader.bin", "Bootloader", 0x0000),
@@ -174,7 +178,7 @@ jobs:
           } for filename, label, address, data in pieces]
           manifest = {
               "product": "M5StickS3", "chip": "ESP32-S3", "format": "split-bin",
-              "version": "CHEATLAB Mac OS 1.0.0",
+              "version": "CHEATLAB Mac OS " + version_match.group(1),
               "build": os.environ.get("GITHUB_SHA", "local")[:12],
               "flashSize": "detect", "flashMode": "dio", "flashFreq": "80m",
               "files": files,
