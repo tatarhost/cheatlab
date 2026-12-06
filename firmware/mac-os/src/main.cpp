@@ -850,7 +850,38 @@ static const char PAGE[] PROGMEM = R"HTML(
 *{box-sizing:border-box}body{margin:0;background:#090e16;color:#eef3f8;font:15px system-ui;padding:14px;background-image:radial-gradient(ellipse at 75% 8%,#244b61 0,transparent 42%),linear-gradient(145deg,#080d14,#142638);min-height:100vh}
 main{max-width:980px;margin:auto}h1{font-size:25px;margin:6px 0}h2{font-size:18px;margin:2px 0 12px}.muted{color:#a7bacb}.card{border:1px solid #7691a655;background:#b9cddd18;backdrop-filter:blur(16px);padding:15px;margin:12px 0;border-radius:12px;box-shadow:0 10px 28px #0004}
 button,input,textarea,select{font:inherit;padding:11px;background:#102338;color:#eef6ff;border:1px solid #7898b577;border-radius:8px;width:100%;margin:5px 0}button{cursor:pointer;background:linear-gradient(#587f9f,#2c506d);font-weight:650}button:active{filter:brightness(1.2)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{min-height:54px}.remote-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.remote-grid button{min-height:56px;background:linear-gradient(#3d617f,#1d3853)}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pill{display:inline-block;padding:4px 8px;border:1px solid #ffffff44;border-radius:20px;color:#c6e8ff;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{min-height:54px}
+.tv-remote-card{background:linear-gradient(155deg,#101d2d,#08121e 78%);border:1px solid #6f91b055;padding:18px}
+.tv-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.tv-title-row h2{font-size:25px;letter-spacing:-.7px;margin:2px 0 5px}.tv-title-row p{margin:0 0 14px;max-width:440px;font-size:13px}
+.tv-eyebrow{font-size:10px;letter-spacing:2px;color:#7eb9e7;font-weight:800}.tv-online-pill{border:1px solid #78a7d855;color:#aedcff;border-radius:20px;padding:7px 10px;font-size:10px;letter-spacing:1px;white-space:nowrap;margin-top:8px}
+.tv-remote-body{max-width:460px;margin:10px auto 16px;padding:16px;background:linear-gradient(165deg,#17283c,#0b1726);border:1px solid #9bbbd522;border-radius:24px;box-shadow:inset 0 1px 0 #ffffff12,0 16px 35px #0005}
+.tv-device-label{display:flex;justify-content:space-between;gap:8px;font-size:9px;letter-spacing:1.5px;color:#7294b2;font-weight:800;padding:0 7px 9px}
+.remote-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(6,58px);gap:8px;max-width:360px;margin:0 auto 15px}
+.remote-grid button{width:100%;height:100%;min-height:0;margin:0;padding:4px;border-radius:17px;border:1px solid #8aacca2c;background:linear-gradient(155deg,#335776,#1a344e);color:#eaf5ff;font-size:12px;line-height:1.15;white-space:pre-line;box-shadow:inset 0 1px 0 #ffffff14,0 4px 8px #0004}
+.remote-grid button:active{transform:scale(.97);filter:brightness(1.3)}
+.remote-grid button.missing{background:linear-gradient(155deg,#172a3d,#122235);border:1px dashed #7e9bb855;color:#70869a;box-shadow:none}
+.remote-grid button.power-key{background:linear-gradient(155deg,#b34e58,#702e3a);border-color:#ff9e9e55;color:white}
+.remote-grid button.nav-key{border-radius:50%;font-size:15px;background:linear-gradient(155deg,#3b6586,#1e405e)}
+.remote-grid button.ok-key{border-radius:50%;background:linear-gradient(155deg,#9ab9d2,#587d9e);color:#07111b;font-weight:900}
+.remote-grid button[data-id="0"]{grid-area:1/3}
+.remote-grid button[data-id="5"]{grid-area:1/1}
+.remote-grid button[data-id="11"]{grid-area:1/2}
+.remote-grid button[data-id="6"]{grid-area:2/2}
+.remote-grid button[data-id="8"]{grid-area:3/1}
+.remote-grid button[data-id="10"]{grid-area:3/2}
+.remote-grid button[data-id="9"]{grid-area:3/3}
+.remote-grid button[data-id="7"]{grid-area:4/2}
+.remote-grid button[data-id="1"]{grid-area:5/1}
+.remote-grid button[data-id="3"]{grid-area:5/3}
+.remote-grid button[data-id="2"]{grid-area:6/1}
+.remote-grid button[data-id="4"]{grid-area:6/3}
+.tv-learn-box{padding:14px;background:#081522;border:1px solid #76a3c633;border-radius:16px}
+.tv-learn-heading{display:flex;align-items:center;justify-content:space-between;font-size:13px;margin:0 2px 7px}.tv-learn-heading span{font-size:9px;letter-spacing:1px;color:#8ab9dc}
+.tv-learn-status{font-size:12px;min-height:35px;padding:8px 10px;color:#a8d7fb;background:#132b40;border-radius:9px;margin:7px 0;line-height:1.45}
+.tv-learn-status.waiting{color:#ffe0a2;background:#3c2d16}.tv-learn-status.captured{color:#a7f3ca;background:#103427}.tv-learn-status.error{color:#ffb5b5;background:#3a1c24}
+.tv-remote-card button:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}
+.tv-remote-card .tv-stop{background:linear-gradient(#584454,#3c2736)}.tv-remote-card .tv-delete{background:linear-gradient(#563f49,#392a33)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pill{display:inline-block;padding:4px 8px;border:1px solid #ffffff44;border-radius:20px;color:#c6e8ff;font-size:12px}
 textarea{min-height:180px;resize:vertical;font:13px ui-monospace,monospace;line-height:1.55}.codehelp{font:12px ui-monospace,monospace;white-space:pre-wrap;background:#071321;padding:10px;border-radius:8px;color:#c9e8ff}
 #screen{width:100%;max-width:720px;aspect-ratio:16/9;object-fit:contain;background:#02060a;border:1px solid #9bb9d677;border-radius:8px;image-rendering:pixelated}
 small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}.check{display:flex;align-items:center;gap:10px}.check input{width:auto}.net{border-top:1px solid #ffffff24;padding:8px 0}
@@ -859,15 +890,22 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 <p class="muted">Локальная панель устройства · ПК и телефон · портал открывается автоматически при подключении к сети стика</p>
 <section class="card"><div class="row"><b id="device">Подключение…</b><span class="pill" id="online">ONLINE</span></div><div id="state" class="muted">Получение состояния устройства…</div></section>
 <section class="card"><h2>Рабочий стол</h2><div class="grid" id="apps"></div></section>
-<section class="card"><h2>TV Remote · обучаемый ИК-пульт</h2>
-<p class="muted">Сохраняй команды оригинального пульта и управляй телевизором с телефона. Поддерживаются ИК-пульты; Bluetooth-пульты этот приёмник не считывает.</p>
-<div class="row"><select id="tvSlot" aria-label="Кнопка пульта"></select><input id="tvName" maxlength="24" placeholder="Название кнопки"></div>
-<div class="row"><button onclick="learnTVKey()">Считать оригинальную кнопку</button><button onclick="saveTVKey()">Сохранить сигнал</button></div>
-<div class="row"><select id="irCarrier" aria-label="Частота ИК"><option value="36000">36 kHz</option><option value="38000" selected>38 kHz (обычно)</option><option value="40000">40 kHz</option><option value="56000">56 kHz</option></select><button onclick="loadTVKeys()">Обновить пульт</button></div>
-<div id="tvLearnStatus" class="status">Выбери слот и нажми «Считать».</div>
+<section class="card tv-remote-card" id="tvRemotePanel">
+<div class="tv-title-row"><div><div class="tv-eyebrow">CHEATLAB · INFRARED</div><h2>TV Remote</h2><p class="muted">Обучи кнопки с оригинального пульта и управляй телевизором со смартфона.</p></div><div class="tv-online-pill" id="tvHardware">IR CHECK</div></div>
+<div class="tv-remote-body">
+<div class="tv-device-label"><span>UNIVERSAL REMOTE</span><span id="tvSavedCount">0 / 12 KEYS</span></div>
 <div id="tvKeys" class="remote-grid"></div>
-<div class="row"><button onclick="deleteTVKey()">Удалить выбранную кнопку</button><button onclick="cancelTVLearn()">Отменить обучение</button></div>
-<small>При обучении держи стики и оригинальный пульт друг напротив друга на расстоянии от 30 см. Нажми нужную кнопку один раз.</small></section>
+<div class="tv-learn-box" id="tvLearnBox">
+<div class="tv-learn-heading"><b>Обучение кнопки</b><span id="tvLearnStep">ШАГ 1 / 2</span></div>
+<div class="row"><select id="tvSlot" aria-label="Кнопка пульта"></select><input id="tvName" maxlength="24" placeholder="Название кнопки"></div>
+<div class="row"><button id="learnTvButton" onclick="learnTVKey()">СЧИТАТЬ СИГНАЛ</button><button id="saveTVButton" onclick="saveTVKey()" disabled>СОХРАНИТЬ</button></div>
+<div class="row"><select id="irCarrier" aria-label="Частота ИК"><option value="36000">36 kHz</option><option value="38000" selected>38 kHz</option><option value="40000">40 kHz</option><option value="56000">56 kHz</option></select><button class="tv-stop" onclick="cancelTVLearn()">ОТМЕНИТЬ</button></div>
+<div id="tvLearnStatus" class="tv-learn-status">Выбери кнопку и нажми «Считать сигнал».</div>
+</div>
+<div class="row"><button class="tv-delete" onclick="deleteTVKey()">Удалить выбранный сигнал</button><button onclick="loadTVKeys()">Обновить список</button></div>
+</div>
+<small>Для обучения наведи оригинальный пульт на M5StickS3 с расстояния более 30 см и нажми кнопку один раз. Для отправки направь ИК-передатчик стика на телевизор.</small>
+</section>
 <section class="card"><h2>Screen Mirror · трансляция дисплея</h2><canvas id="screen" width="240" height="135"></canvas><div class="row"><button onclick="startMirror()">Включить трансляцию</button><button onclick="stopMirror()">Остановить</button></div><small>Показывает фактическое изображение LCD M5StickS3 в браузере.</small></section>
 <section class="card"><h2>AppLab · редактор приложений</h2><p class="muted">Пиши программу на StickScript на ПК или телефоне, сохраняй её в память стика и запускай без перепрошивки.</p>
 <div class="row"><select id="appSelect" aria-label="Приложение"><option value="0">App 1</option></select><input id="appName" maxlength="24" value="My App" placeholder="Название приложения"></div>
@@ -903,7 +941,7 @@ const $=id=>document.getElementById(id);
 const appNames=['Finder','Notes','Wi-Fi','Clock','Settings','About','TV Remote','AppLab','Mirror'];
 const appIcons=['📁','📝','📶','⏱','⚙','ⓘ','📺','⌘','▣'];
 $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElement('button');b.textContent=appIcons[i]+' '+name;b.onclick=()=>post('/api/app',{app:i}).then(refresh).catch(showError);return b;}));
-async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
+async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'HTTP '+r.status);return d;}
 function showError(e){$('msg').textContent='Ошибка: '+e.message;}
 async function refresh(){try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();$('device').textContent=d.name+' '+d.version;$('version').textContent='v'+d.version;$('online').textContent=d.staConnected?'WIFI CONNECTED':'LOCAL DEVICE';$('state').textContent='Открыто: '+d.app+' · Uptime: '+d.uptime+' сек. · Свободно RAM: '+d.heap+' байт · Клиентов: '+d.apClients+' · Сети: '+d.networks+' · Wi-Fi: '+d.staSsid+' · '+d.lastAction;if(document.activeElement!==$('note'))$('note').value=d.note;}catch(e){$('online').textContent='OFFLINE';$('state').textContent='Нет связи со стиком.';}}
 async function saveNote(){try{await post('/api/note',{note:$('note').value});$('msg').textContent='Заметка сохранена.';refresh();}catch(e){showError(e);}}
@@ -918,12 +956,83 @@ $('tvSlot').replaceChildren(...tvDefaultNames.map((name,i)=>{const o=document.cr
 $('tvSlot').addEventListener('change',()=>{$('tvName').value=tvDefaultNames[Number($('tvSlot').value)||0];});
 $('tvSlot').dispatchEvent(new Event('change'));
 let irPollTimer=null;
-async function loadTVKeys(){try{const d=await(await fetch('/api/ir/list',{cache:'no-store'})).json();$('tvKeys').replaceChildren(...d.items.filter(x=>x.saved).map(x=>{const b=document.createElement('button');b.textContent=x.name;b.onclick=()=>sendTVKey(x.id);return b;}));$('tvLearnStatus').textContent=d.error||('Сохранено кнопок: '+d.savedCount+' · '+(d.learning?'ожидание сигнала…':d.captured?'сигнал считан ('+d.capturedSymbols+' символов)':'готово'));if(irPollTimer&&!d.learning){clearInterval(irPollTimer);irPollTimer=null;}}catch(e){$('tvLearnStatus').textContent='Ошибка IR: '+e.message;}}
-async function learnTVKey(){try{await post('/api/ir/learn',{id:$('tvSlot').value,name:$('tvName').value});$('tvLearnStatus').textContent='Жду сигнал оригинального пульта…';if(irPollTimer)clearInterval(irPollTimer);irPollTimer=setInterval(loadTVKeys,450);}catch(e){$('tvLearnStatus').textContent='Не удалось начать обучение: '+e.message;}}
-async function saveTVKey(){try{await post('/api/ir/save',{id:$('tvSlot').value,name:$('tvName').value});$('tvLearnStatus').textContent='Кнопка сохранена в память стика.';await loadTVKeys();}catch(e){$('tvLearnStatus').textContent='Сначала считай сигнал оригинального пульта. '+e.message;}}
-async function sendTVKey(id){try{await post('/api/ir/send',{id,carrier:$('irCarrier').value});$('tvLearnStatus').textContent='ИК-команда отправлена.';}catch(e){$('tvLearnStatus').textContent='Ошибка отправки: '+e.message;}}
-async function deleteTVKey(){try{await post('/api/ir/delete',{id:$('tvSlot').value});$('tvLearnStatus').textContent='Кнопка удалена.';await loadTVKeys();}catch(e){$('tvLearnStatus').textContent=e.message;}}
-async function cancelTVLearn(){try{await post('/api/ir/cancel',{});if(irPollTimer){clearInterval(irPollTimer);irPollTimer=null;}$('tvLearnStatus').textContent='Обучение отменено.';await loadTVKeys();}catch(e){$('tvLearnStatus').textContent=e.message;}}
+let irLastState=null;
+function chooseTVSlot(id){$('tvSlot').value=String(id);$('tvSlot').dispatchEvent(new Event('change'));$('tvLearnStatus').textContent='Выбрана кнопка '+tvDefaultNames[id]+'. Нажми «Считать сигнал».';$('tvLearnBox').scrollIntoView({behavior:'smooth',block:'center'});}
+function setTVStatus(text,kind=''){const el=$('tvLearnStatus');el.textContent=text;el.className='tv-learn-status '+kind;}
+async function loadTVKeys(){
+  try{
+    const d=await(await fetch('/api/ir/list',{cache:'no-store'})).json();irLastState=d;
+    const items=d.items||[];
+    $('tvKeys').replaceChildren(...items.map(x=>{
+      const b=document.createElement('button');b.dataset.id=x.id;
+      const label=x.saved?x.name:x.name+'\n+ обучить';
+      b.textContent=label;
+      b.className=x.saved?'saved':'missing';
+      if(x.id===0)b.classList.add('power-key');
+      if([6,7,8,9].includes(x.id))b.classList.add('nav-key');
+      if(x.id===10)b.classList.add('ok-key');
+      b.setAttribute('aria-label',(x.saved?'Отправить ':'Обучить ')+x.name);
+      b.onclick=()=>x.saved?sendTVKey(x.id):chooseTVSlot(x.id);
+      return b;
+    }));
+    $('tvSavedCount').textContent=d.savedCount+' / 12 KEYS';
+    $('tvHardware').textContent=!d.receiverReady?'RX OFF':!d.transmitterReady?'TX OFF':'IR READY';
+    $('tvHardware').style.color=(!d.receiverReady||!d.transmitterReady)?'#ffb5b5':'#a9e7c7';
+    $('saveTVButton').disabled=!d.captured;
+    $('learnTvButton').disabled=!d.receiverReady||d.learning;
+    $('tvLearnStep').textContent=d.learning?'СЛУШАЮ · '+d.remainingSeconds+' СЕК':'ШАГ 1 / 2';
+    if(!d.receiverReady)setTVStatus(d.error||'IR-приёмник не готов. Перезагрузи стик.','error');
+    else if(d.learning){
+      const noise=d.noiseSymbols?' · короткий шум отброшен':'';
+      setTVStatus('Приём включён. Нажми кнопку на оригинальном пульте, направив его на стик. Осталось '+d.remainingSeconds+' сек.'+noise,'waiting');
+    }else if(d.captured)setTVStatus('Сигнал захвачен: '+d.capturedSymbols+' импульсов. Теперь нажми «Сохранить».','captured');
+    else if(d.error)setTVStatus(d.error,'error');
+    else setTVStatus('Готов к обучению. Выбери кнопку на пульте и нажми «Считать сигнал».');
+    if(d.learning&&!irPollTimer)irPollTimer=setInterval(loadTVKeys,250);
+    if(!d.learning&&irPollTimer){clearInterval(irPollTimer);irPollTimer=null;}
+  }catch(e){setTVStatus('Нет связи с ИК-приёмником: '+e.message,'error');}
+}
+async function learnTVKey(){
+  try{
+    if(irPollTimer){clearInterval(irPollTimer);irPollTimer=null;}
+    setTVStatus('Включаю ИК-приёмник…','waiting');
+    $('learnTvButton').disabled=true;
+    await post('/api/ir/learn',{id:$('tvSlot').value,name:$('tvName').value});
+    await loadTVKeys();
+  }catch(e){setTVStatus('Не удалось начать обучение: '+e.message,'error');}
+  finally{$('learnTvButton').disabled=!!(irLastState&&(!irLastState.receiverReady||irLastState.learning));}
+}
+async function saveTVKey(){
+  try{
+    await post('/api/ir/save',{id:$('tvSlot').value,name:$('tvName').value});
+    setTVStatus('Сигнал сохранён. Нажми соответствующую кнопку на виртуальном пульте, чтобы отправить его телевизору.','captured');
+    await loadTVKeys();
+  }catch(e){setTVStatus('Не удалось сохранить: '+e.message,'error');}
+}
+async function sendTVKey(id){
+  const key=(irLastState?.items||[]).find(x=>x.id===id);
+  if(!key||!key.saved){chooseTVSlot(id);return;}
+  setTVStatus('Отправляю ИК-команду «'+key.name+'» на телевизор…','waiting');
+  try{
+    await post('/api/ir/send',{id,carrier:$('irCarrier').value});
+    setTVStatus('Команда «'+key.name+'» отправлена. Направь ИК-окно стика на телевизор.','captured');
+  }catch(e){setTVStatus('Ошибка отправки: '+e.message,'error');}
+}
+async function deleteTVKey(){
+  try{
+    await post('/api/ir/delete',{id:$('tvSlot').value});
+    setTVStatus('Сохранённая команда удалена.');
+    await loadTVKeys();
+  }catch(e){setTVStatus(e.message,'error');}
+}
+async function cancelTVLearn(){
+  try{
+    await post('/api/ir/cancel',{});
+    if(irPollTimer){clearInterval(irPollTimer);irPollTimer=null;}
+    setTVStatus('Обучение отменено.');
+    await loadTVKeys();
+  }catch(e){setTVStatus(e.message,'error');}
+}
 async function loadApps(){try{const d=await(await fetch('/api/apps')).json();const items=d.items||[];const options=[...items.map(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.name;return o;})];$('appSelect').replaceChildren(...options);if(!items.length){const o=document.createElement('option');o.value='0';o.textContent='Новое приложение';$('appSelect').append(o);} $('fullApi').checked=!!d.fullApiAccess;}catch(e){$('appStatus').textContent='Не удалось загрузить список приложений.';}}
 async function loadApp(){const id=$('appSelect').value;try{const r=await fetch('/api/apps/code?id='+encodeURIComponent(id));if(!r.ok){$('appName').value='My App';return;}const d=await r.json();$('appName').value=d.name;$('code').value=d.code;}catch(e){$('appStatus').textContent=e.message;}}
 async function saveApp(){try{const d=await post('/api/apps/save',{id:$('appSelect').value,name:$('appName').value,code:$('code').value});$('appStatus').textContent='Приложение сохранено во Flash-память стика.';await loadApps();$('appSelect').value=d.id??$('appSelect').value;}catch(e){$('appStatus').textContent='Ошибка сохранения: '+e.message;}}
