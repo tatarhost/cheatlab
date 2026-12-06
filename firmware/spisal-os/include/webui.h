@@ -32,7 +32,7 @@ small,.hint{color:var(--muted);font-size:11px}
 #toast{min-height:22px;color:var(--accent);font-size:12px;margin-top:8px}
 #preview{max-width:100%;max-height:210px;display:none;margin-top:10px;border:1px solid var(--line)}
 .statusline{color:#aaa;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-details summary{cursor:pointer;color:#bbb;font-size:12px;font-weight:700}
+details summary{cursor:pointer;color:#bbb;font-size:12px;font-weight:700}.profile-list{display:grid;gap:6px;margin:10px 0}.wifi-profile{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid var(--line);font-size:12px}.wifi-profile .active{color:var(--accent)}.wifi-profile button{width:auto;padding:7px 10px;margin:0}
 footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 .pill{display:inline-block;border:1px solid #3b3b3b;padding:3px 7px;font-size:10px;color:#bbb}
 @media(min-width:650px){main{padding-top:24px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
@@ -131,9 +131,10 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
   <input id="password" maxlength="63" type="password" autocomplete="off" placeholder="Пароль от 8 символов">
   <div class="row">
     <button class="secondary" id="saveWifi">ПОДКЛЮЧИТЬ МОЮ РАЗДАЧУ</button>
-    <button class="danger" id="clearWifi">ОТКЛЮЧИТЬ</button>
+    <button class="danger" id="clearWifi">УДАЛИТЬ ВСЕ СЕТИ</button>
   </div>
-  <p class="hint">Включи на телефоне хот-спот 2,4 ГГц, затем введи сюда его имя и пароль. M5Stick подключится к нему и передаст интернет устройствам в сети SPISAL-OS. Пароль хранится в памяти стика; кнопка «Отключить» удаляет его. Если телефон не умеет одновременно раздавать Wi-Fi и быть подключённым к SPISAL-OS, открой эту панель со второго устройства.</p>
+  <div id="wifiProfiles" class="profile-list">Сохранённые сети загружаются…</div>
+  <p class="hint">Включи хот-спот 2,4 ГГц, затем добавь его имя и пароль. Можно сохранить до пяти сетей: стик будет пробовать их автоматически после потери связи. Пароли хранятся в NVS памяти стика и не показываются в списке. «Удалить все сети» очищает сохранённые профили.</p>
 </section>
 
 <section class="card">
@@ -144,9 +145,28 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </section>
 </div>
 
+<section class="card" id="mouseCard">
+  <h2>AIR MOUSE · ГИРОСКОП</h2>
+  <div class="statusline"><span>УПРАВЛЕНИЕ НАКЛОНОМ STICKS3</span><span class="pill" id="mouseState">IMU READY / OFF</span></div>
+  <p class="hint">Поворачивай корпус стика, чтобы двигать курсор Windows. Синяя передняя кнопка A — ЛКМ, кнопка B — ПКМ.</p>
+  <div class="row"><button id="mouseEnable">ВКЛЮЧИТЬ AIR MOUSE</button><button class="secondary" id="mouseDisable">ВЫКЛЮЧИТЬ</button></div>
+  <p class="hint">Для системного курсора запусти <a href="https://github.com/tatarhost/cheatlab/actions/workflows/stick-mouse-exe.yml" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">CHEATLAB StickMouse для Windows</a> и укажи IP стика. Оба устройства должны быть в одной Wi-Fi сети.</p>
+</section>
+
+<section class="card" id="otaCard">
+  <h2>CHEATLAB BOOT · ОБНОВЛЕНИЯ</h2>
+  <p class="hint">Проверяй наши прошивки по HTTPS. Новая версия записывается в свободный OTA-слот; текущая система остаётся на месте до завершения проверки.</p>
+  <div class="row">
+    <select id="otaTarget" aria-label="Выбрать прошивку"><option value="spisal">Spisal OS</option><option value="mac">CHEATLAB Mac OS</option></select>
+    <button id="otaCheck">ПРОВЕРИТЬ</button>
+  </div>
+  <div id="otaStatus" class="hint">Подключи стик к Wi-Fi с интернетом.</div>
+  <button id="otaInstall" disabled>УСТАНОВИТЬ ВЫБРАННУЮ СИСТЕМУ</button>
+  <p class="hint">Устанавливаются только проверенные образы CHEATLAB для M5StickS3 с подходящей OTA-разметкой. Произвольные чужие BIN нельзя безопасно ставить без проверки совместимости.</p>
+</section>
 
 <footer>
-  SPISAL OS 1.18 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.19 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
 </footer>
 </main>
 
