@@ -783,7 +783,7 @@ static void drawWindow() {
       M5.Display.setCursor(x + 8, y + 38);
       M5.Display.printf("Frames: %lu   FPS: %lu", (unsigned long)videoFramesReceived, (unsigned long)videoFps);
       M5.Display.setCursor(x + 8, y + 55);
-      M5.Display.print(videoRelayEnabled ? (videoReceiving ? "Phone is sending video" : "Waiting for phone frames") : "Open PocketTube Bridge on phone");
+      M5.Display.print(videoRelayEnabled ? (videoReceiving ? "Browser is sending video" : "Waiting for browser frames") : "Open PocketTube on PC");
       break;
   }
 }
@@ -1044,10 +1044,10 @@ small{color:#b4cadb}.tab{margin-right:5px}.status{min-height:24px;color:#9fd7ff}
 </section>
 <section class="card"><h2>Screen Mirror · трансляция дисплея</h2><canvas id="screen" width="240" height="135"></canvas><div class="row"><button onclick="startMirror()">Включить трансляцию</button><button onclick="stopMirror()">Остановить</button></div><small>Показывает фактическое изображение LCD M5StickS3 в браузере.</small></section>
 <section class="card"><h2>▶ PocketTube · YouTube на M5StickS3</h2>
-<p class="muted">Телефон запускает официальный встроенный YouTube-плеер и передаёт на стик уменьшенные кадры 240×135. На устройстве хранится только текущий кадр: предыдущий сразу освобождается, видео в Flash не записывается.</p>
+<p class="muted">Открой PocketTube на ПК. Браузер захватывает вкладку YouTube и передаёт на стик кадры 240×135. Устройство не сохраняет видео на Flash.</p>
 <div class="row"><button onclick="openVideoApp()">Открыть YouTube на стике</button><button onclick="stopVideoRelay()">Остановить трансляцию</button></div>
-<div id="videoInfo" class="status">Ожидание PocketTube Bridge на телефоне.</div>
-<small>Открой PocketTube Bridge на Android, введи адрес стика (по умолчанию 192.168.4.1), вставь ссылку YouTube, нажми «Загрузить», затем «Трансляция на стик». Для доступа к интернету используй мобильные данные или подключи стик и телефон к одной сети.</small>
+<div id="videoInfo" class="status">Ожидание веб-клиента PocketTube на ПК.</div>
+<small>Открой https://cheatlab.fun/pockettube.html на ПК. Оба устройства должны быть в одной домашней Wi-Fi сети. Не оставляй ПК подключённым к MACOS-STICK: точка доступа нужна только для первоначальной настройки.</small>
 </section>
 <section class="card"><h2>AppLab · редактор приложений</h2><p class="muted">Пиши программу на StickScript на ПК или телефоне, сохраняй её в память стика и запускай без перепрошивки.</p>
 <div class="row"><select id="appSelect" aria-label="Приложение"><option value="0">App 1</option></select><input id="appName" maxlength="24" value="My App" placeholder="Название приложения"></div>
@@ -1094,7 +1094,7 @@ $('apps').replaceChildren(...appNames.map((name,i)=>{const b=document.createElem
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'HTTP '+r.status);return d;}
 function showError(e){$('msg').textContent='Ошибка: '+e.message;}
 async function refresh(){try{const d=await(await fetch('/api/state',{cache:'no-store'})).json();$('device').textContent=d.name+' '+d.version;$('version').textContent='v'+d.version;$('online').textContent=d.staConnected?'ROUTER CONNECTED':'SETUP AP';$('state').textContent='Открыто: '+d.app+' · RAM: '+d.heap+' байт · Клиентов точки: '+d.apClients+' · '+d.lastAction;if($('wifiStatus'))$('wifiStatus').textContent=d.staConnected?'ПОДКЛЮЧЕНО К '+d.staSsid+' · IP СТИКА: '+d.staIp+' · СИГНАЛ '+d.rssi+' dBm':'НЕ ПОДКЛЮЧЕНО К РОУТЕРУ · Точка настройки: '+d.apIp;if(document.activeElement!==$('note'))$('note').value=d.note;if($('videoInfo'))$('videoInfo').textContent=d.videoRelayEnabled?(d.videoReceiving?'Передача идёт · '+d.videoFps+' FPS · кадров: '+d.videoFrames:'Режим включён · ожидание кадров от браузера'):'Трансляция выключена';}catch(e){$('online').textContent='OFFLINE';$('state').textContent='Нет связи со стиком.';if($('wifiStatus'))$('wifiStatus').textContent='Не удалось обновить состояние Wi-Fi.';}}
-async function openVideoApp(){try{await post('/api/app',{app:9});$('videoInfo').textContent='Открой PocketTube Bridge и запусти трансляцию.';refresh();}catch(e){showError(e);}}
+async function openVideoApp(){try{await post('/api/app',{app:9});$('videoInfo').textContent='Открой страницу PocketTube в браузере ПК и запусти трансляцию.';refresh();}catch(e){showError(e);}}
 async function stopVideoRelay(){try{await post('/api/video/stop',{});$('videoInfo').textContent='Трансляция остановлена.';refresh();}catch(e){showError(e);}}
 async function saveNote(){try{await post('/api/note',{note:$('note').value});$('msg').textContent='Заметка сохранена.';refresh();}catch(e){showError(e);}}
 async function timer(){try{await post('/api/timer',{seconds:$('seconds').value});$('msg').textContent='Таймер запущен.';refresh();}catch(e){showError(e);}}
