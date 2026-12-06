@@ -30,12 +30,12 @@ struct CheatLabOtaManifest {
 
 class CheatLabOtaManager {
   static String digestHex(const uint8_t digest[32]) {
-    static const char HEX[] = "0123456789abcdef";
+    static const char HEX_DIGITS[] = "0123456789abcdef";
     String output;
     output.reserve(64);
     for (size_t i = 0; i < 32; ++i) {
-      output += HEX[(digest[i] >> 4) & 0x0F];
-      output += HEX[digest[i] & 0x0F];
+      output += HEX_DIGITS[(digest[i] >> 4) & 0x0F];
+      output += HEX_DIGITS[digest[i] & 0x0F];
     }
     return output;
   }
@@ -167,13 +167,7 @@ class CheatLabOtaManager {
 
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
-    if (mbedtls_sha256_starts_ret(&sha, 0) != 0) {
-      mbedtls_sha256_free(&sha);
-      Update.abort();
-      http.end();
-      error = "Не удалось запустить SHA-256.";
-      return false;
-    }
+    mbedtls_sha256_starts(&sha, 0);
 
     NetworkClient* stream = http.getStreamPtr();
     uint8_t buffer[1024];
@@ -214,11 +208,7 @@ class CheatLabOtaManager {
         continue;
       }
 
-      if (mbedtls_sha256_update_ret(&sha, buffer, received) != 0) {
-        failed = true;
-        failure = "Ошибка SHA-256 во время загрузки.";
-        break;
-      }
+      mbedtls_sha256_update(&sha, buffer, received);
 
       const size_t written = Update.write(buffer, received);
       if (written != received) {
@@ -233,10 +223,7 @@ class CheatLabOtaManager {
     }
 
     uint8_t digest[32] = {};
-    if (!failed && mbedtls_sha256_finish_ret(&sha, digest) != 0) {
-      failed = true;
-      failure = "Не удалось завершить SHA-256.";
-    }
+    if (!failed) mbedtls_sha256_finish(&sha, digest);
     mbedtls_sha256_free(&sha);
     http.end();
 
