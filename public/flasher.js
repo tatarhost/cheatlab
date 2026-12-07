@@ -32,14 +32,14 @@ export async function viewFlasher({ $view, h, icon }) {
   const page = h('section', { class: 'sp-flasher' });
   const head = h('div', { class: 'view-head' },
     h('div', {},
-      h('h1', { text: 'Spisal OS Flasher' }),
-      h('p', { class: 'hint', text: 'Прошивка M5StickS3 через USB прямо из браузера CHEATLAB.' })
+      h('h1', { text: 'M5StickS3 Flasher' }),
+      h('p', { class: 'hint', text: 'Прошивай M5StickS3 прямо из браузера телефона или компьютера. На Android нужен USB-OTG.' })
     )
   );
 
   const deviceCard = node('section', 'sp-flash-card');
   const cardTitle = node('div', 'sp-flash-card-title');
-  cardTitle.append(node('span', 'sp-flash-eyebrow', 'УСТРОЙСТВО'));
+  cardTitle.append(node('span', 'sp-flash-eyebrow', 'УСТРОЙСТВО · USB-OTG'));
   const deviceStatus = node('span', 'sp-flash-status', 'Проверяем браузер…');
   cardTitle.append(deviceStatus);
   deviceCard.append(cardTitle);
