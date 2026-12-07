@@ -167,9 +167,10 @@ export async function viewFlasher({ $view, h, icon }) {
   guide.append(node('strong', '', 'Перед началом'));
   const guideList = node('ol', '');
   [
-    'Подключи USB-C кабель с передачей данных.',
-    'Удерживай боковую кнопку Power примерно 2 секунды; отпусти её, когда зелёный индикатор начнёт мигать — это Download Mode.',
-    'Открой CHEATLAB в браузере с Web Serial и выбери USB-порт M5StickS3.',
+    'Для телефона Android: нужен USB-OTG адаптер или OTG-кабель и USB-C кабель с передачей данных. Подключи стик напрямую к телефону.',
+    'Открой https://cheatlab.fun/flasher в Chrome. Если появится системный запрос USB, разреши доступ.',
+    'Переведи M5StickS3 в Download Mode: удерживай боковую Power примерно 2 секунды и отпусти, когда зелёный индикатор начнёт мигать.',
+    'Нажми «Подключить по USB» и выбери устройство M5StickS3 в системном окне. На телефоне окно может называться «Открыть с помощью».',
     'Закрой Arduino IDE, Serial Monitor и другие программы, которые могут занять COM-порт.',
     'Не отключай устройство во время записи. После завершения оно перезапустится.',
   ].forEach((item) => guideList.append(node('li', '', item)));
@@ -391,17 +392,46 @@ export async function viewFlasher({ $view, h, icon }) {
     firmwareSelect.disabled = busy;
   }
 
+  async function prepareSerialApi() {
+    if ('serial' in navigator) {
+      browserNotice.textContent = 'USB Serial доступен. На Android подключи M5StickS3 через USB-OTG и Chrome покажет запрос доступа.';
+      return 'native';
+    }
+    if (!('usb' in navigator)) return 'unsupported';
+    try {
+      log('Проверяем USB-OTG и подключаем совместимый Serial API для Android…');
+      const module = await import('https://esm.sh/web-serial-polyfill@1.0.15?bundle');
+      if (!module.serial || typeof module.serial.requestPort !== 'function') {
+        throw new Error('В USB Serial polyfill не найден requestPort().');
+      }
+      Object.defineProperty(navigator, 'serial', {
+        configurable: true,
+        value: module.serial,
+      });
+      browserNotice.textContent = 'Android USB-OTG обнаружен. Используется WebUSB Serial. Совместимость зависит от USB-интерфейса устройства; если M5StickS3 не появится в списке, этот режим прошивки недоступен на данном телефоне.';
+      log('USB-Serial polyfill готов. Подключи стик через OTG и нажми «Подключить по USB».');
+      return 'polyfill';
+    } catch (error) {
+      log('Не удалось включить Android USB Serial: ' + (error.message || error));
+      return 'unsupported';
+    }
+  }
+
   function browserSupport() {
     if (!window.isSecureContext) {
       browserNotice.textContent = 'USB-прошивка требует HTTPS. Открой CHEATLAB на защищённом адресе https://cheatlab.fun.';
       return false;
     }
     if (!('serial' in navigator)) {
-      browserNotice.textContent = 'Этот браузер не поддерживает Web Serial. Используй Chrome или Edge на компьютере Windows; Firefox не подходит для прошивки из браузера.';
-      deviceStatus.textContent = 'БРАУЗЕР НЕ ПОДДЕРЖИВАЕТ USB';
+      browserNotice.textContent = 'В этом браузере нет доступа к USB Serial. На Android попробуй Chrome с USB-OTG; на ПК — Chrome, Edge или Firefox с поддержкой Web Serial.';
+      deviceStatus.textContent = 'НЕТ ДОСТУПА К USB';
       return false;
     }
-    browserNotice.textContent = 'USB Serial доступен. Разрешение на порт появится после нажатия кнопки.';
+    if (/Android/i.test(navigator.userAgent)) {
+      browserNotice.textContent = 'РЕЖИМ ТЕЛЕФОНА: подключи M5StickS3 к USB-OTG, открой страницу в Chrome и разреши доступ к USB. Не отсоединяй кабель во время записи.';
+    } else {
+      browserNotice.textContent = 'USB Serial доступен. Разрешение на порт появится после нажатия кнопки.';
+    }
     deviceStatus.textContent = 'ГОТОВ К ПОДКЛЮЧЕНИЮ';
     return true;
   }
@@ -707,6 +737,7 @@ export async function viewFlasher({ $view, h, icon }) {
     void loadManifest();
     setBusy(false);
   });
+  await prepareSerialApi();
   browserSupport();
   await Promise.all([loadManifest(), refreshAuthorizedPorts()]);
   window.setInterval(() => {
