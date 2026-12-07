@@ -42,7 +42,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new UsbBridge(),"AndroidUsb");
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r){String sc=r.getUrl().getScheme(); if("https".equals(sc))return false; return true;}
-            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){injectSerialPolyfill();}\n            @Override public void onPageFinished(WebView v,String url){address.setText(url);}
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){injectSerialPolyfill();}
+            @Override public void onPageFinished(WebView v,String url){address.setText(url);}
         });
         web.setWebChromeClient(new WebChromeClient());
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
@@ -77,6 +78,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean open(String id,int baud){UsbDevice d=usb.getDeviceList().get(id);if(d==null||!usb.hasPermission(d))return false;UsbDeviceConnection c=usb.openDevice(d);if(c==null)return false;UsbEndpoint in=null,out=null;UsbInterface chosen=null;for(int i=0;i<d.getInterfaceCount();i++){UsbInterface f=d.getInterface(i);UsbEndpoint ii=null,oo=null;for(int j=0;j<f.getEndpointCount();j++){UsbEndpoint e=f.getEndpoint(j);if(e.getType()==UsbConstants.USB_ENDPOINT_XFER_BULK){if(e.getDirection()==UsbConstants.USB_DIR_IN)ii=e;else oo=e;}}if(ii!=null&&oo!=null){chosen=f;in=ii;out=oo;break;}}if(chosen==null){c.close();return false;}if(!c.claimInterface(chosen,true)){c.close();return false;}connection=c;inEndpoint=in;outEndpoint=out;interfaceId=chosen.getId();connectedId=id;byte[] line={(byte)(baud&255),(byte)((baud>>8)&255),(byte)((baud>>16)&255),(byte)((baud>>24)&255),0,0,8};c.controlTransfer(0x21,0x20,0,interfaceId,line,line.length,100);return true;}
         @JavascriptInterface public String read(){if(connection==null||inEndpoint==null)return "";byte[] b=new byte[512];int n=connection.bulkTransfer(inEndpoint,b,b.length,25);if(n<=0)return "";return android.util.Base64.encodeToString(Arrays.copyOf(b,n),android.util.Base64.NO_WRAP);}
         @JavascriptInterface public boolean write(String data){if(connection==null||outEndpoint==null)return false;try{byte[] b=android.util.Base64.decode(data,android.util.Base64.DEFAULT);return connection.bulkTransfer(outEndpoint,b,b.length,1000)==b.length;}catch(Exception e){return false;}}
-        @JavascriptInterface public void setSignals(boolean dtr,boolean rts){if(connection!=null&&interfaceId>=0){int value=(dtr?1:0)|(rts?2:0);connection.controlTransfer(0x21,0x22,value,interfaceId,null,0,100);}}\n        @JavascriptInterface public void close(){if(connection!=null){connection.close();connection=null;}inEndpoint=null;outEndpoint=null;interfaceId=-1;connectedId="";}
+        @JavascriptInterface public void setSignals(boolean dtr,boolean rts){if(connection!=null&&interfaceId>=0){int value=(dtr?1:0)|(rts?2:0);connection.controlTransfer(0x21,0x22,value,interfaceId,null,0,100);}}
+        @JavascriptInterface public void close(){if(connection!=null){connection.close();connection=null;}inEndpoint=null;outEndpoint=null;interfaceId=-1;connectedId="";}
     }
 }
