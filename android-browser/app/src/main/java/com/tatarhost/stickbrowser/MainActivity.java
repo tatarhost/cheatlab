@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
     private EditText address;
     private UsbManager usb;
     private UsbDeviceConnection connection;
-    private UsbEndpoint inEndpoint,outEndpoint;
+    private UsbEndpoint inEndpoint,outEndpoint; private int interfaceId=-1;
     private String connectedId="";
     private LinearLayout root,bar;
     private final String ACTION_USB_PERMISSION="com.tatarhost.stickbrowser.USB_PERMISSION";
@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new UsbBridge(),"AndroidUsb");
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r){String sc=r.getUrl().getScheme(); if("https".equals(sc))return false; return true;}
-            @Override public void onPageFinished(WebView v,String url){address.setText(url); injectSerialPolyfill();}
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){injectSerialPolyfill();}\n            @Override public void onPageFinished(WebView v,String url){address.setText(url);}
         });
         web.setWebChromeClient(new WebChromeClient());
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
         "async open(o){const ok=await new Promise(resolve=>{bridge.requestPermission(this.d.id);let n=0;const t=setInterval(()=>{if(bridge.hasPermission(this.d.id)){clearInterval(t);resolve(true)}else if(++n>80){clearInterval(t);resolve(false)}},100)});if(!ok)throw new Error('USB permission denied');if(!bridge.open(this.d.id,o.baudRate||115200))throw new Error('Cannot open USB serial interface');this.opened=true;"+
         "const self=this;this.readable=new ReadableStream({async pull(c){if(!self.opened)return;let x=bridge.read();if(x){let raw=atob(x),a=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);c.enqueue(a)}else await new Promise(r=>setTimeout(r,15))},cancel(){}});"+
         "this.writable=new WritableStream({write(chunk){let a=chunk instanceof Uint8Array?chunk:new Uint8Array(chunk);let s='';for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);bridge.write(btoa(s))}})}"+
-        "async close(){this.opened=false;bridge.close();this.readable=null;this.writable=null}}"+
+        "async setSignals(s){bridge.setSignals(!!s.dataTerminalReady,!!s.requestToSend)}async close(){this.opened=false;bridge.close();this.readable=null;this.writable=null}}"+
         "const serial={async getPorts(){return []},async requestPort(){let ds=devices();if(!ds.length)throw new Error('USB devices not found. Connect using OTG.');let labels=ds.map((d,i)=>(i+1)+'. '+d.name+' (VID '+d.vid+', PID '+d.pid+')').join('\\n');let n=prompt('Выбери USB-устройство:\\n'+labels,'1');let i=parseInt(n,10)-1;if(!Number.isInteger(i)||!ds[i])throw new Error('USB device not selected');return new Port(ds[i])},addEventListener(){},removeEventListener(){}};"+
         "Object.defineProperty(navigator,'serial',{value:serial,configurable:true});})();";
         web.evaluateJavascript(js,null);
@@ -74,9 +74,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String listDevices(){JSONArray a=new JSONArray();for(UsbDevice d:usb.getDeviceList().values()){JSONObject o=new JSONObject();try{o.put("id",d.getDeviceName());o.put("name",d.getProductName()==null?"USB Serial":d.getProductName());o.put("vid",d.getVendorId());o.put("pid",d.getProductId());a.put(o);}catch(Exception ignored){}}return a.toString();}
         @JavascriptInterface public void requestPermission(String id){UsbDevice d=usb.getDeviceList().get(id);if(d==null)return;if(usb.hasPermission(d))return;PendingIntent p=PendingIntent.getBroadcast(MainActivity.this,0,new Intent(ACTION_USB_PERMISSION),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_MUTABLE);usb.requestPermission(d,p);}
         @JavascriptInterface public boolean hasPermission(String id){UsbDevice d=usb.getDeviceList().get(id);return d!=null&&usb.hasPermission(d);}
-        @JavascriptInterface public boolean open(String id,int baud){UsbDevice d=usb.getDeviceList().get(id);if(d==null||!usb.hasPermission(d))return false;UsbDeviceConnection c=usb.openDevice(d);if(c==null)return false;UsbEndpoint in=null,out=null;UsbInterface chosen=null;for(int i=0;i<d.getInterfaceCount();i++){UsbInterface f=d.getInterface(i);UsbEndpoint ii=null,oo=null;for(int j=0;j<f.getEndpointCount();j++){UsbEndpoint e=f.getEndpoint(j);if(e.getType()==UsbConstants.USB_ENDPOINT_XFER_BULK){if(e.getDirection()==UsbConstants.USB_DIR_IN)ii=e;else oo=e;}}if(ii!=null&&oo!=null){chosen=f;in=ii;out=oo;break;}}if(chosen==null){c.close();return false;}if(!c.claimInterface(chosen,true)){c.close();return false;}connection=c;inEndpoint=in;outEndpoint=out;connectedId=id;return true;}
+        @JavascriptInterface public boolean open(String id,int baud){UsbDevice d=usb.getDeviceList().get(id);if(d==null||!usb.hasPermission(d))return false;UsbDeviceConnection c=usb.openDevice(d);if(c==null)return false;UsbEndpoint in=null,out=null;UsbInterface chosen=null;for(int i=0;i<d.getInterfaceCount();i++){UsbInterface f=d.getInterface(i);UsbEndpoint ii=null,oo=null;for(int j=0;j<f.getEndpointCount();j++){UsbEndpoint e=f.getEndpoint(j);if(e.getType()==UsbConstants.USB_ENDPOINT_XFER_BULK){if(e.getDirection()==UsbConstants.USB_DIR_IN)ii=e;else oo=e;}}if(ii!=null&&oo!=null){chosen=f;in=ii;out=oo;break;}}if(chosen==null){c.close();return false;}if(!c.claimInterface(chosen,true)){c.close();return false;}connection=c;inEndpoint=in;outEndpoint=out;interfaceId=chosen.getId();connectedId=id;byte[] line={(byte)(baud&255),(byte)((baud>>8)&255),(byte)((baud>>16)&255),(byte)((baud>>24)&255),0,0,8};c.controlTransfer(0x21,0x20,0,interfaceId,line,line.length,100);return true;}
         @JavascriptInterface public String read(){if(connection==null||inEndpoint==null)return "";byte[] b=new byte[512];int n=connection.bulkTransfer(inEndpoint,b,b.length,25);if(n<=0)return "";return android.util.Base64.encodeToString(Arrays.copyOf(b,n),android.util.Base64.NO_WRAP);}
         @JavascriptInterface public boolean write(String data){if(connection==null||outEndpoint==null)return false;try{byte[] b=android.util.Base64.decode(data,android.util.Base64.DEFAULT);return connection.bulkTransfer(outEndpoint,b,b.length,1000)==b.length;}catch(Exception e){return false;}}
-        @JavascriptInterface public void close(){if(connection!=null){connection.close();connection=null;}inEndpoint=null;outEndpoint=null;connectedId="";}
+        @JavascriptInterface public void setSignals(boolean dtr,boolean rts){if(connection!=null&&interfaceId>=0){int value=(dtr?1:0)|(rts?2:0);connection.controlTransfer(0x21,0x22,value,interfaceId,null,0,100);}}\n        @JavascriptInterface public void close(){if(connection!=null){connection.close();connection=null;}inEndpoint=null;outEndpoint=null;interfaceId=-1;connectedId="";}
     }
 }
