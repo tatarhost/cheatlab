@@ -45,7 +45,16 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){injectSerialPolyfill();}
             @Override public void onPageFinished(WebView v,String url){address.setText(url);}
         });
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onJsPrompt(WebView view,String url,String message,String defaultValue,JsPromptResult result){
+                String[] lines=message.split("\\n");
+                String[] items=lines.length>1?Arrays.copyOfRange(lines,1,lines.length):new String[]{"USB-устройство"};
+                new AlertDialog.Builder(MainActivity.this).setTitle("Выбор USB-устройства")
+                    .setItems(items,(dialog,which)->result.confirm(String.valueOf(which+1)))
+                    .setNegativeButton("Отмена",(dialog,which)->result.cancel()).setOnCancelListener(dialog->result.cancel()).show();
+                return true;
+            }
+        });
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(Color.rgb(16,16,16)); nav.setGravity(Gravity.CENTER);
         Button back=button("‹"),forward=button("›"),reload=button("↻"),home=button("⌂"),flash=button("USB");
@@ -66,7 +75,7 @@ public class MainActivity extends Activity {
         "const self=this;this.readable=new ReadableStream({async pull(c){if(!self.opened)return;let x=bridge.read();if(x){let raw=atob(x),a=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);c.enqueue(a)}else await new Promise(r=>setTimeout(r,15))},cancel(){}});"+
         "this.writable=new WritableStream({write(chunk){let a=chunk instanceof Uint8Array?chunk:new Uint8Array(chunk);let s='';for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);bridge.write(btoa(s))}})}"+
         "async setSignals(s){bridge.setSignals(!!s.dataTerminalReady,!!s.requestToSend)}async close(){this.opened=false;bridge.close();this.readable=null;this.writable=null}}"+
-        "const serial={async getPorts(){return []},async requestPort(){let ds=devices();if(!ds.length)throw new Error('USB devices not found. Connect using OTG.');let d=ds[0];return new Port(d)},addEventListener(){},removeEventListener(){}};"+
+        "const serial={async getPorts(){return []},async requestPort(){let ds=devices();if(!ds.length)throw new Error('USB devices not found. Connect using OTG.');let labels=ds.map((d,i)=>(i+1)+'. '+d.name+' (VID '+d.vid+', PID '+d.pid+')').join('\\n');let n=prompt('Выбери USB-устройство:\\n'+labels,'1');let i=parseInt(n,10)-1;if(!Number.isInteger(i)||!ds[i])throw new Error('USB device not selected');return new Port(ds[i])},addEventListener(){},removeEventListener(){}};"+
         "Object.defineProperty(navigator,'serial',{value:serial,configurable:true});})();";
         web.evaluateJavascript(js,null);
     }
