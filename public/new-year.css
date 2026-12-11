@@ -1,0 +1,12 @@
+/* Seasonal CHEATLAB New Year mode — enabled by new-year.js only in January. */
+html.cl-new-year,html.cl-new-year body{background:#070707!important;color:#f5f5f5!important}
+html.cl-new-year{--cl-ny-red:#d7192d;color-scheme:dark}
+html.cl-new-year .app,html.cl-new-year .main,html.cl-new-year .view,html.cl-new-year .rail,html.cl-new-year .topbar,html.cl-new-year .foot{background:#070707!important;color:#f5f5f5!important}
+html.cl-new-year .rail,html.cl-new-year .topbar,html.cl-new-year .foot{border-color:rgba(215,25,45,.55)!important}
+html.cl-new-year .nav-link[aria-current="page"],html.cl-new-year .nav-link.active,html.cl-new-year .btn-primary{background:#d7192d!important;color:#fff!important;border-color:#d7192d!important}
+.cl-ny-snow{position:fixed;inset:0;width:100%;height:100%;z-index:25;pointer-events:none;opacity:.72}
+.cl-ny-audio{position:fixed;right:16px;bottom:16px;z-index:10001;display:flex;align-items:center;gap:8px;padding:9px 11px;background:#090909;border:1px solid rgba(215,25,45,.75);color:#fff;font:12px/1.2 Inter,Arial,sans-serif}
+.cl-ny-audio button{background:transparent;color:inherit;border:0;padding:5px 7px;cursor:pointer;font:inherit}.cl-ny-audio button:hover{background:#d7192d}
+.cl-ny-audio input{width:72px;accent-color:#d7192d}.cl-ny-audio-label{color:#ff6876;letter-spacing:.08em;text-transform:uppercase;font-size:9px}
+@media(max-width:600px){.cl-ny-audio{right:8px;bottom:8px;gap:4px;padding:7px}.cl-ny-audio input{width:52px}}
+@media(prefers-reduced-motion:reduce){.cl-ny-snow{display:none!important}}
