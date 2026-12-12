@@ -111,7 +111,7 @@ export async function handleSpinog(request, env, getIdentity) {
     if(!(r.meta?.changes>0)) return fail(409,'Задание уже занято.');
     return json({ok:true});
   }
-  const cancel=p.match(/^\\/api\\/spinog\\/tasks\\/([a-f0-9]{20})\\/cancel$/);
+  const cancel=p.match(/^\/api\/spinog\/tasks\/([a-f0-9]{20})\/cancel$/);
   if(cancel && request.method==='POST'){
     const task=await taskAccess(db,cancel[1],userId);
     if(!task || task.creator_id!==userId || task.status!=='open') return fail(403,'Отменить можно только своё свободное задание.');
