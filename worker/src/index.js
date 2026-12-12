@@ -3177,10 +3177,6 @@ export default {
     const allowedOrigins = config(env).allowOrigin;
     const origin = requestOrigin && allowedOrigins.includes(requestOrigin) ? requestOrigin : null;
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/spinog/')) {
-      const spinogResponse = await handleSpinog(request, env, () => identity(request, env));
-      if (spinogResponse) return withCors(spinogResponse, origin);
-    }
     if (url.pathname.startsWith('/api/ail/') || url.pathname.startsWith('/api/spisal/') || url.pathname.startsWith('/api/mcp/') || url.pathname.startsWith('/mcp/')) {
       const ailResponse = await handleAil(request, env);
       if (ailResponse) return withCors(ailResponse, origin);
@@ -3192,6 +3188,11 @@ export default {
       // Keep the AI router isolated so the existing site API routes remain untouched.
 
       return withCors(new Response(null, { status: 204 }), origin, true);
+    }
+
+    if (url.pathname.startsWith('/api/spinog/')) {
+      const spinogResponse = await handleSpinog(request, env, () => identity(request, env));
+      if (spinogResponse) return withCors(spinogResponse, origin);
     }
 
     const method = request.method === 'HEAD' ? 'GET' : request.method;
