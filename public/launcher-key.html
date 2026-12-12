@@ -15,8 +15,6 @@ button{width:100%;min-height:50px;padding:12px 16px;border:0;background:#8ee8a8;
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080f0a;border:1px solid #314b38;padding:14px;user-select:text;color:#a9f2bc;min-height:66px}
 small{display:block;color:#9aa99e;line-height:1.5;margin-top:16px}
 </style>
-
-  <link rel="stylesheet" href="liquid-glass.css?v=2" data-liquid-glass-install="stylesheet">
 </head>
 <body><main>
 <h1>Ключ входа приложения</h1>
@@ -44,9 +42,4 @@ small{display:block;color:#9aa99e;line-height:1.5;margin-top:16px}
  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(value);status.textContent='Ключ скопирован'}catch{status.textContent='Выделите ключ и скопируйте вручную'}});
 })();
 </script>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" data-liquid-glass-install="three"></script>
-  <script data-liquid-glass-install="three-fallback">if (!window.THREE) document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
-  <script src="liquid-glass-engine.js?v=1" data-liquid-glass-install="engine"></script>
-  <script src="liquid-glass.js?v=2" data-liquid-glass-install="site"></script>
 </body></html>
