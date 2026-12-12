@@ -71,6 +71,8 @@ export async function handleSpinog(request, env, getIdentity) {
     const b = await read(); const side = b.side === 'sell' ? 'sell' : b.side === 'buy' ? 'buy' : '';
     const priceK = Math.round(Number(b.priceRub) * 100);
     if (!side || !Number.isInteger(priceK) || priceK < 1 || priceK > 10000000) return fail(400,'Укажите корректную цену и сторону.');
+    const recent = await db.prepare('SELECT created_at FROM spinog_market_quotes WHERE user_id=? ORDER BY created_at DESC LIMIT 1').bind(userId).first();
+    if (recent && now() - Number(recent.created_at) < 60000) return fail(429,'Подождите минуту перед следующей заявкой.');
     await db.prepare('INSERT INTO spinog_market_quotes(id,user_id,side,price_kopecks,created_at) VALUES(?,?,?,?,?)')
       .bind(id(),userId,side,priceK,now()).run();
     const market = await recalcPrice(db);
@@ -78,7 +80,7 @@ export async function handleSpinog(request, env, getIdentity) {
   }
 
   if (p === '/api/spinog/tasks' && request.method === 'GET') {
-    const rows = await db.prepare("SELECT * FROM spinog_tasks WHERE status IN ('open','active','submitted') ORDER BY created_at DESC LIMIT 60").all();
+    const rows = await db.prepare("SELECT * FROM spinog_tasks WHERE status IN ('open','active','submitted') OR creator_id=? OR worker_id=? ORDER BY created_at DESC LIMIT 60").bind(userId,userId).all();
     const tasks = [];
     for (const row of rows.results || []) { const t=await publicTask(db,row); t.isCreator=row.creator_id===userId; t.isWorker=row.worker_id===userId; tasks.push(t); }
     return json({tasks});
@@ -107,6 +109,17 @@ export async function handleSpinog(request, env, getIdentity) {
     const r=await db.prepare("UPDATE spinog_tasks SET worker_id=?,status='active',updated_at=? WHERE id=? AND status='open' AND worker_id IS NULL")
       .bind(userId,now(),claim[1]).run();
     if(!(r.meta?.changes>0)) return fail(409,'Задание уже занято.');
+    return json({ok:true});
+  }
+  const cancel=p.match(/^\\/api\\/spinog\\/tasks\\/([a-f0-9]{20})\\/cancel$/);
+  if(cancel && request.method==='POST'){
+    const task=await taskAccess(db,cancel[1],userId);
+    if(!task || task.creator_id!==userId || task.status!=='open') return fail(403,'Отменить можно только своё свободное задание.');
+    const r=await db.prepare(\"UPDATE spinog_tasks SET status='cancelled',updated_at=? WHERE id=? AND creator_id=? AND status='open'\").bind(now(),task.id,userId).run();
+    if(!(r.meta?.changes>0)) return fail(409,'Задание уже изменилось.');
+    await wallet(db,userId);
+    await db.prepare('UPDATE spinog_wallet SET balance_units=balance_units+?,updated_at=? WHERE user_id=?').bind(task.reward_units,now(),userId).run();
+    await ledger(db,null,userId,task.reward_units,'task_refund',task.id);
     return json({ok:true});
   }
   const submit=p.match(/^\/api\/spinog\/tasks\/([a-f0-9]{20})\/submit$/);
