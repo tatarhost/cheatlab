@@ -66,6 +66,8 @@ document.write('<base href="' +
     if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0a0a0a');
   } catch (e) {}
 </script>
+
+  <link rel="stylesheet" href="liquid-glass.css?v=1" data-liquid-glass-install="stylesheet">
 </head>
 <body>
 <a class="cl-skip-link" href="#main-content">Перейти к содержимому</a>
@@ -275,5 +277,10 @@ document.write('<base href="' +
   <script src="background-motion.js?v=2"></script>
   <script src="new-year.js?v=1"></script>
   <script src="release.js?v=9"></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" data-liquid-glass-install="three"></script>
+  <script data-liquid-glass-install="three-fallback">if (!window.THREE) document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
+  <script src="liquid-glass-engine.js?v=1" data-liquid-glass-install="engine"></script>
+  <script src="liquid-glass.js?v=1" data-liquid-glass-install="site"></script>
 </body>
 </html>

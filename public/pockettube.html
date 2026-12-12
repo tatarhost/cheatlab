@@ -73,6 +73,8 @@
     @media(max-width:620px){main{padding:12px 12px 30px}.hero{padding:24px 0 16px}h1{letter-spacing:-2px}.panel{padding:12px}.row{flex-direction:column}.row button{width:100%}.howto{grid-template-columns:1fr}.stats div{padding:9px}.stats strong{font-size:18px}.top{align-items:flex-start}}
   </style>
   <script src="pockettube.js?v=2" defer></script>
+
+  <link rel="stylesheet" href="liquid-glass.css?v=1" data-liquid-glass-install="stylesheet">
 </head>
 <body>
   <main>
@@ -140,5 +142,10 @@
     <canvas id="pt-capture-canvas" width="240" height="135" hidden></canvas>
     <button id="pt-stop-floating" class="floating-stop" type="button" hidden>■ STOP</button>
   </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" data-liquid-glass-install="three"></script>
+  <script data-liquid-glass-install="three-fallback">if (!window.THREE) document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
+  <script src="liquid-glass-engine.js?v=1" data-liquid-glass-install="engine"></script>
+  <script src="liquid-glass.js?v=1" data-liquid-glass-install="site"></script>
 </body>
 </html>
