@@ -115,7 +115,7 @@ export async function handleSpinog(request, env, getIdentity) {
   if(cancel && request.method==='POST'){
     const task=await taskAccess(db,cancel[1],userId);
     if(!task || task.creator_id!==userId || task.status!=='open') return fail(403,'Отменить можно только своё свободное задание.');
-    const r=await db.prepare(\"UPDATE spinog_tasks SET status='cancelled',updated_at=? WHERE id=? AND creator_id=? AND status='open'\").bind(now(),task.id,userId).run();
+    const r=await db.prepare("UPDATE spinog_tasks SET status='cancelled',updated_at=? WHERE id=? AND creator_id=? AND status='open'").bind(now(),task.id,userId).run();
     if(!(r.meta?.changes>0)) return fail(409,'Задание уже изменилось.');
     await wallet(db,userId);
     await db.prepare('UPDATE spinog_wallet SET balance_units=balance_units+?,updated_at=? WHERE user_id=?').bind(task.reward_units,now(),userId).run();
