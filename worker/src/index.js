@@ -9,6 +9,7 @@ import {
 } from './chats.js';
 import { PluginHost } from './plugins.js';
 import { handleAil } from './ail.js';
+import { handleSpinog, issueDailyBankUnit } from './spinog.js';
 import {
   newId, newSecret, secretHash, secretMatches, normaliseClientId, authorTag,
   str, tags, clamp, safeFilename, mimeOf, isTextExt, extOf, now, sha256,
@@ -3189,6 +3190,11 @@ export default {
       return withCors(new Response(null, { status: 204 }), origin, true);
     }
 
+    if (url.pathname.startsWith('/api/spinog/')) {
+      const spinogResponse = await handleSpinog(request, env, () => identity(request, env));
+      if (spinogResponse) return withCors(spinogResponse, origin);
+    }
+
     const method = request.method === 'HEAD' ? 'GET' : request.method;
 
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/f/')
@@ -3224,6 +3230,7 @@ export default {
     const store = new Store(env.DB);
     ctx.waitUntil(Promise.all([
       store.sweepRate(),
+      issueDailyBankUnit(env.DB),
       env.DB.prepare('DELETE FROM email_otp WHERE expires_at < ? OR used_at < ?').bind(now(), now() - 24 * 60 * 60 * 1000).run(),
     ]));
   },

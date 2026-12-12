@@ -31,6 +31,8 @@ jobs:
         working-directory: worker
         run: |
           node --check src/ail.js
+          node --check src/spinog.js
+          node --check src/index.js
           node test/spisal-groq.test.mjs
 
       - name: Apply D1 migrations

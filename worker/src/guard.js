@@ -81,6 +81,7 @@ const TEXT_ROUTES = [
   { method: 'PATCH', re: /^\/api\/items\/[A-Za-z0-9]{4,16}$/, pick: postText },
   { method: 'POST', re: /^\/api\/items\/[A-Za-z0-9]{4,16}\/comments$/, pick: (j) => j.body },
   { method: 'POST', re: /^\/api\/chats\/[A-Za-z0-9]{6,24}\/messages$/, pick: (j) => j.body },
+  { method: 'POST', re: /^\/api\/spinog\/tasks\/[a-f0-9]{20}\/messages$/, pick: (j) => j.body },
   { method: 'POST', re: /^\/api\/chats$/, pick: (j) => [j.title, j.topic].filter(Boolean).join('\n') },
   { method: 'PATCH', re: /^\/api\/auth\/me$/, pick: (j) => [j.nick, j.bio].filter(Boolean).join('\n') },
 ];
