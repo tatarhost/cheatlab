@@ -1,3 +1,4 @@
+import { adminOf } from './accounts.js';
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
@@ -64,7 +65,19 @@ export async function handleSpinog(request, env, getIdentity) {
     return json({ symbol:'₷',ticker:'SPN',balance:shown(w?.balance_units),bankReserve:shown(bank?.reserve_units),
       priceRub:Number(market?.price_kopecks || 90)/100,priceUpdatedAt:market?.updated_at || 0,
       quotes:quotes.results || [],ledger:(history.results || []).map(x=>({...x,amount:shown(x.amount_units)})),
-      simulation:true });
+      isAdmin:adminOf(env,userId),simulation:true });
+  }
+
+  if (p === '/api/spinog/admin/mint' && request.method === 'POST') {
+    if (!adminOf(env,userId)) return fail(403,'Только администратор может выпускать стартовые SPN.');
+    const b=await read(); const target=String(b.userId||userId).slice(0,40); const units=amount(b.amount);
+    if (!target || !Number.isSafeInteger(units) || units<SPN || units>100000000) return fail(400,'Укажите пользователя и сумму от 1 до 100000 SPN.');
+    const exists=await db.prepare('SELECT id FROM user WHERE id=?').bind(target).first();
+    if (!exists) return fail(404,'Пользователь не найден.');
+    await wallet(db,target);
+    await db.prepare('UPDATE spinog_wallet SET balance_units=balance_units+?,updated_at=? WHERE user_id=?').bind(units,now(),target).run();
+    await ledger(db,null,target,units,'admin_mint',null);
+    return json({ok:true,amount:shown(units)});
   }
 
   if (p === '/api/spinog/market/quote' && request.method === 'POST') {
