@@ -487,21 +487,50 @@
     LiquidGlassEngine.setTheme(Math.max(0, THEME_KEYS.indexOf(savedTheme)));
 
     window.addEventListener('wheel', (event) => {
-      if (event.target instanceof Element && event.target.closest('.liquid-content-shell, .liquid-standalone-content, .liquid-mobile-nav, .liquid-access-nav, .topbar')) return;
-      if (Math.abs(event.deltaY) > 18) LiquidGlassEngine.triggerWave(Math.min(1.1, Math.abs(event.deltaY) / 700));
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('.liquid-mobile-nav, .liquid-access-nav, .topbar, input, textarea, select, [contenteditable="true"]')) return;
+
+      const scrollHost = target?.closest('.liquid-view, .liquid-standalone-content');
+      const direction = Math.sign(event.deltaY);
+      const atTop = scrollHost && scrollHost.scrollTop <= 1 && direction < 0;
+      const atBottom = scrollHost && scrollHost.scrollTop + scrollHost.clientHeight >= scrollHost.scrollHeight - 2 && direction > 0;
+      const canFly = !scrollHost || atTop || atBottom;
+
+      if (Math.abs(event.deltaY) > 18) {
+        LiquidGlassEngine.triggerWave(Math.min(1.1, Math.abs(event.deltaY) / 700));
+        if (canFly && direction) {
+          const current = Number.isInteger(window.__cheatlabLiquidStation) ? window.__cheatlabLiquidStation : 0;
+          const next = Math.max(0, Math.min(4, current + direction));
+          if (next !== current) {
+            window.__cheatlabLiquidStation = next;
+            LiquidGlassEngine.flyTo(next);
+          }
+        }
+      }
     }, { passive: true });
 
     window.addEventListener('keydown', (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === 'PageDown' || event.key === 'ArrowDown') {
-        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .liquid-content-shell, .liquid-standalone-content, .liquid-mobile-nav, .liquid-access-nav')) return;
-        LiquidGlassEngine.flyTo(Math.min(4, (window.__cheatlabLiquidStation || 0) + 1));
-        window.__cheatlabLiquidStation = Math.min(4, (window.__cheatlabLiquidStation || 0) + 1);
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], .liquid-mobile-nav, .liquid-access-nav')) return;
+
+      const direction = event.key === 'PageDown' || event.key === 'ArrowDown' ? 1
+        : event.key === 'PageUp' || event.key === 'ArrowUp' ? -1 : 0;
+      if (!direction) return;
+
+      const scrollHost = target?.closest('.liquid-view, .liquid-standalone-content');
+      if (scrollHost) {
+        const atTop = scrollHost.scrollTop <= 1 && direction < 0;
+        const atBottom = scrollHost.scrollTop + scrollHost.clientHeight >= scrollHost.scrollHeight - 2 && direction > 0;
+        if (!atTop && !atBottom) return;
       }
-      if (event.key === 'PageUp' || event.key === 'ArrowUp') {
-        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .liquid-content-shell, .liquid-standalone-content, .liquid-mobile-nav, .liquid-access-nav')) return;
-        LiquidGlassEngine.flyTo(Math.max(0, (window.__cheatlabLiquidStation || 0) - 1));
-        window.__cheatlabLiquidStation = Math.max(0, (window.__cheatlabLiquidStation || 0) - 1);
+
+      const current = Number.isInteger(window.__cheatlabLiquidStation) ? window.__cheatlabLiquidStation : 0;
+      const next = Math.max(0, Math.min(4, current + direction));
+      if (next !== current) {
+        event.preventDefault();
+        window.__cheatlabLiquidStation = next;
+        LiquidGlassEngine.flyTo(next);
       }
     });
   }

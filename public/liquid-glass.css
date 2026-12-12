@@ -668,3 +668,598 @@ body.liquid-glass-ready .liquid-auth-panel {
     transform: none;
   }
 }
+
+/* ================================================================
+   FULL-SCREEN LIQUID GLASS
+   The 3D scene is the page background, not a backdrop for a small card.
+   Real CHEATLAB views occupy the full viewport; glass is applied to
+   the actual controls, cards, rows and forms.
+   ================================================================ */
+
+html, body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body.liquid-glass-ready {
+  width: 100%;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(86, 157, 255, .09), transparent 34%),
+    radial-gradient(ellipse at 84% 78%, var(--lg-glow), transparent 42%),
+    transparent !important;
+}
+
+body.liquid-glass-ready .app {
+  position: relative;
+  z-index: 2;
+  display: block !important;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: visible;
+  background: transparent !important;
+}
+
+body.liquid-glass-ready .main,
+body.liquid-glass-ready .liquid-standalone-content:not(.liquid-key-panel):not(.liquid-auth-panel) {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100vw !important;
+  min-width: 0;
+  min-height: 100dvh;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: clamp(104px, 12.5vh, 144px) clamp(14px, 3.4vw, 58px) 92px !important;
+  overflow: hidden;
+  color: var(--lg-text);
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  transition: none;
+}
+
+body.liquid-glass-ready .main::before,
+body.liquid-glass-ready .liquid-standalone-content:not(.liquid-key-panel):not(.liquid-auth-panel)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(2, 8, 18, .10), transparent 28%, rgba(2, 8, 18, .14)),
+    linear-gradient(90deg, rgba(2, 8, 18, .10), transparent 35%, transparent 75%, rgba(2, 8, 18, .12));
+  opacity: 1;
+}
+
+body.liquid-glass-ready .main > *,
+body.liquid-glass-ready .liquid-standalone-content:not(.liquid-key-panel):not(.liquid-auth-panel) > * {
+  position: relative;
+  z-index: 1;
+}
+
+body.liquid-glass-ready .topbar {
+  position: relative;
+  z-index: 8;
+  inset: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--lg-line) !important;
+  border-radius: 19px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.10), transparent 48%),
+    var(--lg-panel-strong) !important;
+  box-shadow:
+    0 14px 38px rgba(0,0,0,.20),
+    inset 0 1px 0 rgba(255,255,255,.14),
+    inset 0 -1px 0 rgba(255,255,255,.035);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  backdrop-filter: blur(26px) saturate(155%);
+}
+
+body.liquid-glass-ready .search {
+  flex: 1 1 360px;
+  min-width: 0;
+  max-width: none;
+  min-height: 42px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 13px;
+  background: rgba(0,0,0,.20);
+}
+
+body.liquid-glass-ready .search input {
+  min-width: 0;
+  color: #fff;
+  background: transparent;
+}
+
+body.liquid-glass-ready .topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.liquid-glass-ready .liquid-account-slot {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  min-width: 0;
+}
+
+body.liquid-glass-ready .topbar .btn,
+body.liquid-glass-ready .topbar button {
+  min-height: 40px;
+  border-radius: 12px;
+}
+
+body.liquid-glass-ready .view,
+body.liquid-glass-ready .liquid-view {
+  position: relative;
+  z-index: 2;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 4px 2px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.28) transparent;
+  background: transparent !important;
+}
+
+body.liquid-glass-ready .view::-webkit-scrollbar,
+body.liquid-glass-ready .liquid-view::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+body.liquid-glass-ready .view::-webkit-scrollbar-thumb,
+body.liquid-glass-ready .liquid-view::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: rgba(255,255,255,.25);
+  background-clip: padding-box;
+}
+
+/* Real page content becomes glass, not a second floating application window. */
+body.liquid-glass-ready .view .panel,
+body.liquid-glass-ready .view .notice,
+body.liquid-glass-ready .view .card,
+body.liquid-glass-ready .view .page-card,
+body.liquid-glass-ready .view .empty,
+body.liquid-glass-ready .view .comment,
+body.liquid-glass-ready .view .media-item,
+body.liquid-glass-ready .view .global-search-person,
+body.liquid-glass-ready .view .mail-row,
+body.liquid-glass-ready .view .mail-empty,
+body.liquid-glass-ready .view .new-year-widget,
+body.liquid-standalone .spn-card,
+body.liquid-standalone .slide,
+body.liquid-standalone .stat,
+body.liquid-standalone .panel {
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 19px;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.075), transparent 42%),
+    rgba(5, 12, 24, .62);
+  box-shadow:
+    0 12px 32px rgba(0,0,0,.13),
+    inset 0 1px 0 rgba(255,255,255,.10);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+body.liquid-glass-ready .view .list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  align-items: stretch;
+  gap: 13px;
+  width: 100%;
+  margin: 18px 0;
+}
+
+body.liquid-glass-ready .view .list > .row {
+  min-width: 0;
+  min-height: 112px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid rgba(255,255,255,.17);
+  border-radius: 19px;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.09), transparent 46%),
+    rgba(4, 12, 27, .58);
+  box-shadow: 0 10px 28px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.12);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  transition: transform .24s ease, border-color .24s ease, background .24s ease;
+}
+
+body.liquid-glass-ready .view .list > .row:hover {
+  transform: translateY(-2px);
+  border-color: var(--lg-accent);
+  background: linear-gradient(145deg, rgba(255,255,255,.13), transparent 48%), rgba(4, 12, 27, .68);
+}
+
+body.liquid-glass-ready .view .panel,
+body.liquid-glass-ready .view .notice,
+body.liquid-glass-ready .view .card,
+body.liquid-glass-ready .view .page-card {
+  padding: clamp(15px, 2vw, 24px);
+}
+
+body.liquid-glass-ready .view input,
+body.liquid-glass-ready .view textarea,
+body.liquid-glass-ready .view select,
+body.liquid-glass-ready .view .input,
+body.liquid-glass-ready .view .textarea,
+body.liquid-standalone input,
+body.liquid-standalone textarea,
+body.liquid-standalone select {
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,.18) !important;
+  border-radius: 12px;
+  background: rgba(0,0,0,.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045);
+}
+
+body.liquid-glass-ready .view input:focus,
+body.liquid-glass-ready .view textarea:focus,
+body.liquid-glass-ready .view select:focus {
+  border-color: var(--lg-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lg-accent) 17%, transparent);
+  outline: 0;
+}
+
+body.liquid-glass-ready .view .btn,
+body.liquid-glass-ready .view button,
+body.liquid-standalone button,
+body.liquid-standalone .spn-btn {
+  border-radius: 12px;
+  transition: transform .18s ease, border-color .18s ease, background .18s ease;
+}
+
+body.liquid-glass-ready .view .btn-primary,
+body.liquid-glass-ready .topbar .btn-primary {
+  color: #07101a;
+  border-color: var(--lg-accent);
+  background: linear-gradient(135deg, #fff, var(--lg-accent));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--lg-accent) 18%, transparent);
+}
+
+body.liquid-glass-ready .view .tag,
+body.liquid-glass-ready .view .pill,
+body.liquid-glass-ready .view .chip {
+  border-radius: 999px;
+  border-color: rgba(255,255,255,.18);
+  background: rgba(255,255,255,.065);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+body.liquid-glass-ready .foot {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 28px;
+  margin: 0;
+  padding: 9px 2px 0;
+  color: rgba(236,245,255,.55);
+  border: 0;
+  border-top: 1px solid rgba(255,255,255,.13);
+  background: transparent !important;
+  font-size: 11px;
+}
+
+body.liquid-glass-ready .foot a {
+  color: rgba(240,247,255,.82);
+}
+
+/* Actual site links live in one glass dock on desktop and mobile. */
+.liquid-mobile-nav {
+  position: fixed;
+  z-index: 40;
+  right: clamp(14px, 2.4vw, 36px);
+  bottom: max(12px, env(safe-area-inset-bottom, 0px) + 8px);
+  left: clamp(14px, 2.4vw, 36px);
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  min-height: 54px;
+  max-height: 66px;
+  padding: 7px 9px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  white-space: nowrap;
+  border: 1px solid var(--lg-line);
+  border-radius: 19px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.10), transparent 48%),
+    var(--lg-panel-strong);
+  box-shadow: 0 16px 42px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.13);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  backdrop-filter: blur(26px) saturate(155%);
+}
+
+.liquid-mobile-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.liquid-mobile-nav a {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  color: rgba(244,249,255,.88);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  background: rgba(255,255,255,.035);
+}
+
+.liquid-mobile-nav a:hover,
+.liquid-mobile-nav a:focus-visible {
+  color: #06121d;
+  background: var(--lg-accent);
+  border-color: var(--lg-accent);
+  outline: none;
+}
+
+/* Standalone pages (Spinog, Wrapped, PocketTube) are full pages too. */
+body.liquid-standalone .liquid-standalone-content:not(.liquid-key-panel):not(.liquid-auth-panel) {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  z-index: 3;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: clamp(100px, 12vh, 132px) 18px 92px !important;
+  overflow: auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+}
+
+body.liquid-standalone .spn-wrap,
+body.liquid-standalone .tw {
+  width: min(100%, 1320px);
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 22px clamp(4px, 1.8vw, 24px) 28px !important;
+}
+
+body.liquid-standalone .spn-card,
+body.liquid-standalone .slide,
+body.liquid-standalone .stat,
+body.liquid-standalone .panel {
+  color: var(--lg-text);
+  border-color: var(--lg-line) !important;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.09), transparent 44%),
+    var(--lg-panel) !important;
+}
+
+body.liquid-standalone .spn-btn,
+body.liquid-standalone button {
+  border: 1px solid var(--lg-line);
+  background: rgba(255,255,255,.075);
+  color: var(--lg-text);
+}
+
+body.liquid-glass-ready .liquid-key-panel,
+body.liquid-glass-ready .liquid-auth-panel {
+  position: fixed !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: 50% !important;
+  width: min(460px, calc(100vw - 32px)) !important;
+  max-height: calc(100dvh - 40px) !important;
+  padding: 26px !important;
+  overflow: auto !important;
+  border: 1px solid var(--lg-line) !important;
+  border-radius: 24px !important;
+  background: var(--lg-panel-strong) !important;
+  box-shadow: 0 24px 80px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.14) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%) !important;
+  backdrop-filter: blur(28px) saturate(150%) !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+body.liquid-glass-ready .mobile-floating-nav {
+  display: none !important;
+}
+
+body.liquid-glass-ready #themeToggleMobile {
+  display: inline-flex !important;
+}
+
+body.liquid-glass-ready #trail-canvas {
+  z-index: 1 !important;
+  opacity: .20 !important;
+  mix-blend-mode: screen !important;
+}
+
+body.liquid-glass-ready #wipe-canvas {
+  z-index: 90 !important;
+  pointer-events: none !important;
+}
+
+body.liquid-glass-ready .brutal-top {
+  display: none !important;
+}
+
+body.liquid-glass-ready .cl-skip-link {
+  z-index: 80;
+}
+
+@media (max-width: 1100px) {
+  body.liquid-glass-ready .main {
+    padding-right: 20px !important;
+    padding-left: 20px !important;
+  }
+  body.liquid-glass-ready .topbar {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  body.liquid-glass-ready .main {
+    padding: 152px 10px 84px !important;
+    gap: 9px;
+  }
+
+  body.liquid-glass-ready .topbar.mobile-fixed-search,
+  body.liquid-glass-ready .topbar {
+    position: fixed !important;
+    z-index: 25;
+    top: max(88px, env(safe-area-inset-top, 0px) + 80px) !important;
+    right: 9px !important;
+    left: 9px !important;
+    width: auto !important;
+    min-height: 50px;
+    max-height: 60px;
+    padding: 6px 7px;
+    gap: 6px;
+    border-radius: 15px;
+    background: var(--lg-panel-strong) !important;
+    box-shadow: 0 12px 30px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.1);
+    -webkit-backdrop-filter: blur(24px) saturate(145%);
+    backdrop-filter: blur(24px) saturate(145%);
+  }
+
+  body.liquid-glass-ready .search {
+    min-width: 0;
+    min-height: 38px;
+    flex: 1 1 auto;
+  }
+
+  body.liquid-glass-ready .topbar-actions {
+    gap: 4px;
+  }
+
+  body.liquid-glass-ready .liquid-account-slot {
+    max-width: 46px;
+  }
+
+  body.liquid-glass-ready .liquid-account-slot .account-name,
+  body.liquid-glass-ready .liquid-account-slot .account-email,
+  body.liquid-glass-ready .topbar .theme-toggle-mobile {
+    display: none !important;
+  }
+
+  body.liquid-glass-ready .topbar .btn-primary {
+    min-width: 38px;
+    min-height: 38px;
+    padding-inline: 8px;
+    font-size: 0;
+    gap: 0;
+  }
+
+  body.liquid-glass-ready .view,
+  body.liquid-glass-ready .liquid-view {
+    padding: 0 1px 14px;
+  }
+
+  body.liquid-glass-ready .view .list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  body.liquid-glass-ready .foot {
+    gap: 4px 9px;
+    padding-top: 7px;
+    font-size: 10px;
+  }
+
+  .liquid-mobile-nav {
+    right: 8px;
+    left: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px) + 5px);
+    min-height: 48px;
+    max-height: 56px;
+    gap: 5px;
+    padding: 5px 6px;
+    border-radius: 15px;
+  }
+
+  .liquid-mobile-nav a {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  body.liquid-standalone .liquid-standalone-content:not(.liquid-key-panel):not(.liquid-auth-panel) {
+    padding: 142px 9px 82px !important;
+  }
+
+  body.liquid-standalone .spn-wrap,
+  body.liquid-standalone .tw {
+    padding: 12px 4px 22px !important;
+  }
+
+  body.liquid-glass-ready .liquid-key-panel,
+  body.liquid-glass-ready .liquid-auth-panel {
+    width: calc(100vw - 24px) !important;
+    padding: 20px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.liquid-glass-ready .view .row,
+  body.liquid-glass-ready .view .btn,
+  .liquid-mobile-nav {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
