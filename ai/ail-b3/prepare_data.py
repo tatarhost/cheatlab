@@ -25,7 +25,10 @@ def iter_records(source: Path, stage: str) -> Iterator[tuple[str, Any]]:
         if file_path.suffix.lower() == ".txt":
             text = file_path.read_text(encoding="utf-8", errors="ignore")
             if text.strip():
-                yield str(file_path), text
+                if stage == "sft":
+                    yield str(file_path), [{"role": "assistant", "content": text}]
+                else:
+                    yield str(file_path), text
             continue
 
         with file_path.open("r", encoding="utf-8", errors="replace") as stream:
@@ -40,7 +43,8 @@ def iter_records(source: Path, stage: str) -> Iterator[tuple[str, Any]]:
                 if stage == "pretrain":
                     text = row if isinstance(row, str) else row.get("text", "")
                     if isinstance(text, str) and text.strip():
-                        yield str(row.get("id", f"{file_path}:{line_number}")), text
+                        record_id = row.get("id", f"{file_path}:{line_number}") if isinstance(row, dict) else f"{file_path}:{line_number}"
+                        yield str(record_id), text
                 else:
                     messages = row.get("messages") if isinstance(row, dict) else None
                     if messages is None and isinstance(row, dict) and "prompt" in row and "response" in row:
