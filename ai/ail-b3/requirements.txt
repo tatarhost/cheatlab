@@ -3,3 +3,5 @@ numpy>=1.26
 tokenizers>=0.20
 # Optional multi-GPU optimizer/parameter sharding backend:
 deepspeed>=0.15; platform_system == "Linux"
+
+pyarrow>=16
