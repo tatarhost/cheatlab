@@ -1,4 +1,5 @@
 import { viewMcpPage } from './mcp.js?v=3';
+import { viewModels } from './models.js?v=1';
 import { viewFlasher } from './flasher.js?v=15';
 const KEY_STORE = 'cheatlab.keys';
 /**
@@ -6053,6 +6054,8 @@ async function route() {
       await viewMe();
     } else if (path === '/mcp') {
       await viewMcpPage({ $view, account, h, icon, api, toast, copy, when });
+    } else if (path === '/models') {
+      await viewModels({ $view, h, icon, toast, copy });
     } else if (path === '/mail') {
       await viewMail(url);
     } else if (path === '/chat' || path.startsWith('/chat/')) {
