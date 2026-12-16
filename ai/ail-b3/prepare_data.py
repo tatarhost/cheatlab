@@ -19,9 +19,51 @@ SPECIAL_TOKENS = [
 
 def iter_records(source: Path, stage: str) -> Iterator[tuple[str, Any]]:
     files = [source] if source.is_file() else sorted(
-        p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in {".txt", ".jsonl"}
+        p for p in source.rglob("*")
+        if p.is_file() and p.suffix.lower() in {".txt", ".jsonl", ".parquet"}
     )
     for file_path in files:
+        if file_path.suffix.lower() == ".parquet":
+            try:
+                import pyarrow.parquet as pq
+            except ImportError as exc:
+                raise RuntimeError("Parquet input requires pyarrow; install the AIL B3 requirements.") from exc
+            parquet = pq.ParquetFile(file_path)
+            row_number = 0
+            for batch in parquet.iter_batches(batch_size=1024):
+                for row in batch.to_pylist():
+                    row_number += 1
+                    if stage == "pretrain":
+                        text = row.get("text", row.get("content", ""))
+                        if isinstance(text, str) and text.strip():
+                            yield str(row.get("id", f"{file_path}:{row_number}")), text
+                    else:
+                        messages = row.get("messages")
+                        if messages is None and "prompt" in row:
+                            chosen = row.get("chosen", row.get("response"))
+                            if isinstance(chosen, list):
+                                chosen = "\\n".join(
+                                    str(item.get("content", item.get("text", "")))
+                                    if isinstance(item, dict) else str(item) for item in chosen
+                                )
+                            if isinstance(chosen, str):
+                                messages = [
+                                    {"role": "user", "content": row.get("prompt", "")},
+                                    {"role": "assistant", "content": chosen},
+                                ]
+                        if isinstance(messages, list) and messages:
+                            normalized = []
+                            for item in messages:
+                                if not isinstance(item, dict):
+                                    continue
+                                role = str(item.get("role", "user")).lower()
+                                content = item.get("content", item.get("text", ""))
+                                if isinstance(content, str) and content.strip():
+                                    normalized.append({"role": role, "content": content})
+                            if normalized:
+                                yield str(row.get("id", f"{file_path}:{row_number}")), normalized
+            continue
+
         if file_path.suffix.lower() == ".txt":
             text = file_path.read_text(encoding="utf-8", errors="ignore")
             if text.strip():
