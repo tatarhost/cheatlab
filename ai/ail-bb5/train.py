@@ -23,7 +23,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stage", choices=("pretrain", "sft"), default="pretrain")
     parser.add_argument("--config", type=Path, default=Path("configs/ail-bb5.json"))
     parser.add_argument("--data-dir", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=Path("runs/ail-b3"))
+    parser.add_argument("--output", type=Path, default=Path("runs/ail-bb5"))
     parser.add_argument("--backend", choices=("ddp", "deepspeed"), default="ddp")
     parser.add_argument("--deepspeed-config", type=Path)
     parser.add_argument("--max-steps", type=int, default=1000)
@@ -480,7 +480,7 @@ def main() -> None:
         (args.output / "summary.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        print("AIL_B3_TRAINING_FINISHED " + json.dumps(summary), flush=True)
+        print("AIL_BB5_TRAINING_FINISHED " + json.dumps(summary), flush=True)
     if dist.is_initialized():
         dist.destroy_process_group()
 
