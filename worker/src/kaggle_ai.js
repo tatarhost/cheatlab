@@ -39,26 +39,6 @@ async function decryptApiKey(env, value) {
   return new TextDecoder().decode(plain);
 }
 
-function safeTunnelUrl(raw) {
-  if (typeof raw !== 'string' || raw.length > 500) throw new Error('Укажите HTTPS URL Kaggle-туннеля.');
-  let url;
-  try { url = new URL(raw.trim()); } catch { throw new Error('Некорректный URL туннеля.'); }
-  const host = url.hostname.toLowerCase();
-  const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
-    || /^\[?[0-9a-f]*:[0-9a-f:.]+\]?$/i.test(host);
-  const privateHost = ipLiteral || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
-    || host.endsWith('.internal') || host === '0.0.0.0' || host === '::1'
-    || /^127\./.test(host) || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    || /^169\.254\./.test(host);
-  if (url.protocol !== 'https:' || !host || privateHost || url.username || url.password
-      || (url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) {
-    throw new Error('Разрешён только публичный HTTPS URL без логина, пути и query-параметров.');
-  }
-  return url.origin;
-}
-
 async function getConfig(db) {
   return (await db.prepare('SELECT tunnel_url, api_key_encrypted, updated_at, updated_by FROM ai_kaggle_config WHERE id=1').first()) || null;
 }
@@ -124,7 +104,7 @@ async function tunnelConnect(request, env) {
   if (request.method !== 'GET' || (request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
     return fail(426, 'Требуется WebSocket upgrade.');
   }
-  const expected = String(env.KAGGLE_TUNNEL_SECRET || '');
+  const expected = String(env.KAGGLE_TUNNEL_SECRET || '').trim();
   if (expected.length < 32) return fail(503, 'KAGGLE_TUNNEL_SECRET не настроен в Worker.');
   const url = new URL(request.url);
   const authorization = request.headers.get('Authorization') || '';
@@ -222,20 +202,6 @@ function publicAccess(access) {
     planDays: 30,
     unlimited: true,
   };
-}
-
-function copyUpstreamHeaders(upstream, streaming = false) {
-  const headers = new Headers();
-  const contentType = upstream.headers.get('content-type');
-  if (contentType) headers.set('Content-Type', contentType);
-  for (const name of ['x-request-id', 'retry-after']) {
-    const value = upstream.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  headers.set('Cache-Control', streaming ? 'no-cache, no-transform' : 'no-store');
-  headers.set('X-Accel-Buffering', 'no');
-  headers.set('X-Content-Type-Options', 'nosniff');
-  return headers;
 }
 
 async function proxyOpenAI(request, env, path) {
