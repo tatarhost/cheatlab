@@ -143,7 +143,7 @@ try {
           });
           contentType = 'application/json';
         } else {
-          responseBody = 'data: {"choices":[{"delta":{"content":"hello"}}]}\\n\\ndata: [DONE]\\n\\n';
+          responseBody = 'data: {"choices":[{"delta":{"content":"hello"}}]}\n\ndata: [DONE]\n\n';
           contentType = 'text/event-stream; charset=utf-8';
         }
         await tunnelDO.webSocketMessage(this, JSON.stringify({
