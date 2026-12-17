@@ -554,6 +554,10 @@ BEFORE INSERT ON ai_kaggle_purchases
 BEGIN
   SELECT CASE WHEN NEW.amount_units != 100000
     THEN RAISE(ABORT, 'INVALID_KAGGLE_AI_PRICE') END;
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM ai_kaggle_access
+     WHERE user_id = NEW.user_id AND expires_at > NEW.created_at
+  ) THEN RAISE(ABORT, 'ACCESS_ALREADY_ACTIVE') END;
   SELECT CASE WHEN NOT EXISTS (
     SELECT 1 FROM spinog_wallet
      WHERE user_id = NEW.user_id AND balance_units >= NEW.amount_units
@@ -572,7 +576,7 @@ BEGIN
   VALUES(NEW.user_id,NEW.created_at,NEW.created_at + 2592000000)
   ON CONFLICT(user_id) DO UPDATE SET
     purchased_at = excluded.purchased_at,
-    expires_at = MAX(ai_kaggle_access.expires_at, NEW.created_at) + 2592000000;
+    expires_at = NEW.created_at + 2592000000;
   DELETE FROM ai_kaggle_tokens WHERE user_id = NEW.user_id;
   INSERT INTO ai_kaggle_tokens(id,user_id,key_hash,key_prefix,created_at,expires_at)
   SELECT NEW.id,NEW.user_id,NEW.key_hash,NEW.key_prefix,NEW.created_at,expires_at
