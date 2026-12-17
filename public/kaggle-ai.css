@@ -1,0 +1,48 @@
+.kaggle-ai-page{max-width:1120px;margin:0 auto;display:grid;gap:14px;color:var(--text,#eee)}
+.kaggle-ai-page *{border-radius:0!important;box-sizing:border-box}
+.kaggle-ai-hero,.kaggle-ai-card{border:1px solid var(--line,#383838);background:var(--panel,#0b0b0b);padding:clamp(16px,3vw,26px)}
+.kaggle-ai-hero{display:grid;gap:12px;background:linear-gradient(135deg,#101010,#070707)}
+.kaggle-ai-kicker{display:block;color:#888;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+.kaggle-ai-hero h1{margin:8px 0;font-size:clamp(30px,5vw,54px);line-height:1;letter-spacing:-.055em}
+.kaggle-ai-hero p{max-width:720px;color:#aaa;line-height:1.55;margin:10px 0 0}
+.kaggle-ai-hero-row{display:flex;justify-content:space-between;align-items:center;gap:18px}
+.kaggle-ai-model-mark{width:78px;height:78px;flex:0 0 78px;border:1px solid #555;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111}
+.kaggle-ai-model-mark span{font-size:27px;font-weight:800;letter-spacing:-.08em}
+.kaggle-ai-model-mark small{font-size:9px;color:#999;letter-spacing:.18em}
+.kaggle-ai-card-head,.kaggle-ai-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.kaggle-ai-card h2{margin:5px 0 0;font-size:23px;letter-spacing:-.03em}
+.kaggle-ai-card h3{margin:0;font-size:16px}
+.kaggle-ai-price{font-size:21px;font-weight:800;white-space:nowrap}
+.kaggle-ai-price small{display:block;color:#888;font-size:10px;font-weight:500;text-align:right}
+.kaggle-ai-status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line,#333);margin:18px 0}
+.kaggle-ai-status-line{padding:14px;border-right:1px solid var(--line,#333);display:grid;gap:7px;min-width:0}
+.kaggle-ai-status-line:last-child{border:0}
+.kaggle-ai-status-line>span:first-child{color:#888;font-size:11px}
+.kaggle-ai-status-value,.kaggle-ai-balance{font-size:18px;overflow-wrap:anywhere}
+.kaggle-ai-status-value.is-active{color:#d5d5d5}
+.kaggle-ai-muted,.kaggle-ai-note{color:#888;font-size:12px;line-height:1.55}
+.kaggle-ai-note{margin:12px 0 0}
+.kaggle-ai-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.kaggle-ai-field{display:grid;gap:7px;min-width:0}
+.kaggle-ai-label{font-size:11px;color:#999}
+.kaggle-ai-token-card .input,.kaggle-ai-admin-card .input,.kaggle-ai-chat-form .input{width:100%;min-width:0}
+.kaggle-ai-json-preview,.kaggle-ai-admin-output{max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#050505;border:1px solid #333;color:#bbb;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.kaggle-ai-divider{height:1px;background:var(--line,#333);margin:20px 0}
+.kaggle-ai-chat-log{height:360px;max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid #333;background:#050505}
+.kaggle-ai-message{max-width:90%;padding:11px;border:1px solid #303030;background:#111;align-self:flex-start;min-width:0}
+.kaggle-ai-message.is-user{align-self:flex-end;background:#191919}
+.kaggle-ai-message-role{display:block;color:#888;font-size:9px;letter-spacing:.15em;margin-bottom:7px;font-weight:700}
+.kaggle-ai-message-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+.kaggle-ai-chat-meta{font-size:11px;color:#999;margin:10px 0}
+.kaggle-ai-chat-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end}
+.kaggle-ai-chat-form textarea{resize:vertical;min-height:74px}
+.kaggle-ai-admin-form{display:grid;gap:10px}
+.kaggle-ai-admin-form .btn{justify-self:start}
+.kaggle-ai-control-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kaggle-ai-toggle{display:flex;align-items:center;gap:9px;align-self:end;min-height:42px;font-size:12px;color:#bbb}
+.kaggle-ai-toggle input{width:17px;height:17px;accent-color:#ddd}
+.kaggle-ai-admin-output{max-height:300px;min-height:100px}
+.kaggle-ai-log-output{max-height:360px;color:#999}
+.kaggle-ai-page button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:740px){.kaggle-ai-status-grid{grid-template-columns:1fr}.kaggle-ai-status-line{border-right:0;border-bottom:1px solid var(--line,#333)}.kaggle-ai-status-line:last-child{border-bottom:0}.kaggle-ai-control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kaggle-ai-chat-form{grid-template-columns:1fr}.kaggle-ai-chat-form button{justify-self:start}.kaggle-ai-card-head{align-items:flex-start}}
+@media(max-width:420px){.kaggle-ai-hero-row{align-items:flex-start}.kaggle-ai-model-mark{width:52px;height:52px;flex-basis:52px}.kaggle-ai-model-mark span{font-size:19px}.kaggle-ai-control-grid{grid-template-columns:1fr}.kaggle-ai-actions .btn{flex:1 1 100%}}
