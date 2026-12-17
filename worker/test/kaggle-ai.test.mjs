@@ -5,6 +5,7 @@
 import worker from '../src/index.js';
 import { makeEnv, call, request } from './harness.mjs';
 import { secretHash } from '../src/util.js';
+import { KaggleTunnelDO } from '../src/kaggle_tunnel.js';
 
 let pass = 0;
 let fail = 0;
@@ -112,54 +113,102 @@ try {
     .bind('u_kaggle_user').first();
   check('only token hash is stored', tokenRow?.key_hash === keyHash && !tokenRow?.revoked_at);
 
-  const originalFetch = globalThis.fetch;
-  const upstreamCalls = [];
-  globalThis.fetch = async (url, init = {}) => {
-    const headers = new Headers(init.headers || {});
-    upstreamCalls.push({ url: String(url), headers, method: init.method || 'GET' });
-    if (String(url).endsWith('/api/status')) {
-      return new Response(JSON.stringify({ status: 'ready', gpus: [{ name: 'Tesla T4', vram_used_gb: 10, vram_total_gb: 16 }] }), {
-        status: 200, headers: { 'Content-Type': 'application/json' },
-      });
-    }
-    return new Response('data: {"choices":[{"delta":{"content":"hello"}}]}\n\ndata: [DONE]\n\n', {
-      status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
-    });
+  const tunnelFrames = [];
+  const tunnelState = {
+    sockets: [],
+    acceptWebSocket(socket) { this.sockets.push(socket); },
+    getWebSockets(tag) {
+      return this.sockets.filter((socket) => socket.readyState === 1
+        && (!tag || socket.deserializeAttachment()?.role === tag));
+    },
   };
-  try {
-    const proxyRequest = request('/api/kaggle-ai/v1/chat/completions', {
-      method: 'POST',
-      client: user.client,
-      headers: { Authorization: 'Bearer ' + bought.json.token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: { model: 'qwen4-35b-a3b', messages: [{ role: 'user', content: 'hello' }], stream: true },
-    });
-    const proxied = await worker.fetch(proxyRequest, env);
-    const sse = await proxied.text();
-    const proxyCall = upstreamCalls.find((entry) => entry.url.includes('/v1/chat/completions'));
-    check('OpenAI proxy streams SSE content type', proxied.status === 200
-      && (proxied.headers.get('content-type') || '').includes('text/event-stream'));
-    check('OpenAI proxy disables buffering and caching', (proxied.headers.get('cache-control') || '').includes('no-cache')
-      && proxied.headers.get('x-accel-buffering') === 'no');
-    check('OpenAI proxy forwards the Kaggle key, not site token', proxyCall?.headers.get('Authorization') === 'Bearer secret-kaggle-upstream-key'
-      && !proxyCall?.headers.get('Authorization')?.includes(bought.json.token));
-    check('OpenAI proxy leaves SSE body readable', sse.includes('hello') && sse.includes('[DONE]'));
-    check('OpenAI path targets configured tunnel', proxyCall?.url === 'https://kaggle-proxy.example.test/v1/chat/completions');
+  const tunnelDO = new KaggleTunnelDO(tunnelState, {});
+  const localSocket = {
+    readyState: 1,
+    attachment: { role: 'kaggle' },
+    serializeAttachment(value) { this.attachment = value; },
+    deserializeAttachment() { return this.attachment; },
+    close() { this.readyState = 3; },
+    send(raw) {
+      const frame = JSON.parse(raw);
+      tunnelFrames.push(frame);
+      if (frame.type !== 'req') return;
+      queueMicrotask(async () => {
+        let responseBody;
+        let contentType;
+        if (frame.path === '/api/status') {
+          responseBody = JSON.stringify({
+            status: 'ready',
+            gpus: [{ name: 'Tesla T4', vram_used_gb: 10, vram_total_gb: 16 }],
+          });
+          contentType = 'application/json';
+        } else {
+          responseBody = 'data: {"choices":[{"delta":{"content":"hello"}}]}\\n\\ndata: [DONE]\\n\\n';
+          contentType = 'text/event-stream; charset=utf-8';
+        }
+        await tunnelDO.webSocketMessage(this, JSON.stringify({
+          type: 'res_start', id: frame.id, status: 200, headers: { 'content-type': contentType },
+        }));
+        const bytes = new TextEncoder().encode(responseBody);
+        let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        await tunnelDO.webSocketMessage(this, JSON.stringify({
+          type: 'res_chunk', id: frame.id, data_b64: btoa(binary),
+        }));
+        await tunnelDO.webSocketMessage(this, JSON.stringify({ type: 'res_end', id: frame.id }));
+      });
+    },
+  };
+  tunnelState.acceptWebSocket(localSocket, ['kaggle']);
+  env.KAGGLE_TUNNEL = {
+    idFromName: (name) => name,
+    get: () => ({ fetch: (input) => tunnelDO.fetch(input instanceof Request ? input : new Request(input)) }),
+  };
 
-    const status = await call(worker, env, '/api/kaggle-ai/admin/status', {
-      session: admin.session, client: admin.client,
-    });
-    const adminCall = upstreamCalls.find((entry) => entry.url.endsWith('/api/status'));
-    check('admin status is proxied with X-Admin-Token', status.status === 200
-      && adminCall?.headers.get('X-Admin-Token') === 'secret-kaggle-upstream-key');
-    check('admin status returns GPU metrics', status.json?.gpus?.[0]?.name === 'Tesla T4');
+  const connectedConfig = await call(worker, env, '/api/kaggle-ai/admin/config', {
+    session: admin.session, client: admin.client,
+  });
+  check('admin config reports connected reverse tunnel', connectedConfig.json?.tunnelOnline === true
+    && connectedConfig.json?.transport === 'durable-object-websocket');
 
-    const noAccess = await worker.fetch(request('/api/kaggle-ai/v1/models', {
-      method: 'GET', client: poor.client,
-    }), env);
-    check('unpaid user cannot use model proxy', noAccess.status === 403);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const proxyRequest = request('/api/kaggle-ai/v1/chat/completions', {
+    method: 'POST',
+    client: user.client,
+    headers: { Authorization: 'Bearer ' + bought.json.token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: { model: 'qwen4-35b-a3b', messages: [{ role: 'user', content: 'hello' }], stream: true },
+  });
+  const proxied = await worker.fetch(proxyRequest, env);
+  const sse = await proxied.text();
+  const proxyCall = tunnelFrames.find((entry) => entry.type === 'req' && entry.path.startsWith('/v1/chat/completions'));
+  check('OpenAI proxy streams SSE content type', proxied.status === 200
+    && (proxied.headers.get('content-type') || '').includes('text/event-stream'));
+  check('OpenAI proxy disables buffering and caching', (proxied.headers.get('cache-control') || '').includes('no-cache')
+    && proxied.headers.get('x-accel-buffering') === 'no');
+  check('OpenAI proxy forwards the local API key, not site token', proxyCall?.headers?.authorization === 'Bearer secret-kaggle-upstream-key'
+    && !proxyCall?.headers?.authorization?.includes(bought.json.token));
+  check('OpenAI proxy leaves SSE body readable', sse.includes('hello') && sse.includes('[DONE]'));
+  check('OpenAI proxy targets the reverse tunnel path', proxyCall?.path === '/v1/chat/completions');
+
+  const status = await call(worker, env, '/api/kaggle-ai/admin/status', {
+    session: admin.session, client: admin.client,
+  });
+  const adminCall = tunnelFrames.find((entry) => entry.type === 'req' && entry.path === '/api/status');
+  check('admin status is proxied with X-Admin-Token', status.status === 200
+    && adminCall?.headers?.['x-admin-token'] === 'secret-kaggle-upstream-key');
+  check('admin status returns GPU metrics', status.json?.gpus?.[0]?.name === 'Tesla T4');
+
+  const noAccess = await worker.fetch(request('/api/kaggle-ai/v1/models', {
+    method: 'GET', client: poor.client,
+  }), env);
+  check('unpaid user cannot use model proxy', noAccess.status === 403);
+
+  localSocket.close();
+  const offlineProxy = await worker.fetch(request('/api/kaggle-ai/v1/models', {
+    method: 'GET', headers: { Authorization: 'Bearer ' + bought.json.token },
+  }), env);
+  const offlinePayload = await offlineProxy.json();
+  check('paid proxy returns clear 503 when Kaggle node disconnects',
+    offlineProxy.status === 503 && offlinePayload.error === 'Kaggle GPU node offline');
 } catch (error) {
   fail++;
   failures.push('test threw: ' + (error?.stack || error));
