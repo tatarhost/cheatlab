@@ -82,7 +82,7 @@ export class KaggleTunnelDO {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/connect") {
+    if (url.pathname === "/connect" || url.pathname === "/api/kaggle-ai/tunnel/ws") {
       if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
       if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
         return json({ error: "WebSocket upgrade required" }, 426);
