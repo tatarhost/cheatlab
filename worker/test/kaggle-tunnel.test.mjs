@@ -150,8 +150,12 @@ const pendingPromise = tunnel.fetch(new Request("https://tunnel.test/request", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ method: "GET", path: "/v1/models", headers: {}, body_b64: "" }),
 }));
-await Promise.resolve();
-const pendingId = cancelledSocket.sent.find((item) => item.type === "req")?.id;
+let pendingFrame = cancelledSocket.sent.find((item) => item.type === "req");
+for (let attempt = 0; !pendingFrame && attempt < 12; attempt++) {
+  await Promise.resolve();
+  pendingFrame = cancelledSocket.sent.find((item) => item.type === "req");
+}
+const pendingId = pendingFrame?.id;
 await tunnel.webSocketClose(cancelledSocket);
 const closedResponse = await pendingPromise;
 check("socket disconnect settles pending first-byte wait with 502",
