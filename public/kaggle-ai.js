@@ -180,6 +180,9 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   let adminKey = null;
   let adminConfigStatus = null;
   let adminStatus = null;
+  let adminStatusBadge = null;
+  let adminGpuRows = null;
+  let adminStatusRaw = null;
   let adminLogs = null;
   let contextSelect = null;
   let kvSelect = null;
@@ -192,7 +195,11 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
     adminTunnel = h('input', { class: 'input', type: 'url', placeholder: 'https://....trycloudflare.com', autocomplete: 'url' });
     adminKey = h('input', { class: 'input', type: 'password', placeholder: 'Вставь новый Kaggle API key', autocomplete: 'new-password' });
     adminConfigStatus = h('p', { class: 'kaggle-ai-muted', text: 'Загрузка конфигурации…' });
-    adminStatus = h('pre', { class: 'kaggle-ai-admin-output', text: 'Статус ещё не загружен.' });
+    adminStatus = h('div', { class: 'kaggle-ai-admin-status' });
+    adminStatusBadge = h('span', { class: 'kaggle-ai-model-status', text: 'Статус неизвестен' });
+    adminGpuRows = h('div', { class: 'kaggle-ai-gpu-list' });
+    adminStatusRaw = h('pre', { class: 'kaggle-ai-admin-output', text: 'Статус ещё не загружен.' });
+    adminStatus.append(adminStatusBadge, adminGpuRows, adminStatusRaw);
     adminLogs = h('pre', { class: 'kaggle-ai-admin-output kaggle-ai-log-output', text: 'Логи ещё не загружены.' });
     contextSelect = h('select', { class: 'input' },
       option(h, '65536', '65 536'), option(h, '262144', '262 144'),
@@ -248,7 +255,7 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
       ? 'Не хватает SPN. Пополни баланс через Spinog Bank.'
       : '100 SPN списываются на сервере в транзакции. Подписка на 30 дней без лимита запросов.';
     accountNote.textContent = active
-      ? 'Доступ без лимита запросов действует до указанной даты. Повторная покупка добавляет ещё 30 дней.'
+      ? 'Безлимитный доступ действует до указанной даты. Повторная покупка станет доступна после окончания подписки.'
       : 'Доступ не активен. После покупки будет выдан персональный API-токен.';
     tokenCard.hidden = !active;
     chatCard.hidden = !active;
@@ -404,14 +411,80 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
     }
   }
 
+  function gpuGb(value, key = '') {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return null;
+    const k = key.toLowerCase();
+    if (k.includes('byte')) return n / (1024 ** 3);
+    if (k.includes('_mb') || k.endsWith('mb')) return n / 1024;
+    if (k.includes('_gb') || k.endsWith('gb')) return n;
+    if (n > 100000) return n / (1024 ** 3);
+    if (n > 1024) return n / 1024;
+    return n;
+  }
+
+  function firstMetric(object, keys) {
+    for (const key of keys) {
+      const value = object?.[key];
+      if (value !== undefined && value !== null && Number.isFinite(Number(value))) return { value, key };
+    }
+    return null;
+  }
+
+  function renderGpuMeters(result) {
+    adminGpuRows.replaceChildren();
+    const candidates = [result.gpus, result.gpu, result.devices, result.gpu_stats, result.vram];
+    const gpus = candidates.find(Array.isArray) || [];
+    if (!gpus.length) {
+      adminGpuRows.append(h('p', { class: 'kaggle-ai-muted', text: 'VRAM-метрики не переданы в /api/status.' }));
+      return;
+    }
+    for (const gpu of gpus) {
+      const memory = gpu.memory || gpu.vram || gpu.cuda_memory || {};
+      const used = firstMetric(gpu, ['vram_used_gb','memory_used_gb','used_vram_gb','memory_used_bytes','vram_used_bytes','memory_used_mb','used_memory'])
+        || firstMetric(memory, ['used_gb','used_bytes','used_mb','used']);
+      const total = firstMetric(gpu, ['vram_total_gb','memory_total_gb','total_vram_gb','memory_total_bytes','vram_total_bytes','memory_total_mb','total_memory'])
+        || firstMetric(memory, ['total_gb','total_bytes','total_mb','total']);
+      const usedGb = used ? gpuGb(used.value, used.key) : null;
+      const totalGb = total ? gpuGb(total.value, total.key) : null;
+      const percent = totalGb > 0 && usedGb !== null ? Math.min(100, Math.max(0, usedGb / totalGb * 100)) : null;
+      const name = String(gpu.name || gpu.gpu_name || gpu.device_name || gpu.id || 'GPU');
+      const row = h('div', { class: 'kaggle-ai-gpu-row' });
+      row.append(
+        h('div', { class: 'kaggle-ai-gpu-head' },
+          h('strong', { text: name }),
+          h('span', { text: percent === null ? 'VRAM не указана' : `${usedGb.toFixed(1)} / ${totalGb.toFixed(1)} GB · ${percent.toFixed(0)}%` }),
+        ),
+      );
+      const track = h('div', { class: 'kaggle-ai-vram-track' });
+      if (percent !== null) track.append(h('div', { class: 'kaggle-ai-vram-fill', style: `width:${percent}%` }));
+      row.append(track);
+      adminGpuRows.append(row);
+    }
+  }
+
   async function refreshAdminStatus() {
     try {
       const result = await api('/api/kaggle-ai/admin/status');
-      const status = String(result.status || result.state || result.model_status || 'unknown');
-      adminStatus.textContent = JSON.stringify(result, null, 2);
-      adminStatus.dataset.status = status;
+      const rawStatus = String(result.status || result.state || result.model_status || result.server_state || '').toLowerCase();
+      let stateLabel = 'Неизвестно';
+      let stateKind = 'unknown';
+      if (result.ready === true || result.loaded === true || /ready|running|loaded|online|healthy|^ok$/.test(rawStatus)) {
+        stateLabel = 'Готова'; stateKind = 'ready';
+      } else if (result.loading === true || /load|starting|initializ|boot|warming/.test(rawStatus)) {
+        stateLabel = 'Загружается'; stateKind = 'loading';
+      } else if (result.running === false || result.ready === false || /stop|idle|offline|closed|shutdown/.test(rawStatus)) {
+        stateLabel = 'Остановлена'; stateKind = 'stopped';
+      }
+      adminStatusBadge.textContent = stateLabel;
+      adminStatusBadge.dataset.state = stateKind;
+      renderGpuMeters(result);
+      adminStatusRaw.textContent = JSON.stringify(result, null, 2);
     } catch (error) {
-      adminStatus.textContent = error.message || 'Не удалось получить статус модели.';
+      adminStatusBadge.textContent = 'Ошибка статуса';
+      adminStatusBadge.dataset.state = 'error';
+      adminGpuRows.replaceChildren();
+      adminStatusRaw.textContent = error.message || 'Не удалось получить статус модели.';
     }
   }
 
