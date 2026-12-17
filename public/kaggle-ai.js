@@ -242,8 +242,8 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
     statusValue.classList.toggle('is-active', active);
     expiryValue.textContent = active ? fmtDate(state.access.expiresAt) : '—';
     balanceValue.textContent = money(state.balance) + ' SPN';
-    buyButton.textContent = active ? 'Продлить на 30 дней — 100 SPN' : 'Купить доступ за 100 SPN';
-    buyButton.disabled = purchaseBusy || Number(state.balance) < PLAN_PRICE;
+    buyButton.textContent = active ? 'Доступ уже активен' : 'Купить доступ за 100 SPN';
+    buyButton.disabled = active || purchaseBusy || Number(state.balance) < PLAN_PRICE;
     buyHint.textContent = Number(state.balance) < PLAN_PRICE
       ? 'Не хватает SPN. Пополни баланс через Spinog Bank.'
       : '100 SPN списываются на сервере в транзакции. Подписка на 30 дней без лимита запросов.';
