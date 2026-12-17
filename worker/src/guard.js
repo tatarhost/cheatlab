@@ -188,7 +188,8 @@ export default {
     const writes = request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS';
     const small = Number(request.headers.get('content-length') || 0) <= SMALL;
     // A copy to fall back on, taken only where the guard will read the body.
-    const spare = writes && small && url.pathname.startsWith('/api/') ? request.clone() : request;
+    const isKaggleAiRequest = url.pathname.startsWith('/api/kaggle-ai/');
+    const spare = !isKaggleAiRequest && writes && small && url.pathname.startsWith('/api/') ? request.clone() : request;
 
     let out;
     try {
