@@ -4,14 +4,9 @@ This replaces the changing public tunnel URL. Kaggle opens an outbound secure We
 
 ## One-time Worker setup
 
-From the worker/ directory, add two separate secrets:
+From the worker/ directory, add one new secret. Do not overwrite an existing KAGGLE_CONFIG_ENCRYPTION_KEY: the older Kaggle configuration may already be encrypted with it, and changing it would make that value unreadable.
 
-```powershell
-npx wrangler secret put KAGGLE_TUNNEL_SECRET --config .\wrangler.toml
-npx wrangler secret put KAGGLE_CONFIG_ENCRYPTION_KEY --config .\wrangler.toml
-```
-
-Generate the tunnel password with a cryptographically secure random generator in PowerShell, from worker/:
+Generate the separate tunnel password with a cryptographically secure random generator in PowerShell:
 
 ```powershell
 $bytes = New-Object byte[] 48
@@ -24,7 +19,7 @@ npx wrangler secret put KAGGLE_TUNNEL_SECRET --config .\wrangler.toml
 
 Paste the clipboard value into Wrangler. Put the same value in Kaggle Notebook Secrets under the name KAGGLE_TUNNEL_SECRET. Do not put it in notebook source or GitHub.
 
-For KAGGLE_CONFIG_ENCRYPTION_KEY, generate a different random value and save it permanently. It encrypts the local FastAPI API key in D1; losing it makes that saved key unreadable.
+Keep the current KAGGLE_CONFIG_ENCRYPTION_KEY unchanged. If it has never been configured, create it once using the existing CHEATLAB setup procedure before saving the local FastAPI API key. It encrypts the API key in D1; losing or replacing it makes the saved value unreadable.
 
 ## Kaggle Notebook cell
 
