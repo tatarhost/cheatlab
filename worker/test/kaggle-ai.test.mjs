@@ -67,6 +67,16 @@ try {
     body: { requestId: 'purchase-request-0002' },
   });
   check('active access prevents second purchase', activeRetry.status === 200 && activeRetry.json?.alreadyActive === true);
+  let triggerBlocked = false;
+  try {
+    await env.DB.prepare(
+      'INSERT INTO ai_kaggle_purchases(id,user_id,request_id,amount_units,key_hash,key_prefix,created_at) VALUES(?,?,?,?,?,?,?)',
+    ).bind('direct-race-purchase-0001', 'u_kaggle_user', 'direct-race-request-0001',
+      100_000, await secretHash('kag_direct-race-token'), 'kag_direct-r', Date.now()).run();
+  } catch (error) {
+    triggerBlocked = String(error?.message || error).includes('ACCESS_ALREADY_ACTIVE');
+  }
+  check('D1 trigger blocks parallel active purchase', triggerBlocked);
   const walletAfterRetry = await env.DB.prepare('SELECT balance_units FROM spinog_wallet WHERE user_id=?').bind('u_kaggle_user').first();
   const ledgerAfterRetry = await env.DB.prepare('SELECT COUNT(*) AS n FROM spinog_ledger WHERE from_user=?').bind('u_kaggle_user').first();
   check('retries leave wallet and ledger unchanged', Number(walletAfterRetry?.balance_units) === 50_000 && Number(ledgerAfterRetry?.n) === 1);
