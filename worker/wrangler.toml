@@ -55,9 +55,21 @@ id = "6394a31d96044562996c00ea83b2f889"
 name = "CHAT_ROOMS"
 class_name = "ConversationRoom"
 
+[[durable_objects.bindings]]
+name = "KAGGLE_TUNNEL"
+class_name = "KaggleTunnelDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ConversationRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["KaggleTunnelDO"]
+
+# Set the reverse Kaggle node credential once with:
+#   npx wrangler secret put KAGGLE_TUNNEL_SECRET --config .\\wrangler.toml
+# This secret is separate from the encrypted local FastAPI API key.
 
 # Optional TURN relay for calls across restrictive NATs/firewalls.
 # Create a Cloudflare Realtime TURN key, then add its values as Worker secrets:
