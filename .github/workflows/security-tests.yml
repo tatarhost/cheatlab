@@ -22,7 +22,10 @@ jobs:
         working-directory: worker
         run: |
           node --check src/kaggle_ai.js
+          node --check src/kaggle_tunnel.js
+          node --check src/guard.js
           node --check src/index.js
+          python -m py_compile kaggle_tunnel_client.py
           node --input-type=module --check < ../public/kaggle-ai.js
       - name: Run Worker route and CORS regression tests
         working-directory: worker
@@ -30,6 +33,9 @@ jobs:
       - name: Run Kaggle AI monthly purchase and proxy tests
         working-directory: worker
         run: node --experimental-sqlite test/kaggle-ai.test.mjs
+      - name: Run Kaggle reverse WebSocket Durable Object tests
+        working-directory: worker
+        run: node test/kaggle-tunnel.test.mjs
       - name: Run MCP pairing and approval tests
         working-directory: worker
         run: node --experimental-sqlite test/mcp.test.mjs

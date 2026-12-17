@@ -10,6 +10,7 @@ import {
 import { PluginHost } from './plugins.js';
 import { handleAil } from './ail.js';
 import { handleKaggleAi } from './kaggle_ai.js';
+import { KaggleTunnelDO } from './kaggle_tunnel.js';
 import { handleSpinog, issueDailyBankUnit } from './spinog.js';
 import {
   newId, newSecret, secretHash, secretMatches, normaliseClientId, authorTag,
@@ -3180,7 +3181,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/kaggle-ai/')) {
       const kaggleResponse = await handleKaggleAi(request, env);
-      if (kaggleResponse) return withCors(kaggleResponse, origin);
+      if (kaggleResponse) {
+        // WebSocket upgrades carry the accepted client socket in the Response.
+        // Reconstructing a 101 response would discard it and break the tunnel.
+        if (kaggleResponse.status === 101) return kaggleResponse;
+        return withCors(kaggleResponse, origin);
+      }
     }
     if (url.pathname.startsWith('/api/ail/') || url.pathname.startsWith('/api/spisal/') || url.pathname.startsWith('/api/mcp/') || url.pathname.startsWith('/mcp/')) {
       const ailResponse = await handleAil(request, env);
@@ -3245,4 +3251,4 @@ export default {
 // imported: the bundler reads the class out of this file to build it, and an
 // import that is only used internally leaves the deploy with a room it cannot
 // instantiate.
-export { ConversationRoom };
+export { ConversationRoom, KaggleTunnelDO };

@@ -9,13 +9,13 @@
  * Security checks fail closed: a moderation outage must never silently turn into
  * an unmoderated write.
  */
-import worker, { ConversationRoom } from './index.js';
+import worker, { ConversationRoom, KaggleTunnelDO } from './index.js';
 import { Store } from './store.js';
 import { issueRingCaptcha, verifyCaptcha } from './abuse.js';
 import { moderateText, moderateImage, imageMimeOf, rejection } from './moderation.js';
 import { handleThemes } from './themes.js';
 
-export { ConversationRoom };
+export { ConversationRoom, KaggleTunnelDO };
 
 const SMALL = 4_000_000;
 
@@ -110,8 +110,10 @@ async function guard(request, env, ctx) {
   const reply = replyFor(env, request);
   const declared = Number(request.headers.get('content-length') || 0);
 
-  // Kaggle AI owns its authentication and streaming proxy. Do not inspect or buffer
-  // these bodies here; let the Worker route the original stream to its handler.
+  // Kaggle AI owns its authentication and streaming proxy. This includes the
+  // external OpenAI-compatible bearer-token routes and the Kaggle WebSocket
+  // upgrade: do not require site cookies, Origin, or CSRF, and never inspect or
+  // buffer request/stream bodies here.
   if (p.startsWith('/api/kaggle-ai/')) return undefined;
 
   if (m === 'GET' && p === '/api/hc/challenge') {

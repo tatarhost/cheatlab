@@ -1,4 +1,4 @@
-import { newId, newSecret, secretHash, now } from './util.js';
+import { newId, newSecret, secretHash, secretMatches, now } from './util.js';
 import { sessionValid, adminOf } from './accounts.js';
 
 const PRICE_UNITS = 100_000; // 100 SPN (1 SPN = 1000 units)
@@ -39,39 +39,90 @@ async function decryptApiKey(env, value) {
   return new TextDecoder().decode(plain);
 }
 
-function safeTunnelUrl(raw) {
-  if (typeof raw !== 'string' || raw.length > 500) throw new Error('Укажите HTTPS URL Kaggle-туннеля.');
-  let url;
-  try { url = new URL(raw.trim()); } catch { throw new Error('Некорректный URL туннеля.'); }
-  const host = url.hostname.toLowerCase();
-  const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
-    || /^\[?[0-9a-f]*:[0-9a-f:.]+\]?$/i.test(host);
-  const privateHost = ipLiteral || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
-    || host.endsWith('.internal') || host === '0.0.0.0' || host === '::1'
-    || /^127\./.test(host) || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    || /^169\.254\./.test(host);
-  if (url.protocol !== 'https:' || !host || privateHost || url.username || url.password
-      || (url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) {
-    throw new Error('Разрешён только публичный HTTPS URL без логина, пути и query-параметров.');
-  }
-  return url.origin;
-}
-
 async function getConfig(db) {
   return (await db.prepare('SELECT tunnel_url, api_key_encrypted, updated_at, updated_by FROM ai_kaggle_config WHERE id=1').first()) || null;
 }
 async function resolveConfig(env) {
   const row = await getConfig(env.DB);
-  if (!row?.tunnel_url || !row?.api_key_encrypted) return null;
+  if (!row?.api_key_encrypted) return null;
   let apiKey;
   try { apiKey = await decryptApiKey(env, row.api_key_encrypted); }
   catch (error) {
     console.error('[kaggle-ai] config decrypt failed', String(error?.message || error).slice(0, 120));
     return null;
   }
-  return { tunnelUrl: row.tunnel_url, apiKey };
+  return { apiKey };
+}
+
+function tunnelStub(env) {
+  if (!env.KAGGLE_TUNNEL) return null;
+  return env.KAGGLE_TUNNEL.get(env.KAGGLE_TUNNEL.idFromName('main'));
+}
+
+async function tunnelOnline(env) {
+  const stub = tunnelStub(env);
+  if (!stub) return false;
+  try {
+    const response = await stub.fetch('https://kaggle-tunnel.internal/health');
+    const data = await response.json();
+    return response.ok && data.online === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Send one HTTP request over the persistent Kaggle -> Worker WebSocket.
+ * Request bodies are bounded before base64 encoding; responses remain streams.
+ */
+async function relayToKaggle(env, { method, path, headers = {}, body = new Uint8Array(), signal }) {
+  const stub = tunnelStub(env);
+  if (!stub) return fail(503, 'Kaggle GPU node offline');
+  const bytes = body instanceof Uint8Array ? body : new Uint8Array(body || 0);
+  if (bytes.byteLength > 16 * 1024 * 1024) return fail(413, 'Тело запроса слишком большое для WebSocket-туннеля.');
+  const payload = {
+    method,
+    path,
+    headers,
+    body_b64: bytes.byteLength ? b64(bytes) : '',
+  };
+  try {
+    const internal = new Request('https://kaggle-tunnel.internal/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
+    });
+    return await stub.fetch(internal);
+  } catch (error) {
+    console.error('[kaggle-ai] reverse tunnel request failed', String(error?.message || error).slice(0, 160));
+    return fail(502, 'Не удалось передать запрос узлу Kaggle.');
+  }
+}
+
+async function tunnelConnect(request, env) {
+  if (request.method !== 'GET' || (request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
+    return fail(426, 'Требуется WebSocket upgrade.');
+  }
+  const expected = String(env.KAGGLE_TUNNEL_SECRET || '').trim();
+  if (expected.length < 32) return fail(503, 'KAGGLE_TUNNEL_SECRET не настроен в Worker.');
+  const url = new URL(request.url);
+  const authorization = request.headers.get('Authorization') || '';
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization)?.[1] || '';
+  const supplied = bearer || url.searchParams.get('token') || '';
+  if (!supplied || !(await secretMatches(supplied, await secretHash(expected)))) {
+    return fail(401, 'Неверный секрет Kaggle tunnel.');
+  }
+  const stub = tunnelStub(env);
+  if (!stub) return fail(503, 'KAGGLE_TUNNEL binding не настроен.');
+  try {
+    // Forward the original upgrade Request. Reconstructing it with new Request()
+    // can reject/strip the special Upgrade header and break the 101 handshake.
+    return await stub.fetch(request);
+  } catch (error) {
+    console.error('[kaggle-ai] WebSocket upgrade failed', String(error?.message || error).slice(0, 160));
+    return fail(502, 'Не удалось открыть WebSocket-туннель.');
+  }
 }
 
 async function sessionActor(request, env) {
@@ -153,20 +204,6 @@ function publicAccess(access) {
   };
 }
 
-function copyUpstreamHeaders(upstream, streaming = false) {
-  const headers = new Headers();
-  const contentType = upstream.headers.get('content-type');
-  if (contentType) headers.set('Content-Type', contentType);
-  for (const name of ['x-request-id', 'retry-after']) {
-    const value = upstream.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  headers.set('Cache-Control', streaming ? 'no-cache, no-transform' : 'no-store');
-  headers.set('X-Accel-Buffering', 'no');
-  headers.set('X-Content-Type-Options', 'nosniff');
-  return headers;
-}
-
 async function proxyOpenAI(request, env, path) {
   const actor = await entitledActor(request, env);
   if (!actor) return fail(403, 'Нужен активный месячный доступ к Kaggle AI.');
@@ -177,36 +214,29 @@ async function proxyOpenAI(request, env, path) {
   }
   if (!['GET', 'POST', 'DELETE'].includes(request.method)) return fail(405, 'Метод не поддерживается.');
   const config = await resolveConfig(env);
-  if (!config) return fail(503, 'Kaggle-туннель не настроен. Обратитесь к администратору.');
+  if (!config) return fail(503, 'Kaggle local API key не настроен. Обратитесь к администратору.');
 
-  let upstreamUrl;
-  try { upstreamUrl = new URL('/v1/' + path + new URL(request.url).search, config.tunnelUrl); }
-  catch { return fail(500, 'Не удалось построить URL модели.'); }
-  const headers = new Headers();
+  let body = new Uint8Array();
+  try {
+    if (!['GET', 'HEAD'].includes(request.method)) body = new Uint8Array(await request.arrayBuffer());
+  } catch {
+    return fail(400, 'Не удалось прочитать тело запроса.');
+  }
+  const headers = {};
   for (const name of ['accept', 'content-type']) {
     const value = request.headers.get(name);
-    if (value) headers.set(name, value);
+    if (value) headers[name] = value;
   }
-  headers.set('Authorization', 'Bearer ' + config.apiKey);
-
-  try {
-    const upstream = await fetch(upstreamUrl.toString(), {
-      method: request.method,
-      headers,
-      body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
-      redirect: 'manual',
-    });
-    const streaming = (upstream.headers.get('content-type') || '').toLowerCase().includes('text/event-stream');
-    // Keep the upstream ReadableStream intact: do not call text(), json() or arrayBuffer().
-    return new Response(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: copyUpstreamHeaders(upstream, streaming),
-    });
-  } catch (error) {
-    console.error('[kaggle-ai] upstream request failed', String(error?.message || error).slice(0, 160));
-    return fail(502, 'Kaggle AI сейчас недоступен.');
-  }
+  // The user's kag_ token is never forwarded to the local model server.
+  headers.authorization = 'Bearer ' + config.apiKey;
+  const url = new URL(request.url);
+  return relayToKaggle(env, {
+    method: request.method,
+    path: '/v1/' + path + url.search,
+    headers,
+    body,
+    signal: request.signal,
+  });
 }
 
 async function requireAdmin(request, env) {
@@ -223,8 +253,10 @@ async function adminConfigRoute(request, env) {
   if (request.method === 'GET') {
     const row = await getConfig(env.DB);
     return json({
-      configured: !!(row?.tunnel_url && row?.api_key_encrypted),
-      tunnelUrl: row?.tunnel_url || '',
+      configured: !!row?.api_key_encrypted,
+      transport: 'durable-object-websocket',
+      tunnelOnline: await tunnelOnline(env),
+      tunnelUrl: '',
       apiKeySet: !!row?.api_key_encrypted,
       updatedAt: row?.updated_at || null,
       encryptionReady: String(env.KAGGLE_CONFIG_ENCRYPTION_KEY || '').length >= 32,
@@ -238,56 +270,54 @@ async function adminConfigRoute(request, env) {
     payload = raw.byteLength ? JSON.parse(new TextDecoder().decode(raw)) : {};
   } catch { return fail(400, 'Некорректный JSON.'); }
 
-  let tunnelUrl;
-  try { tunnelUrl = safeTunnelUrl(payload.tunnel_url); }
-  catch (error) { return fail(400, error.message); }
   const existing = await getConfig(env.DB);
   let encrypted = existing?.api_key_encrypted || '';
   const supplied = typeof payload.api_key === 'string' ? payload.api_key.trim() : '';
   if (supplied) {
-    if (supplied.length > 2_000 || /[\r\n]/.test(supplied)) return fail(400, 'Некорректный Kaggle API key.');
+    if (supplied.length > 2_000 || /[\r\n]/.test(supplied)) return fail(400, 'Некорректный Kaggle local API key.');
     try { encrypted = await encryptApiKey(env, supplied); }
     catch (error) { return fail(503, error.message); }
   } else if (!encrypted) {
-    return fail(400, 'Добавьте Kaggle API key.');
+    return fail(400, 'Добавьте API key локального FastAPI-сервера.');
   }
 
-  await env.DB.prepare(
-    `INSERT INTO ai_kaggle_config(id,tunnel_url,api_key_encrypted,updated_at,updated_by)
-     VALUES(1,?,?,?,?)
-     ON CONFLICT(id) DO UPDATE SET tunnel_url=excluded.tunnel_url,
-       api_key_encrypted=excluded.api_key_encrypted,updated_at=excluded.updated_at,updated_by=excluded.updated_by`,
-  ).bind(tunnelUrl, encrypted, now(), auth.who.user.id).run();
-  return json({ ok: true, configured: true, tunnelUrl, apiKeySet: true, updatedAt: now() });
+  // Keep the legacy NOT NULL column for migration compatibility, but no
+  // request is ever sent to this value after the reverse tunnel is enabled.
+  const sql = [
+    "INSERT INTO ai_kaggle_config(id,tunnel_url,api_key_encrypted,updated_at,updated_by)",
+    "VALUES(1,'',?,?,?)",
+    "ON CONFLICT(id) DO UPDATE SET tunnel_url='',",
+    "api_key_encrypted=excluded.api_key_encrypted,updated_at=excluded.updated_at,updated_by=excluded.updated_by",
+  ].join(" ");
+  await env.DB.prepare(sql).bind(encrypted, now(), auth.who.user.id).run();
+  return json({
+    ok: true,
+    configured: true,
+    transport: 'durable-object-websocket',
+    tunnelOnline: await tunnelOnline(env),
+    tunnelUrl: '',
+    apiKeySet: true,
+    updatedAt: now(),
+  });
 }
 
 async function proxyAdmin(request, env, upstreamPath, method, body) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
   const config = await resolveConfig(env);
-  if (!config) return fail(503, 'Сначала настройте Kaggle URL и API key в панели.');
-  let upstream;
-  try {
-    const headers = new Headers({
-      'X-Admin-Token': config.apiKey,
-      'Accept': request.headers.get('accept') || 'application/json',
-    });
-    if (body !== undefined) headers.set('Content-Type', 'application/json');
-    upstream = await fetch(new URL(upstreamPath, config.tunnelUrl).toString(), {
-      method,
-      headers,
-      body,
-      redirect: 'manual',
-    });
-  } catch (error) {
-    console.error('[kaggle-ai] admin upstream failed', String(error?.message || error).slice(0, 160));
-    return fail(502, 'Не удалось связаться с Kaggle control API.');
-  }
-  const streaming = (upstream.headers.get('content-type') || '').toLowerCase().includes('text/event-stream');
-  return new Response(upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: copyUpstreamHeaders(upstream, streaming),
+  if (!config) return fail(503, 'Сначала настройте API key локального FastAPI-сервера.');
+
+  const headers = {
+    'x-admin-token': config.apiKey,
+    'accept': request.headers.get('accept') || 'application/json',
+  };
+  const bytes = body === undefined ? new Uint8Array() : encoder.encode(body);
+  return relayToKaggle(env, {
+    method,
+    path: upstreamPath,
+    headers,
+    body: bytes,
+    signal: request.signal,
   });
 }
 
@@ -295,6 +325,10 @@ export async function handleKaggleAi(request, env, getIdentity) {
   if (request.method === 'OPTIONS') return null;
   const { pathname, search } = new URL(request.url);
   const method = request.method;
+
+  // External Kaggle clients authenticate with the dedicated tunnel secret;
+  // no CHEATLAB cookie, browser Origin, or CSRF token is involved.
+  if (pathname === '/api/kaggle-ai/tunnel/ws') return tunnelConnect(request, env);
 
   if (pathname === '/api/kaggle-ai/me' && method === 'GET') {
     const who = await sessionActor(request, env);

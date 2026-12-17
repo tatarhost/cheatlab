@@ -176,7 +176,7 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   chatForm.append(chatInput, chatSend);
 
   let adminPanel = null;
-  let adminTunnel = null;
+  let adminTunnelStatus = null;
   let adminKey = null;
   let adminConfigStatus = null;
   let adminStatus = null;
@@ -192,8 +192,8 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   let refreshAdminStatusFn = null;
   if (state.admin || account.admin) {
     adminPanel = h('section', { class: 'kaggle-ai-card kaggle-ai-admin-card' });
-    adminTunnel = h('input', { class: 'input', type: 'url', placeholder: 'https://....trycloudflare.com', autocomplete: 'url' });
-    adminKey = h('input', { class: 'input', type: 'password', placeholder: 'Вставь новый Kaggle API key', autocomplete: 'new-password' });
+    adminTunnelStatus = h('p', { class: 'kaggle-ai-muted', text: 'Обратный WebSocket-туннель ещё не подключён.' });
+    adminKey = h('input', { class: 'input', type: 'password', placeholder: 'Ключ локального FastAPI API', autocomplete: 'new-password' });
     adminConfigStatus = h('p', { class: 'kaggle-ai-muted', text: 'Загрузка конфигурации…' });
     adminStatus = h('div', { class: 'kaggle-ai-admin-status' });
     adminStatusBadge = h('span', { class: 'kaggle-ai-model-status', text: 'Статус неизвестен' });
@@ -220,9 +220,9 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
     adminPanel.append(
       h('div', { class: 'kaggle-ai-card-head' }, h('div', {}, h('span', { class: 'kaggle-ai-kicker', text: 'ADMIN ONLY' }), h('h2', { text: 'Управление Kaggle' }))),
       h('div', { class: 'kaggle-ai-admin-form' },
-        inputField(h, 'KAGGLE_TUNNEL_URL', adminTunnel),
-        inputField(h, 'KAGGLE_API_KEY', adminKey),
-        h('p', { class: 'kaggle-ai-muted', text: 'Ключ шифруется перед сохранением в D1. Пустое поле API key оставляет сохранённый ключ без изменений.' }),
+        adminTunnelStatus,
+        inputField(h, 'API key локального сервера (для /v1 и админ-команд)', adminKey),
+        h('p', { class: 'kaggle-ai-muted', text: 'Внешний Tunnel URL больше не нужен. API key шифруется перед сохранением в D1; пустое поле оставляет ключ без изменений.' }),
         saveConfig, adminConfigStatus,
       ),
       h('div', { class: 'kaggle-ai-divider' }),
@@ -383,16 +383,18 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   }
 
   async function saveAdminConfig() {
-    if (!adminTunnel || !adminKey) return;
+    if (!adminKey) return;
     try {
       const result = await api('/api/kaggle-ai/admin/config', {
         method: 'POST',
-        body: { tunnel_url: adminTunnel.value.trim(), api_key: adminKey.value.trim() },
+        body: { api_key: adminKey.value.trim() },
       });
       adminKey.value = '';
       adminConfigStatus.textContent = 'Настройки сохранены. API key хранится в D1 в зашифрованном виде.';
       toast('Kaggle подключение сохранено');
-      adminTunnel.value = result.tunnelUrl || adminTunnel.value;
+      adminTunnelStatus.textContent = result.tunnelOnline
+        ? 'Kaggle GPU node подключён через Durable Object WebSocket.'
+        : 'Ключ сохранён. Kaggle GPU node пока offline — запусти Python tunnel client в Kaggle.';
       await refreshAdminStatus();
     } catch (error) {
       adminConfigStatus.textContent = error.message || 'Не удалось сохранить настройки.';
@@ -403,10 +405,12 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   async function readAdminConfig() {
     try {
       const result = await api('/api/kaggle-ai/admin/config');
-      adminTunnel.value = result.tunnelUrl || '';
+      adminTunnelStatus.textContent = result.tunnelOnline
+        ? 'Kaggle GPU node подключён через Durable Object WebSocket.'
+        : 'Kaggle GPU node offline. Запусти kaggle_tunnel_client.py в своей Kaggle-сессии.';
       adminConfigStatus.textContent = result.apiKeySet
-        ? 'API key сохранён · ' + (result.encryptionReady ? 'шифрование включено' : 'ключ шифрования отсутствует')
-        : 'Kaggle API key ещё не сохранён.';
+        ? 'Локальный API key сохранён · ' + (result.encryptionReady ? 'шифрование включено' : 'ключ шифрования отсутствует')
+        : 'API key локального сервера ещё не сохранён.';
       if (!result.encryptionReady) adminConfigStatus.textContent += ' Выполни один раз: wrangler secret put KAGGLE_CONFIG_ENCRYPTION_KEY';
     } catch (error) {
       adminConfigStatus.textContent = error.message || 'Не удалось загрузить конфигурацию.';

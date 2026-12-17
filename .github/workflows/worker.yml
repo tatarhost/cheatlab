@@ -33,6 +33,12 @@ jobs:
           node --check src/ail.js
           node --check src/spinog.js
           node --check src/index.js
+          node --check src/guard.js
+          node --check src/kaggle_ai.js
+          node --check src/kaggle_tunnel.js
+          python -m py_compile kaggle_tunnel_client.py
+          node --experimental-sqlite test/kaggle-ai.test.mjs
+          node test/kaggle-tunnel.test.mjs
           node test/spisal-groq.test.mjs
 
       - name: Apply D1 migrations
