@@ -136,11 +136,9 @@ async function tunnelConnect(request, env) {
   const stub = tunnelStub(env);
   if (!stub) return fail(503, 'KAGGLE_TUNNEL binding не настроен.');
   try {
-    const connectRequest = new Request('https://kaggle-tunnel.internal/connect', {
-      method: 'GET',
-      headers: request.headers,
-    });
-    return await stub.fetch(connectRequest);
+    // Forward the original upgrade Request. Reconstructing it with new Request()
+    // can reject/strip the special Upgrade header and break the 101 handshake.
+    return await stub.fetch(request);
   } catch (error) {
     console.error('[kaggle-ai] WebSocket upgrade failed', String(error?.message || error).slice(0, 160));
     return fail(502, 'Не удалось открыть WebSocket-туннель.');
