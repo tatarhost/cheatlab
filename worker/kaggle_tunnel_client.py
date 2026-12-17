@@ -19,7 +19,6 @@ import json
 import logging
 import os
 import random
-import signal
 import time
 from typing import Any
 
@@ -131,11 +130,6 @@ async def serve_request(
         except Exception:
             pass
 
-async def heartbeat(ws: Any, send_lock: asyncio.Lock) -> None:
-    while True:
-        await asyncio.sleep(25)
-        await send_json(ws, send_lock, {"type": "ping", "at": int(time.time() * 1000)})
-
 async def connect_once(ws_url: str, secret: str, local_api: str) -> None:
     headers = {"Authorization": f"Bearer {secret}"}
     options = {
@@ -158,7 +152,6 @@ async def connect_once(ws_url: str, secret: str, local_api: str) -> None:
     async with httpx.AsyncClient(base_url=local_api.rstrip("/"), timeout=timeout, follow_redirects=False) as client:
         async with connection as ws:
             LOG.info("Connected to CHEATLAB reverse tunnel; local API: %s", local_api)
-            pulse = asyncio.create_task(heartbeat(ws, send_lock))
             try:
                 async for message in ws:
                     if not isinstance(message, str) or len(message) > 1_000_000:
@@ -190,7 +183,6 @@ async def connect_once(ws_url: str, secret: str, local_api: str) -> None:
                     elif kind == "pong":
                         continue
             finally:
-                pulse.cancel()
                 for task in tasks.values():
                     if not task.done():
                         task.cancel()
