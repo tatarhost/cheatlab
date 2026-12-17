@@ -44,7 +44,9 @@ function safeTunnelUrl(raw) {
   let url;
   try { url = new URL(raw.trim()); } catch { throw new Error('Некорректный URL туннеля.'); }
   const host = url.hostname.toLowerCase();
-  const privateHost = host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
+  const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
+    || /^\[?[0-9a-f]*:[0-9a-f:.]+\]?$/i.test(host);
+  const privateHost = ipLiteral || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
     || host.endsWith('.internal') || host === '0.0.0.0' || host === '::1'
     || /^127\./.test(host) || /^10\./.test(host)
     || /^192\.168\./.test(host)
