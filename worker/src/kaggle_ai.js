@@ -290,6 +290,7 @@ async function proxyAdmin(request, env, upstreamPath, method, body) {
 }
 
 export async function handleKaggleAi(request, env, getIdentity) {
+  if (request.method === 'OPTIONS') return null;
   const { pathname, search } = new URL(request.url);
   const method = request.method;
 
