@@ -186,7 +186,7 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   let mtpSelect = null;
   let memorySelect = null;
   let thinkingToggle = null;
-  let refreshAdminStatus = null;
+  let refreshAdminStatusFn = null;
   if (state.admin || account.admin) {
     adminPanel = h('section', { class: 'kaggle-ai-card kaggle-ai-admin-card' });
     adminTunnel = h('input', { class: 'input', type: 'url', placeholder: 'https://....trycloudflare.com', autocomplete: 'url' });
@@ -206,7 +206,7 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
     );
     thinkingToggle = h('input', { type: 'checkbox', checked: true });
     const saveConfig = h('button', { class: 'btn btn-primary', type: 'button', onclick: saveAdminConfig }, 'Сохранить');
-    const statusButton = h('button', { class: 'btn', type: 'button', onclick: () => refreshAdminStatus?.() }, 'Обновить статус');
+    const statusButton = h('button', { class: 'btn', type: 'button', onclick: () => refreshAdminStatusFn?.() }, 'Обновить статус');
     const logsButton = h('button', { class: 'btn', type: 'button', onclick: loadLogs }, 'Обновить логи');
     const restartButton = h('button', { class: 'btn btn-primary', type: 'button', onclick: restartModel }, 'Перезапустить');
     const stopButton = h('button', { class: 'btn', type: 'button', onclick: stopModel }, 'Остановить');
@@ -463,7 +463,7 @@ export async function viewKaggleAi({ $view, h, icon, api, toast, copy, API, acco
   setToken('');
   if (adminPanel) {
     await readAdminConfig();
-    refreshAdminStatus = refreshAdminStatus.bind(null);
+    refreshAdminStatusFn = refreshAdminStatus;
     await refreshAdminStatus();
     await loadLogs();
   }
