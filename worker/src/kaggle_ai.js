@@ -322,6 +322,15 @@ export async function handleKaggleAi(request, env, getIdentity) {
     } catch { return fail(400, 'Некорректный JSON.'); }
     const requestId = String(payload.requestId || '');
     if (!/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) return fail(400, 'Не задан идентификатор покупки.');
+    const alreadyActive = await activeAccess(env, who.user.id);
+    if (alreadyActive) {
+      const balance = await currentBalance(env, who.user.id);
+      return json({
+        ok: true, alreadyActive: true, duplicate: true, token: null,
+        access: publicAccess(alreadyActive), balance: balance / 1000,
+        message: 'У тебя уже есть активный доступ. Повторное списание не требуется.',
+      });
+    }
     await currentBalance(env, who.user.id);
     const token = 'kag_' + newSecret();
     const id = newId(12);
@@ -336,6 +345,16 @@ export async function handleKaggleAi(request, env, getIdentity) {
         who.user.id, requestId,
       ).run();
     } catch (error) {
+      if (String(error?.message || error).includes('ACCESS_ALREADY_ACTIVE')) {
+        const access = await env.DB.prepare('SELECT purchased_at,expires_at FROM ai_kaggle_access WHERE user_id=?')
+          .bind(who.user.id).first();
+        const balance = await currentBalance(env, who.user.id);
+        return json({
+          ok: true, alreadyActive: true, duplicate: true, token: null,
+          access: publicAccess(access), balance: balance / 1000,
+          message: 'У тебя уже есть активный доступ. Повторное списание не требуется.',
+        });
+      }
       if (String(error?.message || error).includes('INSUFFICIENT_SPN')) {
         const balance = await currentBalance(env, who.user.id);
         return fail(409, 'Недостаточно SPN для покупки месячного доступа. Требуется 100 SPN.', { balance: balance / 1000 });
@@ -352,7 +371,6 @@ export async function handleKaggleAi(request, env, getIdentity) {
     const inserted = purchase?.id === id;
     return json({
       ok: true,
-      renewed: Number(access?.expires_at || 0) > createdAt + PLAN_MS,
       duplicate: !inserted,
       token: inserted ? token : null,
       access: publicAccess(access),
