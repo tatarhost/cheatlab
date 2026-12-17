@@ -11,7 +11,18 @@ npx wrangler secret put KAGGLE_TUNNEL_SECRET --config .\wrangler.toml
 npx wrangler secret put KAGGLE_CONFIG_ENCRYPTION_KEY --config .\wrangler.toml
 ```
 
-For the first prompt, generate a random tunnel password (at least 32 characters) locally and paste it into Wrangler. Put that same value in Kaggle Notebook Secrets under the name KAGGLE_TUNNEL_SECRET. Do not put it in notebook source or GitHub.
+Generate the tunnel password with a cryptographically secure random generator in PowerShell, from worker/:
+
+```powershell
+$bytes = New-Object byte[] 48
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$secret = [Convert]::ToBase64String($bytes)
+$secret | Set-Clipboard
+npx wrangler secret put KAGGLE_TUNNEL_SECRET --config .\wrangler.toml
+```
+
+Paste the clipboard value into Wrangler. Put the same value in Kaggle Notebook Secrets under the name KAGGLE_TUNNEL_SECRET. Do not put it in notebook source or GitHub.
 
 For KAGGLE_CONFIG_ENCRYPTION_KEY, generate a different random value and save it permanently. It encrypts the local FastAPI API key in D1; losing it makes that saved key unreadable.
 
@@ -20,8 +31,8 @@ For KAGGLE_CONFIG_ENCRYPTION_KEY, generate a different random value and save it 
 Run this after the local OpenAI-compatible FastAPI server has started and is listening on loopback (default http://127.0.0.1:8000):
 
 ```python
-!pip -q install -r https://raw.githubusercontent.com/tatarhost/cheatlab/feat/kaggle-reverse-websocket-tunnel/worker/kaggle_tunnel_requirements.txt
-!wget -qO /kaggle/working/kaggle_tunnel_client.py https://raw.githubusercontent.com/tatarhost/cheatlab/feat/kaggle-reverse-websocket-tunnel/worker/kaggle_tunnel_client.py
+!pip -q install -r https://raw.githubusercontent.com/tatarhost/cheatlab/main/worker/kaggle_tunnel_requirements.txt
+!wget -qO /kaggle/working/kaggle_tunnel_client.py https://raw.githubusercontent.com/tatarhost/cheatlab/main/worker/kaggle_tunnel_client.py
 
 from kaggle_secrets import UserSecretsClient
 import os
