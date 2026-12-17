@@ -262,6 +262,10 @@ export class KaggleTunnelDO {
     }
 
     if (frame.type === "res_end") {
+      if (!pending.started) {
+        this.finishBeforeStart(pending, 502, "Kaggle ended the response before sending res_start.");
+        return;
+      }
       try { pending.controller?.close(); } catch { /* stream closed */ }
       this.pending.delete(frame.id);
       return;
