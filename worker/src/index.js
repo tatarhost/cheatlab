@@ -9,6 +9,7 @@ import {
 } from './chats.js';
 import { PluginHost } from './plugins.js';
 import { handleAil } from './ail.js';
+import { handleKaggleAi } from './kaggle_ai.js';
 import { handleSpinog, issueDailyBankUnit } from './spinog.js';
 import {
   newId, newSecret, secretHash, secretMatches, normaliseClientId, authorTag,
@@ -3141,7 +3142,7 @@ route('GET', /^\/$/, async (_r, env) => json({
  * tests - the test harness calls the worker directly and never goes through a
  * preflight - it just fails in a real browser, as a CORS error with no explanation.
  */
-const ALLOWED_HEADERS = 'content-type, accept, mcp-protocol-version, x-cheatlab-client, x-cheatlab-secret, x-cheatlab-session, x-cheatlab-pow, x-cheatlab-pow-nonce, x-cheatlab-key, x-filename, x-ail-api-key, x-cheatlab-mcp-secret, x-groq-api-key';
+const ALLOWED_HEADERS = 'content-type, accept, authorization, mcp-protocol-version, x-cheatlab-client, x-cheatlab-secret, x-cheatlab-session, x-cheatlab-pow, x-cheatlab-pow-nonce, x-cheatlab-key, x-filename, x-ail-api-key, x-cheatlab-mcp-secret, x-groq-api-key';
 const ALLOWED_METHODS = 'GET, HEAD, POST, PATCH, DELETE, OPTIONS';
 
 function withCors(response, origin, preflight) {
@@ -3177,6 +3178,10 @@ export default {
     const allowedOrigins = config(env).allowOrigin;
     const origin = requestOrigin && allowedOrigins.includes(requestOrigin) ? requestOrigin : null;
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/kaggle-ai/')) {
+      const kaggleResponse = await handleKaggleAi(request, env);
+      if (kaggleResponse) return withCors(kaggleResponse, origin);
+    }
     if (url.pathname.startsWith('/api/ail/') || url.pathname.startsWith('/api/spisal/') || url.pathname.startsWith('/api/mcp/') || url.pathname.startsWith('/mcp/')) {
       const ailResponse = await handleAil(request, env);
       if (ailResponse) return withCors(ailResponse, origin);
