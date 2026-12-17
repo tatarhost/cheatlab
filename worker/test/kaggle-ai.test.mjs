@@ -108,6 +108,41 @@ try {
   });
   check('non-admin cannot read admin config', deniedAdmin.status === 403);
 
+  // Kaggle's external WebSocket client authenticates with its own bearer
+  // secret; it does not need a CHEATLAB session, client cookie, Origin or CSRF.
+  const tunnelSecret = 'test-kaggle-tunnel-secret-with-at-least-32-characters';
+  env.KAGGLE_TUNNEL_SECRET = tunnelSecret;
+  let forwardedUpgrade = null;
+  env.KAGGLE_TUNNEL = {
+    idFromName: (name) => name,
+    get: () => ({
+      fetch: async (req) => {
+        forwardedUpgrade = req;
+        return new Response('upgrade forwarded');
+      },
+    }),
+  };
+  const tunnelConnectResponse = await worker.fetch(request('/api/kaggle-ai/tunnel/ws', {
+    method: 'GET',
+    id: null,
+    headers: {
+      Upgrade: 'websocket',
+      Authorization: 'Bearer ' + tunnelSecret,
+    },
+  }), env);
+  check('tunnel connects without site session/client/Origin/CSRF',
+    tunnelConnectResponse.status === 200
+      && (await tunnelConnectResponse.text()) === 'upgrade forwarded'
+      && forwardedUpgrade?.headers.get('Upgrade') === 'websocket'
+      && forwardedUpgrade?.headers.get('Authorization') === 'Bearer ' + tunnelSecret
+      && !forwardedUpgrade?.headers.get('x-cheatlab-session'));
+  const badTunnelSecret = await worker.fetch(request('/api/kaggle-ai/tunnel/ws', {
+    method: 'GET',
+    id: null,
+    headers: { Upgrade: 'websocket', Authorization: 'Bearer incorrect-tunnel-secret-000000000000000000000' },
+  }), env);
+  check('tunnel rejects an incorrect bearer secret', badTunnelSecret.status === 401);
+
   const keyHash = await secretHash(bought.json.token);
   const tokenRow = await env.DB.prepare('SELECT key_hash,expires_at,revoked_at FROM ai_kaggle_tokens WHERE user_id=?')
     .bind('u_kaggle_user').first();
