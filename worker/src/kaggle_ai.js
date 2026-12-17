@@ -128,7 +128,7 @@ async function tunnelConnect(request, env) {
   if (expected.length < 32) return fail(503, 'KAGGLE_TUNNEL_SECRET не настроен в Worker.');
   const url = new URL(request.url);
   const authorization = request.headers.get('Authorization') || '';
-  const bearer = /^Bearer\\s+(.+)$/i.exec(authorization)?.[1] || '';
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization)?.[1] || '';
   const supplied = bearer || url.searchParams.get('token') || '';
   if (!supplied || !(await secretMatches(supplied, await secretHash(expected)))) {
     return fail(401, 'Неверный секрет Kaggle tunnel.');
@@ -138,7 +138,7 @@ async function tunnelConnect(request, env) {
   try {
     const connectRequest = new Request('https://kaggle-tunnel.internal/connect', {
       method: 'GET',
-      headers: { Upgrade: 'websocket' },
+      headers: request.headers,
     });
     return await stub.fetch(connectRequest);
   } catch (error) {
@@ -310,7 +310,7 @@ async function adminConfigRoute(request, env) {
   let encrypted = existing?.api_key_encrypted || '';
   const supplied = typeof payload.api_key === 'string' ? payload.api_key.trim() : '';
   if (supplied) {
-    if (supplied.length > 2_000 || /[\\r\\n]/.test(supplied)) return fail(400, 'Некорректный Kaggle local API key.');
+    if (supplied.length > 2_000 || /[\r\n]/.test(supplied)) return fail(400, 'Некорректный Kaggle local API key.');
     try { encrypted = await encryptApiKey(env, supplied); }
     catch (error) { return fail(503, error.message); }
   } else if (!encrypted) {
@@ -319,12 +319,13 @@ async function adminConfigRoute(request, env) {
 
   // Keep the legacy NOT NULL column for migration compatibility, but no
   // request is ever sent to this value after the reverse tunnel is enabled.
-  await env.DB.prepare(
-    \`INSERT INTO ai_kaggle_config(id,tunnel_url,api_key_encrypted,updated_at,updated_by)
-     VALUES(1,'',?,?,?)
-     ON CONFLICT(id) DO UPDATE SET tunnel_url='',
-       api_key_encrypted=excluded.api_key_encrypted,updated_at=excluded.updated_at,updated_by=excluded.updated_by\`,
-  ).bind(encrypted, now(), auth.who.user.id).run();
+  const sql = [
+    "INSERT INTO ai_kaggle_config(id,tunnel_url,api_key_encrypted,updated_at,updated_by)",
+    "VALUES(1,'',?,?,?)",
+    "ON CONFLICT(id) DO UPDATE SET tunnel_url='',",
+    "api_key_encrypted=excluded.api_key_encrypted,updated_at=excluded.updated_at,updated_by=excluded.updated_by",
+  ].join(" ");
+  await env.DB.prepare(sql).bind(encrypted, now(), auth.who.user.id).run();
   return json({
     ok: true,
     configured: true,
