@@ -1,4 +1,4 @@
-import { newId, newSecret, secretHash, now } from './util.js';
+import { newId, newSecret, secretHash, secretMatches, now } from './util.js';
 import { sessionValid, adminOf } from './accounts.js';
 
 const PRICE_UNITS = 100_000; // 100 SPN (1 SPN = 1000 units)
