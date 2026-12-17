@@ -75,7 +75,7 @@ await t('CORS preflight is allowed', async (env) => {
   // headers. If any of these are missing the browser blocks the request before
   // it reaches a handler, so assert on every header the front end actually sends.
   const allowed = (res.headers.get('Access-Control-Allow-Headers') || '').toLowerCase();
-  for (const h of ['content-type', 'x-cheatlab-client', 'x-cheatlab-secret', 'x-filename']) {
+  for (const h of ['content-type', 'authorization', 'x-cheatlab-client', 'x-cheatlab-secret', 'x-filename']) {
     check(`preflight allows ${h}`, allowed.includes(h), `got "${allowed}"`);
   }
   const methods = (res.headers.get('Access-Control-Allow-Methods') || '').toUpperCase();
