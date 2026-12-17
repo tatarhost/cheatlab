@@ -149,13 +149,21 @@ export class KaggleTunnelDO {
       controller: null,
       resolveStarted,
       stream: null,
+      abortSignal: request.signal,
+      abortListener: null,
     };
     this.pending.set(id, pending);
 
+    const cleanupPending = () => {
+      if (pending.abortSignal && pending.abortListener) {
+        pending.abortSignal.removeEventListener("abort", pending.abortListener);
+      }
+    };
     const stream = new ReadableStream({
       start: (controller) => { pending.controller = controller; },
       cancel: () => {
         if (!this.pending.has(id)) return;
+        cleanupPending();
         this.pending.delete(id);
         try { socket.send(JSON.stringify({ type: "cancel", id })); } catch { /* socket closed */ }
       },
@@ -186,6 +194,16 @@ export class KaggleTunnelDO {
       this.finishBeforeStart(pending, 503, "Kaggle GPU node offline");
     }
 
+    if (request.signal) {
+      pending.abortListener = () => {
+        if (!this.pending.has(id)) return;
+        try { socket.send(JSON.stringify({ type: "cancel", id })); } catch { /* socket closed */ }
+        this.finishBeforeStart(pending, 499, "HTTP caller disconnected.");
+      };
+      if (request.signal.aborted) pending.abortListener();
+      else request.signal.addEventListener("abort", pending.abortListener, { once: true });
+    }
+
     // Intentionally no first-token timer. Prefill on a large GPU model can take
     // 60-180 seconds; the request remains live while its HTTP caller stays open.
     const first = await startedPromise;
@@ -196,6 +214,9 @@ export class KaggleTunnelDO {
   }
 
   finishBeforeStart(pending, status, message) {
+    if (pending.abortSignal && pending.abortListener) {
+      pending.abortSignal.removeEventListener("abort", pending.abortListener);
+    }
     if (pending.started) {
       try { pending.controller?.error(new Error(message)); } catch { /* stream closed */ }
       this.pending.delete(pending.id);
@@ -267,6 +288,9 @@ export class KaggleTunnelDO {
         return;
       }
       try { pending.controller?.close(); } catch { /* stream closed */ }
+      if (pending.abortSignal && pending.abortListener) {
+        pending.abortSignal.removeEventListener("abort", pending.abortListener);
+      }
       this.pending.delete(frame.id);
       return;
     }
