@@ -445,3 +445,140 @@ CREATE INDEX IF NOT EXISTS mcp_pc_jobs_connection_idx
   ON mcp_pc_jobs(connection_id, status, created_at);
 CREATE INDEX IF NOT EXISTS mcp_pc_jobs_expiry_idx
   ON mcp_pc_jobs(status, expires_at);
+
+
+-- Spinog Bank schema (mirrors migrations/0018_spinog.sql for the local test harness).
+-- Spinog internal economy (simulation only; no fiat or crypto deposits).
+CREATE TABLE IF NOT EXISTS spinog_wallet (
+  user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+  balance_units INTEGER NOT NULL DEFAULT 0 CHECK(balance_units >= 0),
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS spinog_bank (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  reserve_units INTEGER NOT NULL DEFAULT 0 CHECK(reserve_units >= 0),
+  updated_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO spinog_bank (id, reserve_units, updated_at) VALUES (1, 0, 0);
+CREATE TABLE IF NOT EXISTS spinog_daily_issue (
+  issue_day TEXT PRIMARY KEY,
+  amount_units INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS spinog_ledger (
+  id TEXT PRIMARY KEY,
+  from_user TEXT,
+  to_user TEXT,
+  amount_units INTEGER NOT NULL CHECK(amount_units > 0),
+  kind TEXT NOT NULL,
+  reference_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS spinog_ledger_from ON spinog_ledger(from_user, created_at DESC);
+CREATE INDEX IF NOT EXISTS spinog_ledger_to ON spinog_ledger(to_user, created_at DESC);
+CREATE TABLE IF NOT EXISTS spinog_market_quotes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  side TEXT NOT NULL CHECK(side IN ('buy','sell')),
+  price_kopecks INTEGER NOT NULL CHECK(price_kopecks BETWEEN 1 AND 10000000),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS spinog_quotes_recent ON spinog_market_quotes(created_at DESC);
+CREATE TABLE IF NOT EXISTS spinog_market_state (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  price_kopecks INTEGER NOT NULL DEFAULT 90,
+  updated_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO spinog_market_state (id, price_kopecks, updated_at) VALUES (1, 90, 0);
+CREATE TABLE IF NOT EXISTS spinog_tasks (
+  id TEXT PRIMARY KEY,
+  creator_id TEXT NOT NULL REFERENCES user(id),
+  worker_id TEXT REFERENCES user(id),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  reward_units INTEGER NOT NULL CHECK(reward_units > 0),
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','active','submitted','completed','cancelled')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS spinog_tasks_status ON spinog_tasks(status, created_at DESC);
+CREATE TABLE IF NOT EXISTS spinog_task_messages (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES spinog_tasks(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES user(id),
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS spinog_task_messages_task ON spinog_task_messages(task_id, created_at);
+
+
+-- Kaggle AI monthly subscription schema (mirrors migrations/0019_kaggle_ai.sql).
+CREATE TABLE IF NOT EXISTS ai_kaggle_config (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  tunnel_url TEXT NOT NULL DEFAULT '',
+  api_key_encrypted TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ai_kaggle_access (
+  user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+  purchased_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_kaggle_access_expiry ON ai_kaggle_access(expires_at);
+CREATE TABLE IF NOT EXISTS ai_kaggle_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  key_hash TEXT NOT NULL UNIQUE,
+  key_prefix TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS ai_kaggle_tokens_owner ON ai_kaggle_tokens(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ai_kaggle_tokens_expiry ON ai_kaggle_tokens(expires_at);
+CREATE TABLE IF NOT EXISTS ai_kaggle_purchases (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  request_id TEXT NOT NULL,
+  amount_units INTEGER NOT NULL CHECK(amount_units = 100000),
+  key_hash TEXT NOT NULL,
+  key_prefix TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE(user_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS ai_kaggle_purchases_owner ON ai_kaggle_purchases(user_id, created_at DESC);
+CREATE TRIGGER IF NOT EXISTS ai_kaggle_purchase_before
+BEFORE INSERT ON ai_kaggle_purchases
+BEGIN
+  SELECT CASE WHEN NEW.amount_units != 100000
+    THEN RAISE(ABORT, 'INVALID_KAGGLE_AI_PRICE') END;
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM ai_kaggle_access
+     WHERE user_id = NEW.user_id AND expires_at > NEW.created_at
+  ) THEN RAISE(ABORT, 'ACCESS_ALREADY_ACTIVE') END;
+  SELECT CASE WHEN NOT EXISTS (
+    SELECT 1 FROM spinog_wallet
+     WHERE user_id = NEW.user_id AND balance_units >= NEW.amount_units
+  ) THEN RAISE(ABORT, 'INSUFFICIENT_SPN') END;
+END;
+CREATE TRIGGER IF NOT EXISTS ai_kaggle_purchase_after
+AFTER INSERT ON ai_kaggle_purchases
+BEGIN
+  UPDATE spinog_wallet
+     SET balance_units = balance_units - NEW.amount_units,
+         updated_at = NEW.created_at
+   WHERE user_id = NEW.user_id AND balance_units >= NEW.amount_units;
+  INSERT INTO spinog_ledger(id,from_user,to_user,amount_units,kind,reference_id,created_at)
+  VALUES(NEW.id,NEW.user_id,NULL,NEW.amount_units,'kaggle_ai_monthly',NEW.id,NEW.created_at);
+  INSERT INTO ai_kaggle_access(user_id,purchased_at,expires_at)
+  VALUES(NEW.user_id,NEW.created_at,NEW.created_at + 2592000000)
+  ON CONFLICT(user_id) DO UPDATE SET
+    purchased_at = excluded.purchased_at,
+    expires_at = NEW.created_at + 2592000000;
+  DELETE FROM ai_kaggle_tokens WHERE user_id = NEW.user_id;
+  INSERT INTO ai_kaggle_tokens(id,user_id,key_hash,key_prefix,created_at,expires_at)
+  SELECT NEW.id,NEW.user_id,NEW.key_hash,NEW.key_prefix,NEW.created_at,expires_at
+    FROM ai_kaggle_access WHERE user_id = NEW.user_id;
+END;

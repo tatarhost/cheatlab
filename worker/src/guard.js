@@ -110,6 +110,10 @@ async function guard(request, env, ctx) {
   const reply = replyFor(env, request);
   const declared = Number(request.headers.get('content-length') || 0);
 
+  // Kaggle AI owns its authentication and streaming proxy. Do not inspect or buffer
+  // these bodies here; let the Worker route the original stream to its handler.
+  if (p.startsWith('/api/kaggle-ai/')) return undefined;
+
   if (m === 'GET' && p === '/api/hc/challenge') {
     const key = request.headers.get('x-cheatlab-client') || request.headers.get('cf-connecting-ip') || 'anon';
     if (!(await new Store(env.DB).throttle(`hc:${key}`, 'pow', { cap: 30, windowMs: 60_000 }))) return reply(429, { error: 'slow down' });
@@ -184,7 +188,8 @@ export default {
     const writes = request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS';
     const small = Number(request.headers.get('content-length') || 0) <= SMALL;
     // A copy to fall back on, taken only where the guard will read the body.
-    const spare = writes && small && url.pathname.startsWith('/api/') ? request.clone() : request;
+    const isKaggleAiRequest = url.pathname.startsWith('/api/kaggle-ai/');
+    const spare = !isKaggleAiRequest && writes && small && url.pathname.startsWith('/api/') ? request.clone() : request;
 
     let out;
     try {

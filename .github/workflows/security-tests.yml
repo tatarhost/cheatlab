@@ -18,9 +18,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check Worker and Kaggle AI frontend syntax
+        working-directory: worker
+        run: |
+          node --check src/kaggle_ai.js
+          node --check src/index.js
+          node --input-type=module --check < ../public/kaggle-ai.js
       - name: Run Worker route and CORS regression tests
         working-directory: worker
         run: node --experimental-sqlite test/worker.test.mjs
+      - name: Run Kaggle AI monthly purchase and proxy tests
+        working-directory: worker
+        run: node --experimental-sqlite test/kaggle-ai.test.mjs
       - name: Run MCP pairing and approval tests
         working-directory: worker
         run: node --experimental-sqlite test/mcp.test.mjs
