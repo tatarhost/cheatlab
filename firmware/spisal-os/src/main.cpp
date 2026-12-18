@@ -59,6 +59,8 @@ bool micActive = false;
 bool micClipReady = false;
 bool micProcessing = false;
 String groqApiKey;
+bool phoneAiEnabled = false;
+String phoneAiBaseUrl = "http://192.168.4.2:8765/v1";
 String groqChatModel = "qwen/qwen3.8-27b";
 String groqVisionModel = "qwen/qwen3.8-27b";
 String groqTranscriptionModel = "whisper-large-v3-turbo";
@@ -778,12 +780,37 @@ static String groqErrorMessage(const String &response, int statusCode) {
 static bool groqPost(const String &path, const String &contentType,
                      const uint8_t *payload, size_t payloadSize,
                      String &response, String &error) {
+  if (phoneAiEnabled) {
+    if (!phoneAiBaseUrl.startsWith("http://") || phoneAiBaseUrl.length() > 180) {
+      error = "Некорректный адрес локального AI-шлюза.";
+      return false;
+    }
+    HTTPClient http;
+    WiFiClient plain;
+    http.setConnectTimeout(8000);
+    http.setTimeout(180000);
+    const String url = phoneAiBaseUrl + path;
+    if (!http.begin(plain, url)) {
+      error = "Не удалось открыть локальный AI-шлюз телефона: " + url;
+      return false;
+    }
+    http.addHeader("Content-Type", contentType);
+    http.addHeader("Connection", "close");
+    const int code = http.POST(const_cast<uint8_t *>(payload), payloadSize);
+    if (code > 0) response = http.getString();
+    else Serial.printf("[PHONE-AI] request failed: %s (%d)\n",
+                       HTTPClient::errorToString(code).c_str(), code);
+    http.end();
+    if (code < 200 || code >= 300) {
+      error = "Локальный AI HTTP " + String(code) + ": " +
+        (response.length() ? response.substring(0, 240) : String(HTTPClient::errorToString(code)));
+      return false;
+    }
+    return true;
+  }
+
   if (groqApiKey.length() < 20) { error = "Сначала сохрани Groq API key в настройках."; return false; }
   if (WiFi.status() != WL_CONNECTED) { error = "Нет интернет-соединения. Подключи стик к раздаче телефона."; return false; }
-
-  // TLS validates certificate dates. Wi-Fi can become connected before NTP
-  // has supplied a valid clock, so wait briefly instead of failing every
-  // first Groq request after boot.
   time_t now = time(nullptr);
   if (now < 1700000000) {
     configTzTime("OMST-6", "time.cloudflare.com", "pool.ntp.org", "time.google.com");
@@ -798,16 +825,12 @@ static bool groqPost(const String &path, const String &contentType,
     error = "Не удалось синхронизировать часы для HTTPS. Проверь интернет и повтори проверку через несколько секунд.";
     return false;
   }
-
-  // Resolve the API host explicitly so DNS failures are reported separately
-  // from TLS/HTTP failures.
   IPAddress groqAddress;
   if (WiFi.hostByName("api.groq.com", groqAddress) != 1) {
     error = "DNS не смог найти api.groq.com. Проверь DNS в точке доступа телефона.";
     return false;
   }
   Serial.printf("[GROQ] api.groq.com -> %s\n", groqAddress.toString().c_str());
-
   CheatLabSecureClient secure;
   HTTPClient http;
   http.setConnectTimeout(20000);
@@ -866,8 +889,9 @@ static bool groqChat(const String &message, const String &image,
   JsonDocument request;
   request["model"] = image.length() ? groqVisionModel : groqChatModel;
   request["temperature"] = groqTemperature;
-  request["max_completion_tokens"] = groqMaxTokens;
-  if (groqReasoningEffort.length()) request["reasoning_effort"] = groqReasoningEffort;
+  if (phoneAiEnabled) request["max_tokens"] = groqMaxTokens;
+  else request["max_completion_tokens"] = groqMaxTokens;
+  if (!phoneAiEnabled && groqReasoningEffort.length()) request["reasoning_effort"] = groqReasoningEffort;
   JsonArray messages = request["messages"].to<JsonArray>();
   JsonObject systemMessage = messages.add<JsonObject>();
   systemMessage["role"] = "system";
@@ -924,6 +948,10 @@ static bool groqChat(const String &message, const String &image,
 static bool processMicClip(String &transcript, String &answer, String &error) {
   if (micProcessing) { error = "Запрос уже обрабатывается."; return false; }
   if (!micClipReady || micPcm.empty()) { error = "Сначала запиши голос на микрофон M5StickS3."; return false; }
+  if (phoneAiEnabled) {
+    error = "Для локального голоса нужен отдельный STT-сервер на телефоне. Локальный чат уже доступен.";
+    return false;
+  }
   if (groqApiKey.length() < 20) { error = "Сначала добавь Groq API key в настройках."; return false; }
   if (WiFi.status() != WL_CONNECTED) { error = "Подключи стик к интернету через раздачу телефона."; return false; }
 
@@ -966,6 +994,14 @@ static void handleGroqConfig() {
   }
   String key = doc["api_key"] | "";
   key.trim();
+  phoneAiEnabled = doc["phoneAiEnabled"] | phoneAiEnabled;
+  String phoneUrl = doc["phoneAiBaseUrl"] | phoneAiBaseUrl;
+  phoneUrl.trim();
+  if (phoneUrl.startsWith("http://") && phoneUrl.length() <= 180 && phoneUrl.endsWith("/v1")) {
+    phoneAiBaseUrl = phoneUrl;
+    settingsStore.putString("phone_ai_url", phoneAiBaseUrl);
+  }
+  settingsStore.putBool("phone_ai_on", phoneAiEnabled);
   const bool clearKey = doc["clear_key"] | false;
   if (key.length() && (key.length() < 20 || key.length() > 512)) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"Проверь API-ключ Groq.\"}");
@@ -1001,7 +1037,9 @@ static void handleGroqConfig() {
 static void handleGroqStatus() {
   JsonDocument doc;
   doc["ok"] = true;
-  doc["configured"] = groqApiKey.length() >= 20;
+  doc["configured"] = phoneAiEnabled || groqApiKey.length() >= 20;
+  doc["phoneAiEnabled"] = phoneAiEnabled;
+  doc["phoneAiBaseUrl"] = phoneAiBaseUrl;
   doc["chatModel"] = groqChatModel;
   doc["visionModel"] = groqVisionModel;
   doc["transcriptionModel"] = groqTranscriptionModel;
@@ -1312,6 +1350,8 @@ void setup() {
   WiFi.setAutoReconnect(true);
   settingsStore.begin("spisal-os", false);
   groqApiKey = settingsStore.getString("groq_key", "");
+  phoneAiEnabled = settingsStore.getBool("phone_ai_on", false);
+  phoneAiBaseUrl = settingsStore.getString("phone_ai_url", "http://192.168.4.2:8765/v1");
   groqChatModel = settingsStore.getString("groq_chat", "qwen/qwen3.8-27b");
   groqVisionModel = settingsStore.getString("groq_vision", "qwen/qwen3.8-27b");
   groqTranscriptionModel = settingsStore.getString("groq_audio", "whisper-large-v3-turbo");
