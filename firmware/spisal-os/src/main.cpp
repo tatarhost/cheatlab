@@ -11,6 +11,7 @@
 #include <esp_netif.h>
 #include <lwip/ip4_addr.h>
 #include <vector>
+#include <ArduinoJson.h>
 #include "webui.h"
 #include "spisal_qrcode.h"
 #include "os_version.h"
@@ -56,6 +57,14 @@ static int16_t micBlock[512];
 std::vector<int16_t> micPcm;
 bool micActive = false;
 bool micClipReady = false;
+bool micProcessing = false;
+String groqApiKey;
+String groqChatModel = "qwen/qwen3.8-27b";
+String groqVisionModel = "qwen/qwen3.8-27b";
+String groqTranscriptionModel = "whisper-large-v3-turbo";
+float groqTemperature = 0.6f;
+uint16_t groqMaxTokens = 1200;
+String lastTranscript;
 
 bool easterEggPrompt = false;
 bool easterEggUnlocked = false;
@@ -737,6 +746,308 @@ static std::vector<uint8_t> buildMicWav() {
   const uint8_t *raw = reinterpret_cast<const uint8_t *>(micPcm.data());
   wav.insert(wav.end(), raw, raw + dataBytes);
   return wav;
+}
+
+
+
+static String groqErrorMessage(const String &response, int statusCode) {
+  JsonDocument doc;
+  if (!deserializeJson(doc, response)) {
+    String message = doc["error"]["message"] | "";
+    if (message.length()) return message;
+  }
+  return "Groq HTTP " + String(statusCode);
+}
+
+static bool groqPost(const String &path, const String &contentType,
+                     const uint8_t *payload, size_t payloadSize,
+                     String &response, String &error) {
+  if (groqApiKey.length() < 20) { error = "Сначала сохрани Groq API key в настройках."; return false; }
+  if (WiFi.status() != WL_CONNECTED) { error = "Нет интернет-соединения. Подключи стик к раздаче телефона."; return false; }
+
+  CheatLabSecureClient secure;
+  HTTPClient http;
+  http.setConnectTimeout(12000);
+  http.setTimeout(30000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  const String url = "https://api.groq.com/openai/v1" + path;
+  if (!http.begin(secure, url)) { error = "Не удалось открыть HTTPS-соединение с Groq."; return false; }
+  http.addHeader("Authorization", "Bearer " + groqApiKey);
+  http.addHeader("Content-Type", contentType);
+  const int code = http.POST(const_cast<uint8_t *>(payload), payloadSize);
+  if (code > 0) response = http.getString();
+  http.end();
+  if (code < 200 || code >= 300) {
+    error = groqErrorMessage(response, code);
+    return false;
+  }
+  return true;
+}
+
+static bool groqTranscribe(const std::vector<uint8_t> &wav, String &transcript, String &error) {
+  if (wav.empty()) { error = "Аудиозапись пустая."; return false; }
+  const String boundary = "----SpisalOSGroqVoiceBoundary7f3a9c";
+  String body;
+  body.reserve(wav.size() + 700);
+  body += "--" + boundary + "\r\n";
+  body += "Content-Disposition: form-data; name=\"model\"\r\n\r\n";
+  body += groqTranscriptionModel + "\r\n";
+  body += "--" + boundary + "\r\n";
+  body += "Content-Disposition: form-data; name=\"language\"\r\n\r\nru\r\n";
+  body += "--" + boundary + "\r\n";
+  body += "Content-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n";
+  body += "--" + boundary + "\r\n";
+  body += "Content-Disposition: form-data; name=\"file\"; filename=\"spisal-voice.wav\"\r\n";
+  body += "Content-Type: audio/wav\r\n\r\n";
+  body.concat(reinterpret_cast<const char *>(wav.data()), (unsigned int)wav.size());
+  body += "\r\n--" + boundary + "--\r\n";
+
+  String response;
+  if (!groqPost("/audio/transcriptions", "multipart/form-data; boundary=" + boundary,
+                reinterpret_cast<const uint8_t *>(body.c_str()), body.length(), response, error)) return false;
+  JsonDocument doc;
+  if (deserializeJson(doc, response)) { error = "Groq Whisper вернул некорректный JSON."; return false; }
+  transcript = doc["text"] | "";
+  transcript.trim();
+  if (!transcript.length()) { error = "Groq не распознал речь."; return false; }
+  return true;
+}
+
+static bool groqChat(const String &message, const String &image,
+                     JsonArrayConst history, String &answer, String &error) {
+  if (!message.length() && !image.length()) { error = "Пустой запрос."; return false; }
+  JsonDocument request;
+  request["model"] = image.length() ? groqVisionModel : groqChatModel;
+  request["temperature"] = groqTemperature;
+  request["max_tokens"] = groqMaxTokens;
+  JsonArray messages = request["messages"].to<JsonArray>();
+  JsonObject systemMessage = messages.add<JsonObject>();
+  systemMessage["role"] = "system";
+  systemMessage["content"] = "Ты полезный русскоязычный ассистент Spisal OS. Отвечай ясно, безопасно и по делу.";
+  size_t added = 0;
+  for (JsonVariantConst item : history) {
+    if (added >= 8) break;
+    String role = item["role"] | "";
+    String content = item["content"] | "";
+    if ((role == "user" || role == "assistant") && content.length()) {
+      JsonObject entry = messages.add<JsonObject>();
+      entry["role"] = role;
+      entry["content"] = content;
+      ++added;
+    }
+  }
+  JsonObject userMessage = messages.add<JsonObject>();
+  userMessage["role"] = "user";
+  if (image.length()) {
+    JsonArray content = userMessage["content"].to<JsonArray>();
+    JsonObject textPart = content.add<JsonObject>();
+    textPart["type"] = "text";
+    textPart["text"] = message.length() ? message : "Опиши это изображение.";
+    JsonObject imagePart = content.add<JsonObject>();
+    imagePart["type"] = "image_url";
+    imagePart["image_url"]["url"] = image;
+  } else {
+    userMessage["content"] = message;
+  }
+
+  String payload;
+  payload.reserve(1200 + image.length());
+  serializeJson(request, payload);
+  String response;
+  if (!groqPost("/chat/completions", "application/json",
+                reinterpret_cast<const uint8_t *>(payload.c_str()), payload.length(), response, error)) return false;
+  JsonDocument result;
+  if (deserializeJson(result, response)) { error = "Groq вернул некорректный JSON."; return false; }
+  JsonVariantConst content = result["choices"][0]["message"]["content"];
+  if (content.is<const char *>()) {
+    answer = content.as<String>();
+  } else if (content.is<JsonArrayConst>()) {
+    for (JsonVariantConst part : content.as<JsonArrayConst>()) {
+      String text = part["text"] | "";
+      if (text.length()) { if (answer.length()) answer += "\n"; answer += text; }
+    }
+  }
+  answer.trim();
+  if (!answer.length()) { error = "Groq вернул пустой ответ."; return false; }
+  return true;
+}
+
+static bool processMicClip(String &transcript, String &answer, String &error) {
+  if (micProcessing) { error = "Запрос уже обрабатывается."; return false; }
+  if (!micClipReady || micPcm.empty()) { error = "Сначала запиши голос на микрофон M5StickS3."; return false; }
+  if (groqApiKey.length() < 20) { error = "Сначала добавь Groq API key в настройках."; return false; }
+  if (WiFi.status() != WL_CONNECTED) { error = "Подключи стик к интернету через раздачу телефона."; return false; }
+
+  micProcessing = true;
+  answerText = "GROQ WHISPER\nРаспознаю голос...";
+  currentPage = 0;
+  needsRedraw = true;
+  std::vector<uint8_t> wav = buildMicWav();
+  const bool sttOk = groqTranscribe(wav, transcript, error);
+  micClipReady = false;
+  micPcm.clear();
+  if (!sttOk) {
+    answerText = "ОШИБКА РАСПОЗНАВАНИЯ\n" + error;
+    needsRedraw = true;
+    micProcessing = false;
+    return false;
+  }
+
+  lastTranscript = transcript;
+  answerText = "РЕЧЬ РАСПОЗНАНА\n" + transcript + "\n\nSPISAL AI думает...";
+  needsRedraw = true;
+  const JsonArrayConst emptyHistory;
+  const bool chatOk = groqChat(transcript, "", emptyHistory, answer, error);
+  if (chatOk) {
+    answerText = "YOU:\n" + transcript + "\n\nSPISAL AI:\n" + answer;
+  } else {
+    answerText = "РЕЧЬ:\n" + transcript + "\n\nОШИБКА GROQ:\n" + error;
+  }
+  currentPage = 0;
+  needsRedraw = true;
+  micProcessing = false;
+  return chatOk;
+}
+
+static void handleGroqConfig() {
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain"))) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid_json\"}");
+    return;
+  }
+  String key = doc["api_key"] | "";
+  key.trim();
+  const bool clearKey = doc["clear_key"] | false;
+  if (key.length() && (key.length() < 20 || key.length() > 512)) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Проверь API-ключ Groq.\"}");
+    return;
+  }
+  if (clearKey) {
+    groqApiKey = "";
+    settingsStore.remove("groq_key");
+  } else if (key.length()) {
+    groqApiKey = key;
+    settingsStore.putString("groq_key", groqApiKey);
+  }
+
+  String chatModel = doc["chatModel"] | groqChatModel;
+  String visionModel = doc["visionModel"] | groqVisionModel;
+  String audioModel = doc["transcriptionModel"] | groqTranscriptionModel;
+  chatModel.trim(); visionModel.trim(); audioModel.trim();
+  if (chatModel.length() && chatModel.length() <= 160) { groqChatModel = chatModel; settingsStore.putString("groq_chat", groqChatModel); }
+  if (visionModel.length() && visionModel.length() <= 160) { groqVisionModel = visionModel; settingsStore.putString("groq_vision", groqVisionModel); }
+  if (audioModel.length() && audioModel.length() <= 160) { groqTranscriptionModel = audioModel; settingsStore.putString("groq_audio", groqTranscriptionModel); }
+  float temperature = doc["temperature"] | groqTemperature;
+  int maxTokens = doc["maxCompletionTokens"] | groqMaxTokens;
+  groqTemperature = constrain(temperature, 0.0f, 2.0f);
+  groqMaxTokens = constrain(maxTokens, 64, 8192);
+  settingsStore.putFloat("groq_temp", groqTemperature);
+  settingsStore.putUShort("groq_tokens", groqMaxTokens);
+  server.send(200, "application/json", "{\"ok\":true,\"saved\":true,\"stored_on_device\":true}");
+}
+
+static void handleGroqStatus() {
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["configured"] = groqApiKey.length() >= 20;
+  doc["chatModel"] = groqChatModel;
+  doc["visionModel"] = groqVisionModel;
+  doc["transcriptionModel"] = groqTranscriptionModel;
+  String out;
+  serializeJson(doc, out);
+  addCorsHeaders();
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleGroqTest() {
+  if (groqApiKey.length() < 20) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Сначала сохрани API key.\"}");
+    return;
+  }
+  CheatLabSecureClient secure;
+  HTTPClient http;
+  http.setConnectTimeout(12000);
+  http.setTimeout(18000);
+  if (!http.begin(secure, "https://api.groq.com/openai/v1/models")) {
+    server.send(502, "application/json", "{\"ok\":false,\"error\":\"Не удалось открыть Groq HTTPS.\"}");
+    return;
+  }
+  http.addHeader("Authorization", "Bearer " + groqApiKey);
+  const int code = http.GET();
+  String response = code > 0 ? http.getString() : "";
+  http.end();
+  if (code < 200 || code >= 300) {
+    server.send(502, "application/json", "{\"ok\":false,\"error\":\"" + jsonEscape(groqErrorMessage(response, code)) + "\"}");
+    return;
+  }
+  JsonDocument source;
+  JsonDocument result;
+  if (deserializeJson(source, response)) {
+    server.send(502, "application/json", "{\"ok\":false,\"error\":\"Некорректный ответ Groq.\"}");
+    return;
+  }
+  result["ok"] = true;
+  JsonArray models = result["models"].to<JsonArray>();
+  for (JsonVariantConst item : source["data"].as<JsonArrayConst>()) {
+    String id = item["id"] | "";
+    if (id.length()) models.add(id);
+  }
+  String out;
+  serializeJson(result, out);
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleAiChat() {
+  const String raw = server.arg("plain");
+  if (raw.length() > 350000) {
+    server.send(413, "application/json", "{\"ok\":false,\"error\":\"image_or_request_too_large\"}");
+    return;
+  }
+  JsonDocument input;
+  if (deserializeJson(input, raw)) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid_json\"}");
+    return;
+  }
+  String message = input["message"] | "";
+  String image = input["image"] | "";
+  if (message.length() > 3500 || image.length() > 300000) {
+    server.send(413, "application/json", "{\"ok\":false,\"error\":\"request_too_large\"}");
+    return;
+  }
+  String answer, error;
+  JsonArrayConst history = input["history"].as<JsonArrayConst>();
+  if (!groqChat(message, image, history, answer, error)) {
+    JsonDocument result;
+    result["ok"] = false;
+    result["error"] = error;
+    String out;
+    serializeJson(result, out);
+    server.send(502, "application/json; charset=utf-8", out);
+    return;
+  }
+  answerText = answer;
+  showWifiQr = false;
+  currentPage = 0;
+  needsRedraw = true;
+  JsonDocument result;
+  result["ok"] = true;
+  result["answer"] = answer;
+  String out;
+  serializeJson(result, out);
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleMicProcess() {
+  String transcript, answer, error;
+  const bool ok = processMicClip(transcript, answer, error);
+  JsonDocument result;
+  result["ok"] = ok;
+  result["transcript"] = transcript;
+  result["answer"] = answer;
+  if (!ok) result["error"] = error;
+  String out;
+  serializeJson(result, out);
+  server.send(ok ? 200 : 502, "application/json; charset=utf-8", out);
 }
 
 static void handleWifiConfig() {
