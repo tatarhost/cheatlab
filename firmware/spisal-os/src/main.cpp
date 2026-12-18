@@ -327,7 +327,7 @@ static void renderDisplay() {
 
   M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
   M5.Display.setCursor(7, M5.Display.height() - 15);
-  M5.Display.print("A: PREV   B: NEXT   HOLD B: WIFI QR");
+  M5.Display.print("HOLD A: MIC   B: PROCESS / NEXT");
   needsRedraw = false;
 }
 
