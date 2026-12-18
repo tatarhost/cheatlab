@@ -62,6 +62,7 @@ String groqApiKey;
 String groqChatModel = "qwen/qwen3.8-27b";
 String groqVisionModel = "qwen/qwen3.8-27b";
 String groqTranscriptionModel = "whisper-large-v3-turbo";
+String groqReasoningEffort;
 float groqTemperature = 0.6f;
 uint16_t groqMaxTokens = 1200;
 String lastTranscript;
@@ -820,6 +821,7 @@ static bool groqChat(const String &message, const String &image,
   request["model"] = image.length() ? groqVisionModel : groqChatModel;
   request["temperature"] = groqTemperature;
   request["max_tokens"] = groqMaxTokens;
+  if (groqReasoningEffort.length()) request["reasoning_effort"] = groqReasoningEffort;
   JsonArray messages = request["messages"].to<JsonArray>();
   JsonObject systemMessage = messages.add<JsonObject>();
   systemMessage["role"] = "system";
@@ -896,7 +898,8 @@ static bool processMicClip(String &transcript, String &answer, String &error) {
   lastTranscript = transcript;
   answerText = "РЕЧЬ РАСПОЗНАНА\n" + transcript + "\n\nSPISAL AI думает...";
   needsRedraw = true;
-  const JsonArrayConst emptyHistory;
+  JsonDocument emptyHistoryDoc;
+  JsonArrayConst emptyHistory = emptyHistoryDoc.to<JsonArray>();
   const bool chatOk = groqChat(transcript, "", emptyHistory, answer, error);
   if (chatOk) {
     answerText = "YOU:\n" + transcript + "\n\nSPISAL AI:\n" + answer;
@@ -937,6 +940,9 @@ static void handleGroqConfig() {
   if (chatModel.length() && chatModel.length() <= 160) { groqChatModel = chatModel; settingsStore.putString("groq_chat", groqChatModel); }
   if (visionModel.length() && visionModel.length() <= 160) { groqVisionModel = visionModel; settingsStore.putString("groq_vision", groqVisionModel); }
   if (audioModel.length() && audioModel.length() <= 160) { groqTranscriptionModel = audioModel; settingsStore.putString("groq_audio", groqTranscriptionModel); }
+  groqReasoningEffort = doc["reasoningEffort"] | groqReasoningEffort;
+  if (groqReasoningEffort.length() > 16) groqReasoningEffort = "";
+  settingsStore.putString("groq_reasoning", groqReasoningEffort);
   float temperature = doc["temperature"] | groqTemperature;
   int maxTokens = doc["maxCompletionTokens"] | groqMaxTokens;
   groqTemperature = constrain(temperature, 0.0f, 2.0f);
@@ -953,6 +959,7 @@ static void handleGroqStatus() {
   doc["chatModel"] = groqChatModel;
   doc["visionModel"] = groqVisionModel;
   doc["transcriptionModel"] = groqTranscriptionModel;
+  doc["reasoningEffort"] = groqReasoningEffort;
   String out;
   serializeJson(doc, out);
   addCorsHeaders();
@@ -1263,6 +1270,7 @@ void setup() {
   groqChatModel = settingsStore.getString("groq_chat", "qwen/qwen3.8-27b");
   groqVisionModel = settingsStore.getString("groq_vision", "qwen/qwen3.8-27b");
   groqTranscriptionModel = settingsStore.getString("groq_audio", "whisper-large-v3-turbo");
+  groqReasoningEffort = settingsStore.getString("groq_reasoning", "");
   groqTemperature = settingsStore.getFloat("groq_temp", 0.6f);
   groqMaxTokens = settingsStore.getUShort("groq_tokens", 1200);
   loadWifiProfiles();
