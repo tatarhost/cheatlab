@@ -755,9 +755,24 @@ static String groqErrorMessage(const String &response, int statusCode) {
   JsonDocument doc;
   if (!deserializeJson(doc, response)) {
     String message = doc["error"]["message"] | "";
-    if (message.length()) return message;
+    if (!message.length()) message = doc["message"] | "";
+    String type = doc["error"]["type"] | "";
+    String code = doc["error"]["code"] | "";
+    if (message.length()) {
+      if (type.length()) message += " [" + type + "]";
+      if (code.length()) message += " [" + code + "]";
+      return "Groq HTTP " + String(statusCode) + ": " + message;
+    }
   }
-  return "Groq HTTP " + String(statusCode);
+  String raw = response;
+  raw.trim();
+  if (raw.length() > 260) raw = raw.substring(0, 260) + "...";
+  if (statusCode <= 0) {
+    return "Не удалось установить HTTPS-соединение с Groq: " +
+      String(HTTPClient::errorToString(statusCode));
+  }
+  return "Groq HTTP " + String(statusCode) +
+    (raw.length() ? ": " + raw : ": пустой ответ сервера");
 }
 
 static bool groqPost(const String &path, const String &contentType,
@@ -820,7 +835,7 @@ static bool groqChat(const String &message, const String &image,
   JsonDocument request;
   request["model"] = image.length() ? groqVisionModel : groqChatModel;
   request["temperature"] = groqTemperature;
-  request["max_tokens"] = groqMaxTokens;
+  request["max_completion_tokens"] = groqMaxTokens;
   if (groqReasoningEffort.length()) request["reasoning_effort"] = groqReasoningEffort;
   JsonArray messages = request["messages"].to<JsonArray>();
   JsonObject systemMessage = messages.add<JsonObject>();
