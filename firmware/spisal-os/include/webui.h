@@ -41,13 +41,17 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 <body>
 <main>
 <header>
-  <div><div class="brand">SPISAL OS</div><div class="sub">M5STICKS3 · GROQ AI TERMINAL</div></div>
+  <div><div class="brand">SPISAL OS</div><div class="sub">M5STICKS3 · PHONE LOCAL AI</div></div>
   <div class="status" id="status">CONNECTING…</div>
 </header>
 
 <section class="card">
   <h2>ПОДКЛЮЧЕНИЕ GROQ API</h2>
-  <p class="hint">Вставь Groq API-ключ. Он передаётся по локальной Wi-Fi сети и сохраняется в памяти M5StickS3. Сам стик напрямую подключается к Groq по проверенному HTTPS.</p>
+  <p class="hint">Можно использовать локальную модель на Android через Termux — тогда Groq API-ключ не нужен. Для облачного режима оставь переключатель выключенным.</p>
+  <label><input id="phoneAiEnabled" type="checkbox" style="width:auto;margin-right:8px">ОБРАБАТЫВАТЬ AI НА ТЕЛЕФОНЕ (TERMUX)</label>
+  <label for="phoneAiBaseUrl">Локальный AI URL</label>
+  <input id="phoneAiBaseUrl" type="url" autocomplete="off" spellcheck="false" value="http://192.168.4.2:8765/v1">
+  <p class="hint">В Termux запусти termux-ai-gateway/start.sh и вставь сюда Phone LAN URL из вывода. Пример: http://192.168.4.2:8765/v1</p>
   <label for="groqKey">Groq API-ключ</label>
   <input id="groqKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="gsk_…">
   <details id="groqOptions" open>
@@ -179,6 +183,8 @@ let history=[];
 let lastCloudCheck=0;
 const DEFAULT_GROQ_CONFIG={
   baseUrl:'https://api.groq.com/openai/v1',
+  phoneAiEnabled:false,
+  phoneAiBaseUrl:'http://192.168.4.2:8765/v1',
   chatModel:'qwen/qwen3.8-27b',
   visionModel:'qwen/qwen3.8-27b',
   transcriptionModel:'whisper-large-v3-turbo',
@@ -198,6 +204,8 @@ function toast(message){$('toast').textContent=message;}
 function readGroqConfig(){
   return {
     baseUrl:$('groqBaseUrl').value.trim()||DEFAULT_GROQ_CONFIG.baseUrl,
+    phoneAiEnabled:$('phoneAiEnabled').checked,
+    phoneAiBaseUrl:$('phoneAiBaseUrl').value.trim()||DEFAULT_GROQ_CONFIG.phoneAiBaseUrl,
     chatModel:$('groqChatModel').value.trim()||DEFAULT_GROQ_CONFIG.chatModel,
     visionModel:$('groqVisionModel').value.trim()||DEFAULT_GROQ_CONFIG.visionModel,
     transcriptionModel:$('groqAudioModel').value.trim()||DEFAULT_GROQ_CONFIG.transcriptionModel,
@@ -208,6 +216,8 @@ function readGroqConfig(){
 }
 function applyGroqConfig(config){
   $('groqBaseUrl').value=config.baseUrl;
+  $('phoneAiEnabled').checked=!!config.phoneAiEnabled;
+  $('phoneAiBaseUrl').value=config.phoneAiBaseUrl||DEFAULT_GROQ_CONFIG.phoneAiBaseUrl;
   $('groqChatModel').value=config.chatModel;
   $('groqVisionModel').value=config.visionModel;
   $('groqAudioModel').value=config.transcriptionModel;
@@ -245,27 +255,28 @@ $('groqKey').value='';
 $('saveGroq').addEventListener('click',async()=>{
   const key=$('groqKey').value.trim();
   const config=readGroqConfig();
-  if(key.length&&key.length<20){toast('Проверь Groq API-ключ.');return;}
+  if(!config.phoneAiEnabled&&key.length&&key.length<20){toast('Проверь Groq API-ключ.');return;}
+  if(config.phoneAiEnabled&&config.phoneAiBaseUrl.indexOf('http://')!==0){toast('Локальный URL должен начинаться с http://');return;}
   const button=$('saveGroq');button.disabled=true;
   $('groqState').textContent='SAVING TO STICK…';
   try{
-    const payload={api_key:key,chatModel:config.chatModel,visionModel:config.visionModel,transcriptionModel:config.transcriptionModel,reasoningEffort:config.reasoningEffort,temperature:config.temperature,maxCompletionTokens:config.maxCompletionTokens};
+    const payload={api_key:key,phoneAiEnabled:config.phoneAiEnabled,phoneAiBaseUrl:config.phoneAiBaseUrl,chatModel:config.chatModel,visionModel:config.visionModel,transcriptionModel:config.transcriptionModel,reasoningEffort:config.reasoningEffort,temperature:config.temperature,maxCompletionTokens:config.maxCompletionTokens};
     await localPost('/api/groq/config',JSON.stringify(payload),'application/json');
     groqApiKey='';
     $('groqKey').value='';
     persistGroqConfig(config);
     const data=await verifyGroqKey();
-    $('groqState').textContent='CONNECTED · '+data.models.length+' MODELS';
-    $('cloudState').textContent='GROQ ONLINE · DEVICE';
+    $('groqState').textContent=(config.phoneAiEnabled?'PHONE AI':'CONNECTED')+' · '+data.models.length+' MODELS';
+    $('cloudState').textContent=config.phoneAiEnabled?'PHONE AI ONLINE':'GROQ ONLINE · DEVICE';
     $('cloudState').style.color='var(--accent)';
     const chosen=[config.chatModel,config.visionModel,config.transcriptionModel];
     const missing=chosen.filter(model=>!data.models.includes(model));
     const note=missing.length?' Не найдена модель: '+missing.join(', ')+'. Проверь ID модели.':' Модели доступны.';
-    toast('Ключ сохранён в памяти M5StickS3. Браузер ключ не хранит.'+note);
+    toast(config.phoneAiEnabled?'Телефонный AI подключён. Запросы чата идут в Termux, API-ключ не нужен.'+note:'Ключ сохранён в памяти M5StickS3. Браузер ключ не хранит.'+note);
     lastCloudCheck=Date.now();
   }catch(error){
     $('groqState').textContent='CONNECTION ERROR';
-    $('cloudState').textContent='GROQ ERROR';
+    $('cloudState').textContent=config.phoneAiEnabled?'PHONE AI ERROR':'GROQ ERROR';
     $('cloudState').style.color='#ff7777';
     toast(error.message);
   }finally{button.disabled=false;}
