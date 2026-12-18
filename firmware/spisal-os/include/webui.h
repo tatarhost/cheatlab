@@ -282,8 +282,25 @@ $('clearGroq').addEventListener('click',async()=>{
 });
 function escText(value){return String(value||'').trim();}
 async function localPost(path,body,contentType){
-  const response=await fetch(path,{method:'POST',headers:contentType?{'Content-Type':contentType}:{},body:body});
-  if(!response.ok)throw new Error('ESP HTTP '+response.status);
+  let response;
+  try{
+    response=await fetch(path,{method:'POST',headers:contentType?{'Content-Type':contentType}:{},body:body,cache:'no-store'});
+  }catch(error){
+    const reason=String(error&&error.message||'');
+    throw new Error(/failed to fetch|networkerror|load failed/i.test(reason)
+      ? 'Нет связи со стиком. Проверь, что телефон подключён к Wi-Fi SPISAL-OS и открыта http://192.168.4.1.'
+      : (reason||'Ошибка локального подключения.'));
+  }
+  if(!response.ok){
+    const raw=await response.text().catch(()=>'');
+    let message=raw;
+    try{
+      const data=raw?JSON.parse(raw):{};
+      message=data.error||data.message||data.detail||raw;
+    }catch(_){}
+    message=String(message||('HTTP '+response.status)).slice(0,700);
+    throw new Error('HTTP '+response.status+': '+message);
+  }
   return response;
 }
 async function sendToStick(text){
