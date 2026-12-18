@@ -120,6 +120,15 @@ export async function viewFlasher({ $view, h, icon }) {
   firmwareDownload.setAttribute('download', 'spisal-os.bin');
   firmwareCard.append(firmwareDownload);
 
+  const singleBinNote = node('p', 'sp-flash-muted',
+    'M5StickS3-OS — отдельная сборка из M5StickS3-OS.zip. Один полный BIN для записи с адреса 0x000000; файл публикуется автоматически после успешной сборки сайта.');
+  const singleBinDownload = node('a', 'btn btn-ghost', 'Скачать M5StickS3-OS.bin');
+  singleBinDownload.href = 'firmware/m5sticks3-os/M5StickS3-OS.bin';
+  singleBinDownload.setAttribute('download', 'M5StickS3-OS.bin');
+  singleBinDownload.target = '_blank';
+  singleBinDownload.rel = 'noopener';
+  firmwareCard.append(singleBinNote, singleBinDownload);
+
   const eraseLabel = node('label', 'sp-flash-erase');
   const eraseCheckbox = document.createElement('input');
   eraseCheckbox.type = 'checkbox';
