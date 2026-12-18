@@ -83,19 +83,46 @@ jobs:
           test -n "$BOOT_APP0"
           cp "$BOOT_APP0" "$DIST/boot_app0.bin"
 
+          APP_OFFSET="$(python - "$SOURCE_DIR/firmware/partitions.csv" <<'PY'
+          import csv, pathlib, sys
+          previous_end = 0
+          first_app = None
+          for raw in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              fields = next(csv.reader([raw], skipinitialspace=True))
+              fields += [""] * (6 - len(fields))
+              name, kind, subtype, offset, size, flags = [x.strip() for x in fields[:6]]
+              try:
+                  size_value = int(size, 0)
+              except ValueError:
+                  continue
+              alignment = 0x10000 if kind == "app" else 0x1000
+              offset_value = int(offset, 0) if offset else (previous_end + alignment - 1) & ~(alignment - 1)
+              if kind == "app" and first_app is None:
+                  first_app = offset_value
+              previous_end = max(previous_end, offset_value + size_value)
+          if first_app is None:
+              raise SystemExit("No application partition found")
+          print(hex(first_app))
+          PY
+          )"
+          echo "Application partition offset: $APP_OFFSET"
           python -m esptool --chip esp32s3 merge_bin \
             -o "$DIST/M5StickS3-OS-factory.bin" \
             --flash_mode dio --flash_size 8MB \
             0x0 "$DIST/bootloader.bin" \
             0x8000 "$DIST/partitions.bin" \
             0xE000 "$DIST/boot_app0.bin" \
-            0x10000 "$DIST/firmware.bin"
+            "$APP_OFFSET" "$DIST/firmware.bin"
 
           cp "$DIST/firmware.bin" "$DIST/M5StickS3-OS-app.bin"
-          python - "$DIST" "$SOURCE_DIR/firmware/partitions.csv" <<'PY'
+          python - "$DIST" "$SOURCE_DIR/firmware/partitions.csv" "$APP_OFFSET" <<'PY'
           import hashlib, json, pathlib, sys
           out = pathlib.Path(sys.argv[1])
           partition_file = pathlib.Path(sys.argv[2])
+          app_offset = sys.argv[3]
           files = ["bootloader.bin", "partitions.bin", "boot_app0.bin",
                    "firmware.bin", "M5StickS3-OS-factory.bin",
                    "M5StickS3-OS-app.bin"]
@@ -106,7 +133,7 @@ jobs:
               "flash_size": "8MB",
               "flash_mode": "dio",
               "factory_flash_offset": "0x0",
-              "application_flash_offset": "0x10000",
+              "application_flash_offset": app_offset,
               "partition_table": partition_file.read_text(encoding="utf-8"),
               "files": {}
           }
