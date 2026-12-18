@@ -1,6 +1,9 @@
 from pathlib import Path
+import sys
 
-source = Path(__file__).resolve().parents[1] / "firmware" / "src" / "display" / "display_mgr.cpp"
+if len(sys.argv) != 2:
+    raise SystemExit("Usage: apply_fixes.py <extracted-source-root>")
+source = Path(sys.argv[1]) / "firmware" / "src" / "display" / "display_mgr.cpp"
 text = source.read_text(encoding="utf-8")
 
 old_target = """    M5GFX& target() {
