@@ -1,4 +1,5 @@
 name: Build M5StickS3-OS firmware
+# CI applies compatibility fixes before compiling the archived firmware source.
 
 on:
   push:
