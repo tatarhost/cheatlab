@@ -1051,19 +1051,21 @@ static void handleGroqStatus() {
 }
 
 static void handleGroqTest() {
-  if (groqApiKey.length() < 20) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Сначала сохрани API key.\"}");
-    return;
-  }
-  CheatLabSecureClient secure;
   HTTPClient http;
-  http.setConnectTimeout(12000);
-  http.setTimeout(18000);
-  if (!http.begin(secure, "https://api.groq.com/openai/v1/models")) {
-    server.send(502, "application/json", "{\"ok\":false,\"error\":\"Не удалось открыть Groq HTTPS.\"}");
+  WiFiClient plain;
+  CheatLabSecureClient secure;
+  http.setConnectTimeout(10000);
+  http.setTimeout(20000);
+  bool opened = false;
+  if (phoneAiEnabled) opened = http.begin(plain, phoneAiBaseUrl + "/models");
+  else if (groqApiKey.length() >= 20 && WiFi.status() == WL_CONNECTED) {
+    opened = http.begin(secure, "https://api.groq.com/openai/v1/models");
+    if (opened) http.addHeader("Authorization", "Bearer " + groqApiKey);
+  }
+  if (!opened) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Проверь адрес локального AI или сохрани Groq API key.\"}");
     return;
   }
-  http.addHeader("Authorization", "Bearer " + groqApiKey);
   const int code = http.GET();
   String response = code > 0 ? http.getString() : "";
   http.end();
@@ -1074,7 +1076,7 @@ static void handleGroqTest() {
   JsonDocument source;
   JsonDocument result;
   if (deserializeJson(source, response)) {
-    server.send(502, "application/json", "{\"ok\":false,\"error\":\"Некорректный ответ Groq.\"}");
+    server.send(502, "application/json", "{\"ok\":false,\"error\":\"Некорректный JSON от AI-сервера.\"}");
     return;
   }
   result["ok"] = true;
