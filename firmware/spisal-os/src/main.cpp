@@ -1383,11 +1383,7 @@ void loop() {
   if (aPressed && !bPressed) {
     if (!buttonAHoldStarted) buttonAHoldStarted = millis();
     if (!buttonALongHandled && millis() - buttonAHoldStarted >= 1200) {
-      if (!easterEggPrompt) {
-        answerText = "VOICE INPUT\nUse the phone microphone\nin the Spisal web panel.";
-        currentPage = 0;
-        needsRedraw = true;
-      }
+      if (!easterEggPrompt) toggleMicCapture();
       buttonALongHandled = true;
     }
   } else if (!aPressed && buttonAHoldStarted) {
