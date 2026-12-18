@@ -1,0 +1,36 @@
+{
+  "product": "M5StickS3",
+  "chip": "ESP32-S3",
+  "version": "3.1.0",
+  "build": "latest",
+  "format": "split-bin",
+  "flashMode": "dio",
+  "flashFreq": "40m",
+  "flashSize": "8MB",
+  "files": [
+    {
+      "file": "bootloader.bin",
+      "url": "https://github.com/tatarhost/blabla/releases/latest/download/bootloader.bin",
+      "address": 0
+    },
+    {
+      "file": "partitions.bin",
+      "url": "https://github.com/tatarhost/blabla/releases/latest/download/partitions.bin",
+      "address": 32768
+    },
+    {
+      "file": "boot_app0.bin",
+      "url": "https://github.com/tatarhost/blabla/releases/latest/download/boot_app0.bin",
+      "address": 57344
+    },
+    {
+      "file": "firmware.bin",
+      "url": "https://github.com/tatarhost/blabla/releases/latest/download/firmware.bin",
+      "address": 65536
+    }
+  ],
+  "fullImage": {
+    "file": "spisal-os-ai-3.1.bin",
+    "url": "https://github.com/tatarhost/blabla/releases/latest/download/spisal-os-ai-3.1.bin"
+  }
+}
