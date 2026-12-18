@@ -44,6 +44,15 @@ jobs:
       - name: Install PlatformIO and esptool
         run: python -m pip install --upgrade platformio esptool
 
+      - name: Inspect display manager source
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "--- display_mgr.cpp ---"
+          sed -n "1,260p" "$SOURCE_DIR/firmware/src/display/display_mgr.cpp"
+          echo "--- platformio.ini ---"
+          cat "$SOURCE_DIR/firmware/platformio.ini"
+
       - name: Compile ESP32-S3 firmware
         shell: bash
         run: |
