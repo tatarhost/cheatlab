@@ -1154,7 +1154,9 @@ static void handleStatus() {
   json += ",\"mouseEnabled\":" + String(mouseMode ? "true" : "false");
   json += ",\"micActive\":" + String(micActive ? "true" : "false");
   json += ",\"micReady\":" + String(micClipReady ? "true" : "false");
-  json += ",\"micSamples\":" + String(micPcm.size()) + "}";
+  json += ",\"micSamples\":" + String(micPcm.size());
+  json += ",\"micProcessing\":" + String(micProcessing ? "true" : "false");
+  json += ",\"groqConfigured\":" + String(groqApiKey.length() >= 20 ? "true" : "false") + "}";
   server.send(200, "application/json; charset=utf-8", json);
 }
 
@@ -1211,14 +1213,13 @@ void setup() {
   // intentionally skipped so a fault in audio/IMU setup cannot block boot.
   auto cfg = M5.config();
   cfg.fallback_board = m5::board_t::board_M5StickS3;
-  // Voice input comes from the phone browser. Keep the ESP microphone and
-  // speaker disabled so the stick stays a quiet display terminal.
-  cfg.internal_mic = false;
+  // The M5StickS3 MEMS microphone is enabled for native voice capture.
+  cfg.internal_mic = true;
   cfg.internal_spk = false;
   cfg.internal_imu = false;
   cfg.internal_rtc = false;
   M5.begin(cfg);
-  Serial.println("[SPISAL] phone microphone mode; on-device audio disabled");
+  Serial.println("[SPISAL] native M5StickS3 microphone enabled; Groq AI runs from device");
 
   M5.Display.setRotation(1);
   M5.Display.setBrightness(220);
@@ -1258,6 +1259,12 @@ void setup() {
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   settingsStore.begin("spisal-os", false);
+  groqApiKey = settingsStore.getString("groq_key", "");
+  groqChatModel = settingsStore.getString("groq_chat", "qwen/qwen3.8-27b");
+  groqVisionModel = settingsStore.getString("groq_vision", "qwen/qwen3.8-27b");
+  groqTranscriptionModel = settingsStore.getString("groq_audio", "whisper-large-v3-turbo");
+  groqTemperature = settingsStore.getFloat("groq_temp", 0.6f);
+  groqMaxTokens = settingsStore.getUShort("groq_tokens", 1200);
   loadWifiProfiles();
   bootStep("STARTING WI-FI", "Preparing access point", 38);
 
@@ -1299,6 +1306,11 @@ void setup() {
   server.on("/api/mouse/state", HTTP_GET, handleMouseState);
   server.on("/api/mic/toggle", HTTP_POST, handleMicToggle);
   server.on("/api/mic/clip", HTTP_GET, handleMicClip);
+  server.on("/api/mic/process", HTTP_POST, handleMicProcess);
+  server.on("/api/groq/config", HTTP_POST, handleGroqConfig);
+  server.on("/api/groq/status", HTTP_GET, handleGroqStatus);
+  server.on("/api/groq/test", HTTP_POST, handleGroqTest);
+  server.on("/api/ai/chat", HTTP_POST, handleAiChat);
   server.on("/api/text", HTTP_POST, handleText);
   server.on("/api/clear", HTTP_POST, handleClear);
   server.on("/api/text", HTTP_OPTIONS, handleOptions);
@@ -1357,6 +1369,7 @@ void loop() {
   }
 
   if (serverReady) server.handleClient();
+  captureMicBlock();
 
   if (mouseMode) {
     // The front blue Button A is the left mouse button; Button B is right.
@@ -1426,6 +1439,9 @@ void loop() {
         easterEggPrompt = false;
         answerText = "Easter egg cancelled.";
         needsRedraw = true;
+      } else if (micClipReady && !micProcessing) {
+        String transcript, answer, error;
+        processMicClip(transcript, answer, error);
       } else if (!showWifiQr && !easterEggUnlocked && currentPage + 1 < pageCount()) {
         currentPage++;
         needsRedraw = true;
