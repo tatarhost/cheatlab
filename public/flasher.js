@@ -123,7 +123,7 @@ export async function viewFlasher({ $view, h, icon }) {
   const eraseLabel = node('label', 'sp-flash-erase');
   const eraseCheckbox = document.createElement('input');
   eraseCheckbox.type = 'checkbox';
-  eraseCheckbox.checked = true;
+  eraseCheckbox.checked = false;
   const eraseText = node('span', '', 'Полностью очистить Flash перед прошивкой');
   eraseLabel.append(eraseCheckbox, eraseText);
   firmwareCard.append(eraseLabel);
@@ -479,7 +479,7 @@ export async function viewFlasher({ $view, h, icon }) {
       for (let i = 0; i < expectedParts.length; i++) {
         const actual = data.files[i];
         const expected = expectedParts[i];
-        if (actual.file !== expected.file || Number(actual.address) !== expected.address || !Number(actual.size)) {
+        if (actual.file !== expected.file || Number(actual.address) !== expected.address || (actual.size !== undefined && (!Number.isFinite(Number(actual.size)) || Number(actual.size) <= 0))) {
           throw new Error('Неверный образ или адрес записи: ожидался ' + expected.file + ' по ' + prettyAddress(expected.address) + '.');
         }
       }
@@ -496,7 +496,7 @@ export async function viewFlasher({ $view, h, icon }) {
       eraseText.textContent = 'Полностью очистить Flash перед прошивкой (рекомендуется для ' + currentVersion + ')';
       eraseHint.textContent = 'Для перехода на ' + currentVersion + ' очистка удалит старые разделы, данные загрузки и сохранённые настройки устройства.';
       renderParts();
-      firmwareDownload.href = new URL(data.fullImage.file, new URL(selectedManifestPath, document.baseURI)).href;
+      firmwareDownload.href = data.fullImage.url ? new URL(data.fullImage.url).href : new URL(data.fullImage.file, new URL(selectedManifestPath, document.baseURI)).href;
       firmwareDownload.download = data.fullImage.file;
       firmwareDownload.hidden = false;
       if (!silent || (previousBuild && previousBuild !== data.build)) {
@@ -656,7 +656,7 @@ export async function viewFlasher({ $view, h, icon }) {
       base.pathname = base.pathname.slice(0, base.pathname.lastIndexOf('/') + 1);
       const prepared = [];
       for (const part of manifest.files) {
-        const fileUrl = new URL(part.file, base);
+        const fileUrl = new URL(part.url || part.file, base);
         const response = await fetch(fileUrl, { cache: 'no-store' });
         if (!response.ok) throw new Error('Не удалось загрузить полный BIN ' + part.file + ' (HTTP ' + response.status + ').');
         const data = new Uint8Array(await response.arrayBuffer());
