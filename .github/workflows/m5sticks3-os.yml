@@ -6,6 +6,7 @@ on:
     paths:
       - "M5StickS3-OS.zip"
       - ".github/workflows/m5sticks3-os.yml"
+      - "M5StickS3-OS-fixes/**"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +44,13 @@ jobs:
 
       - name: Install PlatformIO and esptool
         run: python -m pip install --upgrade platformio esptool
+
+      - name: Apply source compatibility fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python M5StickS3-OS-fixes/apply_fixes.py "$SOURCE_DIR"
+          grep -n -A4 -B2 "M5Canvas is not derived" "$SOURCE_DIR/firmware/src/display/display_mgr.cpp"
 
       - name: Inspect display manager source
         shell: bash
