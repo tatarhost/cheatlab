@@ -1,0 +1,122 @@
+name: Build M5StickS3-OS firmware
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "M5StickS3-OS.zip"
+      - ".github/workflows/m5sticks3-os.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m5sticks3-os-firmware
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify and extract source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s M5StickS3-OS.zip
+          mkdir -p "$RUNNER_TEMP/m5stick-source"
+          unzip -t M5StickS3-OS.zip
+          unzip -q M5StickS3-OS.zip -d "$RUNNER_TEMP/m5stick-source"
+          test -s "$RUNNER_TEMP/m5stick-source/firmware/platformio.ini"
+          test -s "$RUNNER_TEMP/m5stick-source/firmware/src/main.cpp"
+          echo "SOURCE_DIR=$RUNNER_TEMP/m5stick-source" >> "$GITHUB_ENV"
+          sha256sum M5StickS3-OS.zip
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO and esptool
+        run: python -m pip install --upgrade platformio esptool
+
+      - name: Compile ESP32-S3 firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          pio run -d "$SOURCE_DIR/firmware" -e m5stack-sticks3
+
+      - name: Package verified factory and application images
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD="$SOURCE_DIR/firmware/.pio/build/m5stack-sticks3"
+          DIST="$RUNNER_TEMP/m5sticks3-dist"
+          mkdir -p "$DIST"
+          for file in bootloader.bin partitions.bin firmware.bin; do
+            test -s "$BUILD/$file"
+            cp "$BUILD/$file" "$DIST/$file"
+          done
+          BOOT_APP0="$(find "$HOME/.platformio/packages" -type f -name boot_app0.bin -print -quit)"
+          test -n "$BOOT_APP0"
+          cp "$BOOT_APP0" "$DIST/boot_app0.bin"
+
+          python -m esptool --chip esp32s3 merge_bin \
+            -o "$DIST/M5StickS3-OS-factory.bin" \
+            --flash_mode dio --flash_size 8MB \
+            0x0 "$DIST/bootloader.bin" \
+            0x8000 "$DIST/partitions.bin" \
+            0xE000 "$DIST/boot_app0.bin" \
+            0x10000 "$DIST/firmware.bin"
+
+          cp "$DIST/firmware.bin" "$DIST/M5StickS3-OS-app.bin"
+          python - "$DIST" "$SOURCE_DIR/firmware/partitions.csv" <<'PY'
+          import hashlib, json, pathlib, sys
+          out = pathlib.Path(sys.argv[1])
+          partition_file = pathlib.Path(sys.argv[2])
+          files = ["bootloader.bin", "partitions.bin", "boot_app0.bin",
+                   "firmware.bin", "M5StickS3-OS-factory.bin",
+                   "M5StickS3-OS-app.bin"]
+          manifest = {
+              "device": "M5StickS3",
+              "chip": "ESP32-S3",
+              "source": "M5StickS3-OS.zip",
+              "flash_size": "8MB",
+              "flash_mode": "dio",
+              "factory_flash_offset": "0x0",
+              "application_flash_offset": "0x10000",
+              "partition_table": partition_file.read_text(encoding="utf-8"),
+              "files": {}
+          }
+          for name in files:
+              p = out / name
+              data = p.read_bytes()
+              if not data:
+                  raise SystemExit(f"Empty build output: {name}")
+              manifest["files"][name] = {
+                  "size": len(data),
+                  "sha256": hashlib.sha256(data).hexdigest()
+              }
+          boot = (out / "bootloader.bin").read_bytes()
+          if boot[0] != 0xE9:
+              raise SystemExit("Bootloader image has invalid ESP image magic")
+          (out / "manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          (out / "SHA256SUMS.txt").write_text(
+              "".join(f"{manifest['files'][n]['sha256']}  {n}\n" for n in files),
+              encoding="utf-8")
+          print("Factory image:", manifest["files"]["M5StickS3-OS-factory.bin"]["size"], "bytes")
+          PY
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: M5StickS3-OS-firmware
+          path: |
+            ${{ runner.temp }}/m5sticks3-dist/*
+          if-no-files-found: error
+          retention-days: 30
