@@ -226,6 +226,82 @@ jobs:
           print(ota_manifest)
           PY
 
+      # Build the archived M5StickS3-OS source and publish one factory image.
+      - name: Build single-file M5StickS3-OS firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade esptool
+          SOURCE_DIR="$RUNNER_TEMP/m5sticks3-os-source"
+          OUTPUT_DIR="public/firmware/m5sticks3-os"
+          mkdir -p "$SOURCE_DIR" "$OUTPUT_DIR"
+          test -s M5StickS3-OS.zip
+          unzip -t M5StickS3-OS.zip
+          unzip -q M5StickS3-OS.zip -d "$SOURCE_DIR"
+          python M5StickS3-OS-fixes/apply_fixes.py "$SOURCE_DIR"
+          pio run -d "$SOURCE_DIR/firmware" -e m5stack-sticks3
+          BUILD_DIR="$SOURCE_DIR/firmware/.pio/build/m5stack-sticks3"
+          for file in bootloader.bin partitions.bin firmware.bin; do
+            test -s "$BUILD_DIR/$file"
+          done
+          BOOT_APP0="$(find "$HOME/.platformio/packages" -type f -name boot_app0.bin -print -quit)"
+          test -n "$BOOT_APP0"
+          APP_OFFSET="$(python - "$SOURCE_DIR/firmware/partitions.csv" <<'PY'
+          import csv, pathlib, sys
+          previous_end = 0
+          first_app = None
+          for raw in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              fields = next(csv.reader([raw], skipinitialspace=True))
+              fields += [""] * (6 - len(fields))
+              name, kind, subtype, offset, size, flags = [x.strip() for x in fields[:6]]
+              try:
+                  size_value = int(size, 0)
+              except ValueError:
+                  continue
+              alignment = 0x10000 if kind == "app" else 0x1000
+              offset_value = int(offset, 0) if offset else (previous_end + alignment - 1) & ~(alignment - 1)
+              if kind == "app" and first_app is None:
+                  first_app = offset_value
+              previous_end = max(previous_end, offset_value + size_value)
+          if first_app is None:
+              raise SystemExit("No application partition found")
+          print(hex(first_app))
+          PY
+          )"
+          python -m esptool --chip esp32s3 merge_bin \
+            -o "$OUTPUT_DIR/M5StickS3-OS.bin" \
+            --flash_mode dio --flash_size 8MB \
+            0x0 "$BUILD_DIR/bootloader.bin" \
+            0x8000 "$BUILD_DIR/partitions.bin" \
+            0xE000 "$BOOT_APP0" \
+            "$APP_OFFSET" "$BUILD_DIR/firmware.bin"
+          python - "$OUTPUT_DIR/M5StickS3-OS.bin" "$SOURCE_DIR/firmware/partitions.csv" "$APP_OFFSET" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          image = pathlib.Path(sys.argv[1])
+          data = image.read_bytes()
+          if len(data) < 8 or data[0] != 0xE9:
+              raise SystemExit("Merged factory image has invalid ESP image magic")
+          manifest = {
+              "product": "M5StickS3-OS",
+              "chip": "ESP32-S3",
+              "format": "single-factory-bin",
+              "build": os.environ.get("GITHUB_SHA", "local")[:12],
+              "file": image.name,
+              "size": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "flashSize": "8MB",
+              "flashMode": "dio",
+              "applicationOffset": sys.argv[3],
+              "partitionTable": pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
+          }
+          image.with_name("manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          image.with_name("SHA256SUMS.txt").write_text(manifest["sha256"] + "  " + image.name + "\n", encoding="utf-8")
+          print("Published single BIN:", len(data), "bytes; SHA256:", manifest["sha256"])
+          PY
+
       - uses: actions/configure-pages@v5
 
       # Pages serves 404.html for paths that do not have a physical file.
