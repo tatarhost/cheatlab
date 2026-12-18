@@ -248,6 +248,15 @@ async function verifyGroqKey(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw new Error(data.error||('Проверка Groq завершилась с HTTP '+response.status));
   updateGroqModels(data.models);
+  if(groqConfig.phoneAiEnabled&&Array.isArray(data.models)&&data.models.length){
+    const available=data.models;
+    const current=$('groqChatModel').value.trim();
+    const selected=available.includes(current)?current:available[0];
+    $('groqChatModel').value=selected;
+    $('groqVisionModel').value=selected;
+    groqConfig={...groqConfig,chatModel:selected,visionModel:selected};
+    persistGroqConfig(groqConfig);
+  }
   return data;
 }
 applyGroqConfig(groqConfig);
