@@ -815,7 +815,7 @@ static bool groqTranscribe(const std::vector<uint8_t> &wav, String &transcript, 
 }
 
 static bool groqChat(const String &message, const String &image,
-                     JsonArrayConst history, String &answer, String &error) {
+                     const JsonDocument &context, String &answer, String &error) {
   if (!message.length() && !image.length()) { error = "Пустой запрос."; return false; }
   JsonDocument request;
   request["model"] = image.length() ? groqVisionModel : groqChatModel;
@@ -827,6 +827,7 @@ static bool groqChat(const String &message, const String &image,
   systemMessage["role"] = "system";
   systemMessage["content"] = "Ты полезный русскоязычный ассистент Spisal OS. Отвечай ясно, безопасно и по делу.";
   size_t added = 0;
+  JsonArrayConst history = context["history"].as<JsonArrayConst>();
   for (JsonVariantConst item : history) {
     if (added >= 8) break;
     String role = item["role"] | "";
@@ -898,9 +899,8 @@ static bool processMicClip(String &transcript, String &answer, String &error) {
   lastTranscript = transcript;
   answerText = "РЕЧЬ РАСПОЗНАНА\n" + transcript + "\n\nSPISAL AI думает...";
   needsRedraw = true;
-  JsonDocument emptyHistoryDoc;
-  JsonArrayConst emptyHistory = emptyHistoryDoc.to<JsonArray>();
-  const bool chatOk = groqChat(transcript, "", emptyHistory, answer, error);
+  JsonDocument emptyContext;
+  const bool chatOk = groqChat(transcript, "", emptyContext, answer, error);
   if (chatOk) {
     answerText = "YOU:\n" + transcript + "\n\nSPISAL AI:\n" + answer;
   } else {
@@ -1022,8 +1022,7 @@ static void handleAiChat() {
     return;
   }
   String answer, error;
-  JsonArrayConst history = input["history"].as<JsonArrayConst>();
-  if (!groqChat(message, image, history, answer, error)) {
+  if (!groqChat(message, image, input, answer, error)) {
     JsonDocument result;
     result["ok"] = false;
     result["error"] = error;
