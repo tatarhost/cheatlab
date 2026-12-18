@@ -188,7 +188,8 @@ const DEFAULT_GROQ_CONFIG={
 };
 let groqApiKey='';
 let groqConfig={...DEFAULT_GROQ_CONFIG};
-// The API key is never persisted in browser storage; it lives in device NVS.
+// The API key is stored on the device, not in browser storage.
+try{localStorage.removeItem('spisal_groq_api_key');}catch(_){}
 try{
   const saved=JSON.parse(localStorage.getItem('spisal_groq_config')||'{}');
   if(saved&&typeof saved==='object'&&!Array.isArray(saved))groqConfig={...DEFAULT_GROQ_CONFIG,...saved};
