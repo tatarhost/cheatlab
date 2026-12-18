@@ -47,14 +47,14 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 
 <section class="card">
   <h2>ПОДКЛЮЧЕНИЕ GROQ API</h2>
-  <p class="hint">Вставь Groq API-ключ. Он хранится только в браузере этого телефона и передаётся Worker по HTTPS. Worker не записывает ключ в базу или логи.</p>
+  <p class="hint">Вставь Groq API-ключ. Он передаётся по локальной Wi-Fi сети и сохраняется в памяти M5StickS3. Сам стик напрямую подключается к Groq по проверенному HTTPS.</p>
   <label for="groqKey">Groq API-ключ</label>
   <input id="groqKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="gsk_…">
   <details id="groqOptions" open>
     <summary>НАСТРОЙКИ ПОДКЛЮЧЕНИЯ И МОДЕЛЕЙ</summary>
     <label for="groqBaseUrl">API Base URL</label>
     <input id="groqBaseUrl" type="url" autocomplete="off" spellcheck="false" value="https://api.groq.com/openai/v1">
-    <p class="hint">Используется официальный HTTPS endpoint Groq. Адрес должен быть https://api.groq.com/openai/v1.</p>
+    <p class="hint">Используется официальный адрес Groq: https://api.groq.com/openai/v1. Запросы к моделям отправляет сам M5StickS3.</p>
     <div class="two">
       <div>
         <label for="groqChatModel">Модель для текста</label>
@@ -99,7 +99,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 <section class="card">
   <div class="statusline"><span>ЛОКАЛЬНАЯ ПАНЕЛЬ</span><span class="pill" id="deviceState">DEVICE READY</span><span class="pill" id="cloudState">GROQ KEY REQUIRED</span></div>
   <h2 style="margin-top:12px">ЗАДАЙ ВОПРОС SPISAL AI</h2>
-  <textarea id="question" placeholder="Напиши вопрос или приложи фотографию. Голос записывай на телефоне…"></textarea>
+  <textarea id="question" placeholder="Напиши вопрос или приложи фотографию. Голос записывай на самом M5StickS3…"></textarea>
   <label for="photo">Фотография с телефона</label>
   <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
   <img id="preview" alt="Предпросмотр фото">
@@ -111,14 +111,11 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </section>
 
 <section class="card">
-  <h2>МИКРОФОН ТЕЛЕФОНА</h2>
-  <div class="statusline"><span>ТЕЛЕФОН = МИКРОФОН И КАМЕРА</span><span class="pill" id="phoneMicState">MIC READY</span></div>
-  <div class="row">
-    <button class="secondary" id="phoneMic">ЗАПИСАТЬ ГОЛОС (5 СЕК.)</button>
-    <button class="secondary" id="phoneAudioPick">ВЫБРАТЬ АУДИО</button>
-  </div>
-  <input id="phoneAudio" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.mp4" capture="user" style="display:none">
-  <p class="hint">Голос записывается на телефоне. Распознавание и ответ отправляются на M5StickS3. Сам стик остаётся экраном: ответ показывается только на его дисплее, без озвучивания и дублирования текста на телефоне.</p>
+  <h2>ВСТРОЕННЫЙ МИКРОФОН M5STICKS3</h2>
+  <div class="statusline"><span>ЗАПИСЬ НА САМОМ УСТРОЙСТВЕ</span><span class="pill" id="stickMicState">MIC READY</span></div>
+  <div class="row"><button class="secondary" id="stickMic">ЗАПИСАТЬ ГОЛОС НА СТИКЕ · 5 СЕК.</button></div>
+  <div id="micTranscript" class="hint"></div>
+  <p class="hint">M5StickS3 записывает звук встроенным MEMS-микрофоном. Затем сам стик отправляет WAV в Groq Whisper, получает текст, задаёт вопрос выбранной модели и выводит ответ на дисплей. Также можно удерживать кнопку A на стике около 1,2 секунды, чтобы включить или остановить запись; после записи нажми B для обработки.</p>
 </section>
 
 <div class="two">
@@ -168,7 +165,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 </section>
 
 <footer>
-  SPISAL OS 1.20 · Телефон используется для ввода текста, фото и голоса. Ответ показывается только на экране M5StickS3. Секрет: удерживай A+B 8 секунд, отпусти и нажми A для подтверждения; B отменяет. Пасхалка полностью без звука.
+  SPISAL OS 1.21 · Встроенный микрофон, Groq Whisper и AI-запросы работают с M5StickS3. Телефон нужен для Wi-Fi и настройки ключа. Ответ показывается на дисплее стика. Секрет: удерживай A+B 8 секунд; B отменяет.
 </footer>
 </main>
 
@@ -179,11 +176,6 @@ const WORKER='https://cheatlab.tatarhost.workers.dev';
 const $=id=>document.getElementById(id);
 let imageData=null;
 let history=[];
-let phoneMicRecorder=null;
-let phoneMicStream=null;
-let phoneMicChunks=[];
-let phoneMicTimer=null;
-let audioProcessing=false;
 let lastCloudCheck=0;
 const DEFAULT_GROQ_CONFIG={
   baseUrl:'https://api.groq.com/openai/v1',
@@ -196,13 +188,12 @@ const DEFAULT_GROQ_CONFIG={
 };
 let groqApiKey='';
 let groqConfig={...DEFAULT_GROQ_CONFIG};
-try{groqApiKey=localStorage.getItem('spisal_groq_api_key')||'';}catch(_){}
+// The API key is never persisted in browser storage; it lives in device NVS.
 try{
   const saved=JSON.parse(localStorage.getItem('spisal_groq_config')||'{}');
   if(saved&&typeof saved==='object'&&!Array.isArray(saved))groqConfig={...DEFAULT_GROQ_CONFIG,...saved};
 }catch(_){}
 function toast(message){$('toast').textContent=message;}
-function groqKey(){return groqApiKey;}
 function readGroqConfig(){
   return {
     baseUrl:$('groqBaseUrl').value.trim()||DEFAULT_GROQ_CONFIG.baseUrl,
@@ -241,53 +232,52 @@ function updateGroqModels(models){
     ? 'API доступен. Найдено моделей: '+ids.length+'. Начни вводить ID модели для подсказок.'
     : 'API ответил, но список моделей пуст.';
 }
-async function verifyGroqKey(key,config){
-  const query=new URLSearchParams({baseUrl:config.baseUrl});
-  const response=await fetch(WORKER+'/api/spisal/status?'+query.toString(),{
-    method:'GET',headers:{'x-groq-api-key':key},cache:'no-store'
-  });
+async function verifyGroqKey(){
+  const response=await localPost('/api/groq/test','','');
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw new Error(data.error||('Проверка Groq завершилась с HTTP '+response.status));
   updateGroqModels(data.models);
   return data;
 }
 applyGroqConfig(groqConfig);
-$('groqKey').value=groqApiKey;
+$('groqKey').value='';
 $('saveGroq').addEventListener('click',async()=>{
   const key=$('groqKey').value.trim();
   const config=readGroqConfig();
-  if(key.length<20){toast('Вставь действующий Groq API-ключ.');return;}
+  if(key.length&&key.length<20){toast('Проверь Groq API-ключ.');return;}
   const button=$('saveGroq');button.disabled=true;
-  $('groqState').textContent='CHECKING…';
+  $('groqState').textContent='SAVING TO STICK…';
   try{
-    const data=await verifyGroqKey(key,config);
-    groqApiKey=key;
+    const payload={api_key:key,chatModel:config.chatModel,visionModel:config.visionModel,transcriptionModel:config.transcriptionModel,temperature:config.temperature,maxCompletionTokens:config.maxCompletionTokens};
+    await localPost('/api/groq/config',JSON.stringify(payload),'application/json');
+    groqApiKey='';
+    $('groqKey').value='';
     persistGroqConfig(config);
-    let persisted=true;
-    try{localStorage.setItem('spisal_groq_api_key',key);}catch(_){persisted=false;}
+    const data=await verifyGroqKey();
     $('groqState').textContent='CONNECTED · '+data.models.length+' MODELS';
-    $('cloudState').textContent='GROQ ONLINE';
+    $('cloudState').textContent='GROQ ONLINE · DEVICE';
     $('cloudState').style.color='var(--accent)';
     const chosen=[config.chatModel,config.visionModel,config.transcriptionModel];
     const missing=chosen.filter(model=>!data.models.includes(model));
-    const note=missing.length?' Не найдена модель: '+missing.join(', ')+'. Выбери доступную из подсказок.':' Все выбранные модели есть в списке.';
-    toast((persisted?'Настройки и ключ сохранены в этом браузере.':'Настройки применены до закрытия страницы.')+note);
-    lastCloudCheck=0;
+    const note=missing.length?' Не найдена модель: '+missing.join(', ')+'. Проверь ID модели.':' Модели доступны.';
+    toast('Ключ сохранён в памяти M5StickS3. Браузер ключ не хранит.'+note);
+    lastCloudCheck=Date.now();
   }catch(error){
-    $('groqState').textContent=/Groq API 401:|Groq API 403:/i.test(error.message)?'KEY REJECTED':'CONNECTION ERROR';
+    $('groqState').textContent='CONNECTION ERROR';
     $('cloudState').textContent='GROQ ERROR';
     $('cloudState').style.color='#ff7777';
     toast(error.message);
   }finally{button.disabled=false;}
 });
-$('clearGroq').addEventListener('click',()=>{
-  groqApiKey='';
-  $('groqKey').value='';
-  try{localStorage.removeItem('spisal_groq_api_key');}catch(_){}
-  $('groqState').textContent='KEY REMOVED';
-  $('cloudState').textContent='GROQ KEY REQUIRED';
-  $('cloudState').style.color='var(--muted)';
-  toast('Ключ удалён из браузера этого телефона. Настройки моделей сохранены.');
+$('clearGroq').addEventListener('click',async()=>{
+  try{
+    await localPost('/api/groq/config',JSON.stringify({clear_key:true}),'application/json');
+    groqApiKey='';$('groqKey').value='';
+    $('groqState').textContent='KEY REMOVED';
+    $('cloudState').textContent='GROQ KEY REQUIRED';
+    $('cloudState').style.color='var(--muted)';
+    toast('Ключ удалён из памяти M5StickS3.');
+  }catch(error){toast(error.message);}
 });
 function escText(value){return String(value||'').trim();}
 async function localPost(path,body,contentType){
@@ -339,36 +329,24 @@ function networkErrorText(error){
   return message || 'Неизвестная ошибка сети.';
 }
 async function askAI(message,photo){
-  if(!groqKey()){toast('Сначала добавь и проверь Groq API-ключ в настройках выше.');return;}
   const button=$('ask');button.disabled=true;
   const activeConfig=readGroqConfig();
-  toast(photo?'Модель '+activeConfig.visionModel+' анализирует фотографию…':'Отправляю запрос в '+activeConfig.chatModel+'…');
+  toast(photo?'M5StickS3 отправляет фото в '+activeConfig.visionModel+'…':'M5StickS3 отправляет запрос в '+activeConfig.chatModel+'…');
   try{
-    let response;
-    try{
-      response=await fetch(WORKER+'/api/spisal/chat',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','x-groq-api-key':groqKey()},
-        cache:'no-store',
-        body:JSON.stringify({message:message||'',image:photo||'',history:history.slice(-8),config:activeConfig})
-      });
-    }catch(error){throw new Error(networkErrorText(error));}
+    const response=await localPost('/api/ai/chat',JSON.stringify({
+      message:message||'',image:photo||'',history:history.slice(-8)
+    }),'application/json');
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||('AI HTTP '+response.status));
+    if(!response.ok||!data.ok)throw new Error(data.error||('AI HTTP '+response.status));
     const answer=escText(data.answer);
     if(!answer)throw new Error('ИИ вернул пустой ответ.');
-    try{
-      await sendToStick(answer);
-    }catch(error){
-      throw new Error('ИИ ответил, но стик не принял ответ. Открой панель через http://192.168.4.1 и проверь Wi-Fi.');
-    }
     history.push({role:'user',content:message||'Проанализируй фотографию'});
     history.push({role:'assistant',content:answer});
     $('question').value='';
     imageData=null;
     $('photo').value='';
     $('preview').style.display='none';
-    toast('ГОТОВО. Ответ отправлен на дисплей M5StickS3.');
+    toast('ГОТОВО. Groq обработал запрос на M5StickS3; ответ показан на дисплее.');
   }catch(error){toast(error.message);}
   finally{button.disabled=false;}
 }
@@ -379,119 +357,63 @@ $('clear').addEventListener('click',async()=>{
   try{await localPost('/api/clear','','');}catch(_){}
   toast('Поле очищено. Экран стика очищен.');
 });
-$('phoneAudioPick').addEventListener('click',()=>$('phoneAudio').click());
-async function toWav16k(blob){
-  const AudioCtx=window.AudioContext||window.webkitAudioContext;
-  if(!AudioCtx)throw new Error('Этот браузер не умеет обработать аудио. Выбери WAV-файл.');
-  const context=new AudioCtx();
+let micPollTimer=null;
+let micProcessBusy=false;
+async function pollStickMic(){
   try{
-    const input=await blob.arrayBuffer();
-    const decoded=await context.decodeAudioData(input.slice(0));
-    const rate=16000;
-    const count=Math.max(1,Math.min(80000,Math.floor(decoded.duration*rate)));
-    const bytes=new ArrayBuffer(44+count*2);
-    const view=new DataView(bytes);
-    const put=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
-    put(0,'RIFF');view.setUint32(4,36+count*2,true);put(8,'WAVE');put(12,'fmt ');
-    view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
-    view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);
-    view.setUint16(34,16,true);put(36,'data');view.setUint32(40,count*2,true);
-    const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
-    const step=decoded.sampleRate/rate;
-    for(let i=0;i<count;i++){
-      const pos=i*step;const idx=Math.floor(pos);const frac=pos-idx;
-      let sample=0;
-      for(const channel of channels){
-        const a=channel[Math.min(idx,channel.length-1)]||0;
-        const b=channel[Math.min(idx+1,channel.length-1)]||a;
-        sample+=(a+(b-a)*frac)/channels.length;
-      }
-      sample=Math.max(-1,Math.min(1,sample));
-      view.setInt16(44+i*2,sample<0?sample*32768:sample*32767,true);
+    const response=await fetch('/api/status',{cache:'no-store'});
+    const state=await response.json();
+    if(state.micActive){
+      $('stickMicState').textContent='RECORDING…';
+      return;
     }
-    return new Blob([bytes],{type:'audio/wav'});
-  }finally{await context.close().catch(()=>{});}
-}
-async function transcribePhoneAudio(blob){
-  if(!groqKey()){toast('Сначала добавь и проверь Groq API-ключ в настройках выше.');return;}
-  if(audioProcessing)return;
-  audioProcessing=true;
-  $('phoneMic').disabled=true;
-  $('phoneAudioPick').disabled=true;
-  try{
-    toast('Обрабатываю запись с телефона…');
-    const wav=await toWav16k(blob);
-    if(wav.size>220000)throw new Error('Запись длиннее 5 секунд. Сделай короткую запись.');
-    toast('Распознаю голос…');
-    let response;
-    try{
-      const audioConfig=readGroqConfig();
-      const audioQuery=new URLSearchParams({baseUrl:audioConfig.baseUrl,model:audioConfig.transcriptionModel});
-      response=await fetch(WORKER+'/api/spisal/transcribe?'+audioQuery.toString(),{
-        method:'POST',headers:{'Content-Type':'audio/wav','x-groq-api-key':groqKey()},cache:'no-store',body:wav
-      });
-    }catch(error){throw new Error(networkErrorText(error));}
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||('STT HTTP '+response.status));
-    const transcript=escText(data.text);
-    if(!transcript)throw new Error('Речь не распознана.');
-    $('question').value=transcript;
-    toast('Распознано. Отправляю вопрос на M5StickS3…');
-    await askAI(transcript,null);
-  }catch(error){toast(error.message);}
-  finally{
-    audioProcessing=false;
-    $('phoneMic').disabled=false;
-    $('phoneAudioPick').disabled=false;
-    $('phoneMic').textContent='ЗАПИСАТЬ ГОЛОС (5 СЕК.)';
-    $('phoneMicState').textContent='MIC READY';
-  }
-}
-$('phoneAudio').addEventListener('change',async()=>{
-  const file=$('phoneAudio').files&&$('phoneAudio').files[0];
-  if(!file)return;
-  await transcribePhoneAudio(file);
-  $('phoneAudio').value='';
-});
-$('phoneMic').addEventListener('click',async()=>{
-  if(phoneMicRecorder&&phoneMicRecorder.state==='recording'){
-    phoneMicRecorder.stop();
-    return;
-  }
-  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){
-    toast('HTTP-панель не даёт браузеру прямой доступ к микрофону. Открою запись аудио средствами телефона.');
-    $('phoneAudio').click();
-    return;
-  }
-  try{
-    phoneMicStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    phoneMicChunks=[];
-    const preferred=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
-    phoneMicRecorder=new MediaRecorder(phoneMicStream,preferred?{mimeType:preferred}:{});
-    phoneMicRecorder.ondataavailable=event=>{if(event.data&&event.data.size)phoneMicChunks.push(event.data);};
-    phoneMicRecorder.onerror=()=>{toast('Ошибка записи микрофона телефона.');};
-    phoneMicRecorder.onstop=()=>{
-      if(phoneMicTimer){clearTimeout(phoneMicTimer);phoneMicTimer=null;}
-      const mime=phoneMicRecorder&&phoneMicRecorder.mimeType||'audio/webm';
-      const clip=new Blob(phoneMicChunks,{type:mime});
-      if(phoneMicStream)phoneMicStream.getTracks().forEach(track=>track.stop());
-      phoneMicStream=null;phoneMicRecorder=null;
-      $('phoneMic').textContent='ЗАПИСАТЬ ГОЛОС (5 СЕК.)';
-      $('phoneMicState').textContent='PROCESSING';
-      void transcribePhoneAudio(clip);
-    };
-    phoneMicRecorder.start();
-    $('phoneMic').textContent='ЗАПИСЬ…';
-    $('phoneMicState').textContent='MIC ON';
-    toast('Говори. Запись автоматически закончится через 5 секунд.');
-    phoneMicTimer=setTimeout(()=>{
-      if(phoneMicRecorder&&phoneMicRecorder.state==='recording')phoneMicRecorder.stop();
-    },5000);
+    if(state.micReady&&!micProcessBusy){
+      micProcessBusy=true;
+      $('stickMicState').textContent='GROQ PROCESSING…';
+      $('micTranscript').textContent='Запись отправлена в Groq Whisper с самого устройства…';
+      try{
+        const resultResponse=await localPost('/api/mic/process','','');
+        const result=await resultResponse.json().catch(()=>({}));
+        if(!resultResponse.ok||!result.ok)throw new Error(result.error||'Не удалось обработать запись.');
+        $('micTranscript').textContent='Распознано: '+(result.transcript||'');
+        $('stickMicState').textContent='AI ANSWER ON DISPLAY';
+        toast('Голос распознан, ответ отправлен на дисплей M5StickS3.');
+      }catch(error){
+        $('stickMicState').textContent='MIC ERROR';
+        toast(error.message);
+      }finally{
+        micProcessBusy=false;
+        if(micPollTimer){clearInterval(micPollTimer);micPollTimer=null;}
+        $('stickMic').disabled=false;
+      }
+    }
   }catch(error){
-    if(phoneMicStream)phoneMicStream.getTracks().forEach(track=>track.stop());
-    phoneMicStream=null;phoneMicRecorder=null;
-    toast('Не удалось открыть микрофон: '+error.message+'. Попробуй выбрать аудиозапись.');
-    $('phoneAudio').click();
+    $('stickMicState').textContent='DEVICE OFFLINE';
+    if(micPollTimer){clearInterval(micPollTimer);micPollTimer=null;}
+    $('stickMic').disabled=false;
+    toast(error.message);
+  }
+}
+$('stickMic').addEventListener('click',async()=>{
+  const button=$('stickMic');button.disabled=true;
+  try{
+    const statusResponse=await fetch('/api/status',{cache:'no-store'});
+    const status=await statusResponse.json();
+    if(status.micActive){
+      toast('Микрофон уже записывает. Дождись окончания записи.');
+      button.disabled=false;
+      return;
+    }
+    await localPost('/api/mic/toggle','','');
+    $('stickMicState').textContent='RECORDING…';
+    $('micTranscript').textContent='Говори рядом с микрофоном стика. Запись длится до 5 секунд.';
+    toast('M5StickS3 записывает голос встроенным микрофоном…');
+    if(micPollTimer)clearInterval(micPollTimer);
+    micPollTimer=setInterval(pollStickMic,400);
+  }catch(error){
+    button.disabled=false;
+    $('stickMicState').textContent='MIC ERROR';
+    toast(error.message);
   }
 });
 $('saveWifi').addEventListener('click',async()=>{
@@ -604,24 +526,23 @@ async function refreshStatus(){
 }
 async function checkCloud(){
   const now=Date.now();
-  if(now-lastCloudCheck<60000)return;
+  if(now-lastCloudCheck<15000)return;
   lastCloudCheck=now;
-  const key=groqKey();
-  if(!key){
-    $('cloudState').textContent='GROQ KEY REQUIRED';
-    $('cloudState').style.color='var(--muted)';
-    $('groqState').textContent='NOT CONNECTED';
-    return;
-  }
   try{
-    const data=await verifyGroqKey(key,readGroqConfig());
-    $('cloudState').textContent='GROQ ONLINE';
+    const response=await fetch('/api/groq/status',{cache:'no-store'});
+    const data=await response.json();
+    if(!data.configured){
+      $('cloudState').textContent='GROQ KEY REQUIRED';
+      $('cloudState').style.color='var(--muted)';
+      $('groqState').textContent='NOT CONFIGURED ON STICK';
+      return;
+    }
+    $('cloudState').textContent='GROQ KEY ON DEVICE';
     $('cloudState').style.color='var(--accent)';
-    $('groqState').textContent='CONNECTED · '+data.models.length;
+    $('groqState').textContent='SAVED IN M5STICKS3';
   }catch(error){
-    $('cloudState').textContent='GROQ ERROR';
+    $('cloudState').textContent='DEVICE OFFLINE';
     $('cloudState').style.color='#ff7777';
-    $('groqState').textContent=String(error.message||'CHECK FAILED').slice(0,42);
   }
 }
 refreshStatus();
