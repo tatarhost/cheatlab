@@ -46,3 +46,45 @@ if "static_cast<M5GFX&>(s_canvas)" in text or "s_canvas.pushSprite" in text:
 
 source.write_text(text, encoding="utf-8")
 print(f"Applied M5Canvas compatibility fix: {source}")
+
+
+# Repair overlapping partition offsets in the archived CSV. Blank only an
+# explicit offset that overlaps the previous partition; PlatformIO will place
+# it at the next valid aligned address.
+import csv
+
+partition_file = Path(sys.argv[1]) / "firmware" / "partitions.csv"
+rows = []
+previous_end = 0
+with partition_file.open("r", encoding="utf-8", newline="") as stream:
+    for raw in stream:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            rows.append(raw)
+            continue
+        fields = next(csv.reader([raw], skipinitialspace=True))
+        while len(fields) < 6:
+            fields.append("")
+        name, kind, subtype, offset, size, flags = fields[:6]
+        try:
+            size_value = int(size.strip(), 0)
+        except ValueError:
+            rows.append(raw)
+            continue
+        if offset.strip():
+            offset_value = int(offset.strip(), 0)
+            if offset_value < previous_end:
+                print(
+                    f"Fixing overlapping partition {name.strip()}: "
+                    f"{offset.strip()} -> auto"
+                )
+                fields[3] = ""
+                raw = ",".join(fields).rstrip() + "\n"
+                offset_value = (previous_end + 0xFFFF) & ~0xFFFF if kind.strip() == "app" else (previous_end + 0xFFF) & ~0xFFF
+        else:
+            offset_value = (previous_end + 0xFFFF) & ~0xFFFF if kind.strip() == "app" else (previous_end + 0xFFF) & ~0xFFF
+        previous_end = max(previous_end, offset_value + size_value)
+        rows.append(raw)
+
+partition_file.write_text("".join(rows), encoding="utf-8")
+print(f"Validated partition layout: {partition_file}")
