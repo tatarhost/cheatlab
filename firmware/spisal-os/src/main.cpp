@@ -781,17 +781,48 @@ static bool groqPost(const String &path, const String &contentType,
   if (groqApiKey.length() < 20) { error = "Сначала сохрани Groq API key в настройках."; return false; }
   if (WiFi.status() != WL_CONNECTED) { error = "Нет интернет-соединения. Подключи стик к раздаче телефона."; return false; }
 
+  // TLS validates certificate dates. Wi-Fi can become connected before NTP
+  // has supplied a valid clock, so wait briefly instead of failing every
+  // first Groq request after boot.
+  time_t now = time(nullptr);
+  if (now < 1700000000) {
+    configTzTime("OMST-6", "time.cloudflare.com", "pool.ntp.org", "time.google.com");
+    const uint32_t syncStarted = millis();
+    while (millis() - syncStarted < 15000) {
+      delay(250);
+      now = time(nullptr);
+      if (now >= 1700000000) break;
+    }
+  }
+  if (now < 1700000000) {
+    error = "Не удалось синхронизировать часы для HTTPS. Проверь интернет и повтори проверку через несколько секунд.";
+    return false;
+  }
+
+  // Resolve the API host explicitly so DNS failures are reported separately
+  // from TLS/HTTP failures.
+  IPAddress groqAddress;
+  if (WiFi.hostByName("api.groq.com", groqAddress) != 1) {
+    error = "DNS не смог найти api.groq.com. Проверь DNS в точке доступа телефона.";
+    return false;
+  }
+  Serial.printf("[GROQ] api.groq.com -> %s\n", groqAddress.toString().c_str());
+
   CheatLabSecureClient secure;
   HTTPClient http;
-  http.setConnectTimeout(12000);
-  http.setTimeout(30000);
+  http.setConnectTimeout(20000);
+  http.setTimeout(45000);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   const String url = "https://api.groq.com/openai/v1" + path;
   if (!http.begin(secure, url)) { error = "Не удалось открыть HTTPS-соединение с Groq."; return false; }
   http.addHeader("Authorization", "Bearer " + groqApiKey);
   http.addHeader("Content-Type", contentType);
+  http.addHeader("Connection", "close");
   const int code = http.POST(const_cast<uint8_t *>(payload), payloadSize);
   if (code > 0) response = http.getString();
+  else Serial.printf("[GROQ] HTTPS request failed: %s (%d), DNS=%s, epoch=%lld\n",
+                     HTTPClient::errorToString(code).c_str(), code,
+                     groqAddress.toString().c_str(), (long long)now);
   http.end();
   if (code < 200 || code >= 300) {
     error = groqErrorMessage(response, code);
