@@ -53,7 +53,7 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
   <details id="groqOptions" open>
     <summary>НАСТРОЙКИ ПОДКЛЮЧЕНИЯ И МОДЕЛЕЙ</summary>
     <label for="groqBaseUrl">API Base URL</label>
-    <input id="groqBaseUrl" type="url" autocomplete="off" spellcheck="false" value="https://api.groq.com/openai/v1">
+    <input id="groqBaseUrl" type="url" autocomplete="off" spellcheck="false" readonly value="https://api.groq.com/openai/v1">
     <p class="hint">Используется официальный адрес Groq: https://api.groq.com/openai/v1. Запросы к моделям отправляет сам M5StickS3.</p>
     <div class="two">
       <div>
@@ -249,7 +249,7 @@ $('saveGroq').addEventListener('click',async()=>{
   const button=$('saveGroq');button.disabled=true;
   $('groqState').textContent='SAVING TO STICK…';
   try{
-    const payload={api_key:key,chatModel:config.chatModel,visionModel:config.visionModel,transcriptionModel:config.transcriptionModel,temperature:config.temperature,maxCompletionTokens:config.maxCompletionTokens};
+    const payload={api_key:key,chatModel:config.chatModel,visionModel:config.visionModel,transcriptionModel:config.transcriptionModel,reasoningEffort:config.reasoningEffort,temperature:config.temperature,maxCompletionTokens:config.maxCompletionTokens};
     await localPost('/api/groq/config',JSON.stringify(payload),'application/json');
     groqApiKey='';
     $('groqKey').value='';
