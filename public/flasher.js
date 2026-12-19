@@ -2,6 +2,7 @@ const ESPTOOL_CDN = 'https://esm.sh/esptool-js@0.7.1?bundle';
 const FIRMWARE_MANIFESTS = {
   'spisal-os': { path: 'firmware/spisal-os/manifest.json', label: 'Spisal OS' },
   'mac-os': { path: 'firmware/mac-os/manifest.json', label: 'Mac OS' },
+  'm5sticks3-os': { path: 'firmware/m5sticks3-os/manifest.json', label: 'M5StickS3-OS' },
 };
 
 function node(tag, className, text) {
@@ -124,6 +125,7 @@ export async function viewFlasher({ $view, h, icon }) {
     'M5StickS3-OS — отдельная сборка из M5StickS3-OS.zip. Один полный BIN для записи с адреса 0x000000; файл публикуется автоматически после успешной сборки сайта.');
   const singleBinDownload = node('a', 'btn btn-ghost', 'Скачать M5StickS3-OS.bin');
   singleBinDownload.href = 'firmware/m5sticks3-os/M5StickS3-OS.bin';
+  singleBinDownload.hidden = true;
   singleBinDownload.setAttribute('download', 'M5StickS3-OS.bin');
   singleBinDownload.target = '_blank';
   singleBinDownload.rel = 'noopener';
@@ -470,8 +472,19 @@ export async function viewFlasher({ $view, h, icon }) {
         ? 'Сборка ещё не опубликована. Запусти Pages workflow после добавления изменений.'
         : 'HTTP ' + response.status);
       const data = await response.json();
-      if (data.product !== 'M5StickS3' || data.chip !== 'ESP32-S3') {
+      const isSingleFactoryBin = data.format === 'single-factory-bin';
+      if ((data.product !== 'M5StickS3' && !(data.product === 'M5StickS3-OS' && isSingleFactoryBin)) || data.chip !== 'ESP32-S3') {
         throw new Error('Манифест не соответствует M5StickS3 / ESP32-S3.');
+      }
+      if (isSingleFactoryBin) {
+        if (!/^[A-Za-z0-9._-]+\\.bin$/i.test(data.file || '') || !Number.isFinite(Number(data.size)) || Number(data.size) <= 0 || !/^[a-f0-9]{64}$/i.test(data.sha256 || '')) {
+          throw new Error('В манифесте M5StickS3-OS нет корректного BIN или SHA-256.');
+        }
+        data.flashMode = data.flashMode || 'dio';
+        data.flashFreq = data.flashFreq || '80m';
+        data.flashSize = data.flashSize || '8MB';
+        data.files = [{ file: data.file, name: 'M5StickS3-OS · полный образ', address: 0x0000, size: Number(data.size), sha256: data.sha256 }];
+        data.fullImage = { file: data.file, size: Number(data.size), sha256: data.sha256 };
       }
       const expectedParts = [
         { file: 'bootloader.bin', address: 0x0000 },
@@ -482,14 +495,20 @@ export async function viewFlasher({ $view, h, icon }) {
       if (data.flashMode !== 'dio') {
         throw new Error('ESP32-S3 ROM requires DIO for the first bootloader image. Refresh the site and manifest.');
       }
-      if (data.format !== 'split-bin' || !Array.isArray(data.files) || data.files.length !== expectedParts.length) {
-        throw new Error('Нужны четыре штатных образа: bootloader, partitions, boot_app0 и application. Обнови страницу.');
-      }
-      for (let i = 0; i < expectedParts.length; i++) {
-        const actual = data.files[i];
-        const expected = expectedParts[i];
-        if (actual.file !== expected.file || Number(actual.address) !== expected.address || (actual.size !== undefined && (!Number.isFinite(Number(actual.size)) || Number(actual.size) <= 0))) {
-          throw new Error('Неверный образ или адрес записи: ожидался ' + expected.file + ' по ' + prettyAddress(expected.address) + '.');
+      if (isSingleFactoryBin) {
+        if (data.files.length !== 1 || Number(data.files[0].address) !== 0x0000) {
+          throw new Error('Полный BIN M5StickS3-OS должен записываться одним образом с адреса 0x000000.');
+        }
+      } else {
+        if (data.format !== 'split-bin' || !Array.isArray(data.files) || data.files.length !== expectedParts.length) {
+          throw new Error('Нужны четыре штатных образа: bootloader, partitions, boot_app0 и application. Обнови страницу.');
+        }
+        for (let i = 0; i < expectedParts.length; i++) {
+          const actual = data.files[i];
+          const expected = expectedParts[i];
+          if (actual.file !== expected.file || Number(actual.address) !== expected.address || (actual.size !== undefined && (!Number.isFinite(Number(actual.size)) || Number(actual.size) <= 0))) {
+            throw new Error('Неверный образ или адрес записи: ожидался ' + expected.file + ' по ' + prettyAddress(expected.address) + '.');
+          }
         }
       }
       if (!data.fullImage?.file || !/^[A-Za-z0-9._-]+\.bin$/i.test(data.fullImage.file)) {
@@ -505,13 +524,16 @@ export async function viewFlasher({ $view, h, icon }) {
       eraseText.textContent = 'Полностью очистить Flash перед прошивкой (рекомендуется для ' + currentVersion + ')';
       eraseHint.textContent = 'Для перехода на ' + currentVersion + ' очистка удалит старые разделы, данные загрузки и сохранённые настройки устройства.';
       renderParts();
-      firmwareDownload.href = data.fullImage.url ? new URL(data.fullImage.url).href : new URL(data.fullImage.file, new URL(selectedManifestPath, document.baseURI)).href;
+      const fullBinUrl = data.fullImage.url ? new URL(data.fullImage.url).href : new URL(data.fullImage.file, new URL(selectedManifestPath, document.baseURI)).href;
+      firmwareDownload.href = fullBinUrl;
       firmwareDownload.download = data.fullImage.file;
-      firmwareDownload.hidden = false;
+      firmwareDownload.hidden = isSingleFactoryBin;
+      singleBinDownload.href = fullBinUrl;
+      singleBinDownload.hidden = !isSingleFactoryBin;
       if (!silent || (previousBuild && previousBuild !== data.build)) {
         log(previousBuild && previousBuild !== data.build
           ? 'Обнаружена новая версия: ' + currentVersion + ' · ' + (data.build || 'latest')
-          : 'Найдены четыре проверенных образа ' + currentVersion + ' для M5StickS3.');
+          : (isSingleFactoryBin ? 'Найден один полный проверенный BIN M5StickS3-OS.' : 'Найдены четыре проверенных образа ' + currentVersion + ' для M5StickS3.'));
       }
       flashBtn.disabled = !loader || operationBusy;
       return true;
@@ -742,6 +764,7 @@ export async function viewFlasher({ $view, h, icon }) {
     firmwareName.textContent = FIRMWARE_MANIFESTS[firmwareSelect.value].label + ' для M5StickS3';
     firmwareVersion.textContent = 'Загружаем версию…';
     firmwareDownload.hidden = true;
+    singleBinDownload.hidden = true;
     flashBtn.textContent = 'Прошить ' + FIRMWARE_MANIFESTS[firmwareSelect.value].label;
     void loadManifest();
     setBusy(false);
