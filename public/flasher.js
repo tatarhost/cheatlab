@@ -122,7 +122,7 @@ export async function viewFlasher({ $view, h, icon }) {
   firmwareCard.append(firmwareDownload);
 
   const singleBinNote = node('p', 'sp-flash-muted',
-    'M5StickS3-OS — отдельная сборка из M5StickS3-OS.zip. Один полный BIN для записи с адреса 0x000000; файл публикуется автоматически после успешной сборки сайта.');
+    'M5StickS3-OS записывается штатными отдельными образами: Bootloader 0x000000, Partition table 0x008000, Arduino OTA data init 0x00E000 и приложение по адресу из таблицы разделов.');
   const singleBinDownload = node('a', 'btn btn-ghost', 'Скачать M5StickS3-OS.bin');
   singleBinDownload.href = 'firmware/m5sticks3-os/M5StickS3-OS.bin';
   singleBinDownload.hidden = true;
@@ -486,11 +486,15 @@ export async function viewFlasher({ $view, h, icon }) {
         data.files = [{ file: data.file, name: 'M5StickS3-OS · полный образ', address: 0x0000, size: Number(data.size), sha256: data.sha256 }];
         data.fullImage = { file: data.file, size: Number(data.size), sha256: data.sha256 };
       }
+      const appOffset = Number(data.applicationOffset || 0x10000);
+      if (!Number.isInteger(appOffset) || appOffset < 0x10000 || appOffset % 0x10000 !== 0) {
+        throw new Error('Некорректный адрес раздела приложения в манифесте.');
+      }
       const expectedParts = [
-        { file: 'bootloader.bin', address: 0x0000 },
-        { file: 'partitions.bin', address: 0x8000 },
-        { file: 'boot_app0.bin', address: 0xE000 },
-        { file: 'firmware.bin', address: 0x10000 },
+        { file: 'bootloader.bin', name: 'Bootloader', address: 0x0000 },
+        { file: 'partitions.bin', name: 'Partition table', address: 0x8000 },
+        { file: 'boot_app0.bin', name: 'Arduino OTA data init', address: 0xE000 },
+        { file: 'firmware.bin', name: 'Application firmware', address: appOffset },
       ];
       if (data.flashMode !== 'dio') {
         throw new Error('ESP32-S3 ROM requires DIO for the first bootloader image. Refresh the site and manifest.');
@@ -528,12 +532,13 @@ export async function viewFlasher({ $view, h, icon }) {
       firmwareDownload.href = fullBinUrl;
       firmwareDownload.download = data.fullImage.file;
       firmwareDownload.hidden = isSingleFactoryBin;
+      singleBinNote.hidden = !isSingleFactoryBin;
       singleBinDownload.href = fullBinUrl;
       singleBinDownload.hidden = !isSingleFactoryBin;
       if (!silent || (previousBuild && previousBuild !== data.build)) {
         log(previousBuild && previousBuild !== data.build
           ? 'Обнаружена новая версия: ' + currentVersion + ' · ' + (data.build || 'latest')
-          : (isSingleFactoryBin ? 'Найден один полный проверенный BIN M5StickS3-OS.' : 'Найдены четыре проверенных образа ' + currentVersion + ' для M5StickS3.'));
+          : (isSingleFactoryBin ? 'Найден один полный проверенный BIN M5StickS3-OS.' : 'Найдены четыре проверенных образа: Bootloader 0x000000, Partition table 0x008000, Arduino OTA data init 0x00E000 и приложение по адресу ' + prettyAddress(data.applicationOffset || 0x10000) + '.'));
       }
       flashBtn.disabled = !loader || operationBusy;
       return true;
@@ -764,6 +769,7 @@ export async function viewFlasher({ $view, h, icon }) {
     firmwareName.textContent = FIRMWARE_MANIFESTS[firmwareSelect.value].label + ' для M5StickS3';
     firmwareVersion.textContent = 'Загружаем версию…';
     firmwareDownload.hidden = true;
+    singleBinNote.hidden = true;
     singleBinDownload.hidden = true;
     flashBtn.textContent = 'Прошить ' + FIRMWARE_MANIFESTS[firmwareSelect.value].label;
     void loadManifest();
