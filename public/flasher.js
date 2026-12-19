@@ -477,7 +477,7 @@ export async function viewFlasher({ $view, h, icon }) {
         throw new Error('Манифест не соответствует M5StickS3 / ESP32-S3.');
       }
       if (isSingleFactoryBin) {
-        if (!/^[A-Za-z0-9._-]+\\.bin$/i.test(data.file || '') || !Number.isFinite(Number(data.size)) || Number(data.size) <= 0 || !/^[a-f0-9]{64}$/i.test(data.sha256 || '')) {
+        if (!/^[A-Za-z0-9._-]+\.bin$/i.test(data.file || '') || !Number.isFinite(Number(data.size)) || Number(data.size) <= 0 || !/^[a-f0-9]{64}$/i.test(data.sha256 || '')) {
           throw new Error('В манифесте M5StickS3-OS нет корректного BIN или SHA-256.');
         }
         data.flashMode = data.flashMode || 'dio';
