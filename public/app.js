@@ -1,6 +1,6 @@
 import { viewMcpPage } from './mcp.js?v=3';
 import { viewModels } from './models.js?v=1';
-import { viewFlasher } from './flasher.js?v=17';
+import { viewFlasher } from './flasher.js?v=18';
 import { viewKaggleAi } from './kaggle-ai.js?v=1';
 const KEY_STORE = 'cheatlab.keys';
 /**
