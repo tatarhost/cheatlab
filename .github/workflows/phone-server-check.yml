@@ -1,0 +1,47 @@
+name: Phone Server Migration Checks
+
+on:
+  push:
+    branches: [phone-server-migration]
+    paths:
+      - "phone-server/**"
+      - "worker/migrations/**"
+      - ".github/workflows/phone-server-check.yml"
+  pull_request:
+    paths:
+      - "phone-server/**"
+      - "worker/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite-migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check
+        working-directory: phone-server
+        run: npm run check
+      - name: Apply all existing migrations to a clean SQLite database
+        working-directory: phone-server
+        run: |
+          CHEATLAB_DB_PATH="$RUNNER_TEMP/cheatlab-phone-test.sqlite3" npm run migrate
+      - name: Verify core tables and migration count
+        working-directory: phone-server
+        run: |
+          node --input-type=module <<'NODE'
+          import { DatabaseSync } from 'node:sqlite';
+          const db = new DatabaseSync(process.env.RUNNER_TEMP + '/cheatlab-phone-test.sqlite3', { readOnly: true });
+          const count = db.prepare('SELECT COUNT(*) AS n FROM phone_schema_migrations').get().n;
+          for (const table of ['user', 'items', 'spinog_wallet', 'ai_kaggle_config']) {
+            const found = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
+            if (!found) throw new Error('Missing expected table: ' + table);
+          }
+          if (count < 19) throw new Error('Expected at least 19 migrations, got ' + count);
+          console.log('Verified migrations:', count);
+          db.close();
+          NODE
