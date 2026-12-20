@@ -206,6 +206,15 @@ await t('quota table matches the product rules', async () => {
 /* ------------------------------------------------------------ integration */
 
 /** Register through the real route, solving the real (env-difficulty) PoW. */
+
+async function login(env, { nick, password, client = 'testclient0123456789abcdef' } = {}) {
+  const row = await env.DB.prepare('SELECT email FROM user WHERE nick_key = ?').bind(nickKey(nick)).first();
+  const pending = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick, password }, client });
+  if (pending.status !== 202) return pending;
+  return call(worker, env, '/api/auth/login/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(row.email) }, client,
+  });
+}
 async function register(env, { nick = 'danil', password = 'Tr0ub4dor-and-3-ducks', client = 'testclient0123456789abcdef' } = {}) {
   const challenge = await call(worker, env, '/api/auth/pow', { client });
   const nonce = await solvePow(challenge.json.challenge, env);
@@ -280,9 +289,7 @@ await t('register is throttled', async (env) => {
 
 await t('login works and rejects bad credentials', async (env) => {
   await register(env, { nick: 'lena', password: 'Tr0ub4dor-and-3-ducks' });
-  const ok = await call(worker, env, '/api/auth/login', {
-    method: 'POST', body: { nick: 'LENA', password: 'Tr0ub4dor-and-3-ducks' },
-  });
+  const ok = await login(env, { nick: 'LENA', password: 'Tr0ub4dor-and-3-ducks' });
   check('case-insensitive nick login', ok.status === 200, `got ${ok.status} ${ok.text.slice(0, 140)}`);
   check('new token issued', typeof ok.json?.token === 'string');
 
@@ -616,9 +623,9 @@ await t('profile update validates nick and re-signs on password change', async (
   check('old session revoked', oldToken.json?.user === null, JSON.stringify(oldToken.json));
 
   const newToken = changed.json.token;
-  const relogin = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick: 'mutable', password: 'Another-Strong-Pass-99' } });
+  const relogin = await login(env, { nick: 'mutable', password: 'Another-Strong-Pass-99' });
   check('new password works', relogin.status === 200, `got ${relogin.status}`);
-  const oldPw = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick: 'mutable', password: 'Tr0ub4dor-and-3-ducks' } });
+  const oldPw = await login(env, { nick: 'mutable', password: 'Tr0ub4dor-and-3-ducks' });
   check('old password rejected', oldPw.status === 401, `got ${oldPw.status}`);
   check('new token still valid', (await call(worker, env, '/api/auth/me', { session: newToken })).json?.user?.nick === 'mutable');
 });
