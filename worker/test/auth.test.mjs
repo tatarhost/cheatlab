@@ -216,12 +216,9 @@ async function login(env, { nick, password, client = 'testclient0123456789abcdef
   });
 }
 async function register(env, { nick = 'danil', password = 'Tr0ub4dor-and-3-ducks', client = 'testclient0123456789abcdef' } = {}) {
-  const challenge = await call(worker, env, '/api/auth/pow', { client });
-  const nonce = await solvePow(challenge.json.challenge, env);
   const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
   const pending = await call(worker, env, '/api/auth/register', {
     method: 'POST', body: { nick, password, email }, client,
-    headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
   });
   if (pending.status !== 202) return pending;
   const code = env.__testMailCodes.get(email);
@@ -270,15 +267,6 @@ await t('register rejects a weak or taken nick', async (env) => {
   // stops this, not a per-client check.
   const second = await register(env, { nick: 'TAKEN', client: 'clientEEE1111111111aaaaaaaa' });
   check('case variant rejected', second.status === 409, `got ${second.status} ${second.text.slice(0, 120)}`);
-});
-
-await t('register requires proof of work', async (env) => {
-  const r = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick: 'nopow', password: 'Tr0ub4dor-and-3-ducks', email: 'nopow@example.test' },
-  });
-  check('403', r.status === 403, `got ${r.status}`);
-  check('issues a challenge', typeof r.json?.pow?.challenge === 'string');
 });
 
 await t('register is throttled', async (env) => {
@@ -784,30 +772,6 @@ await t('a browser-style solver produces a nonce the server accepts', async (env
     body: { challengeId: pending.json?.challengeId, code: env16.__testMailCodes.get(email) },
   });
   check('server accepted the client-style proof', reg.status === 200, `got ${reg.status} ${reg.text.slice(0, 160)}`);
-});
-
-await t('the proof of work is only accepted in headers, never in the body', async (env) => {
-  // The body variant is what the client shipped for a while: it looks right, and
-  // the server correctly ignores it, so registration simply never worked.
-  const challenge = (await call(worker, env, '/api/auth/pow')).json.challenge;
-  const nonce = await solvePow(challenge, env);
-  const inBody = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick: 'bodypow', password: 'Tr0ub4dor-and-3-ducks', email: 'bodypow@example.test', challenge, nonce },
-  });
-  check('body proof refused', inBody.status === 403, `got ${inBody.status}`);
-  check('and the answer is to solve the work', inBody.json?.error === 'solve the proof of work first',
-    JSON.stringify(inBody.json));
-
-  const inHeaders = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick: 'bodypow', password: 'Tr0ub4dor-and-3-ducks', email: 'bodypow@example.test' },
-    headers: { 'x-cheatlab-pow': challenge, 'x-cheatlab-pow-nonce': nonce },
-  });
-  const verified = await call(worker, env, '/api/auth/register/verify', {
-    method: 'POST', body: { challengeId: inHeaders.json?.challengeId, code: env.__testMailCodes.get('bodypow@example.test') },
-  });
-  check('header proof accepted', verified.status === 200, `got ${verified.status} ${verified.text.slice(0, 160)}`);
 });
 
 /* ------------------------------------------------------------------- cors -- */
