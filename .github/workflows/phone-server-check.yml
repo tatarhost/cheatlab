@@ -62,3 +62,17 @@ jobs:
       - name: Run full Worker route and UI regression suite
         working-directory: worker
         run: npm test
+
+  phone-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check native runtime syntax
+        working-directory: phone-server
+        run: npm run check
+      - name: Test SQLite and filesystem KV adapters
+        working-directory: phone-server
+        run: npm run test:runtime
