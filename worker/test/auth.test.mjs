@@ -209,11 +209,15 @@ await t('quota table matches the product rules', async () => {
 async function register(env, { nick = 'danil', password = 'Tr0ub4dor-and-3-ducks', client = 'testclient0123456789abcdef' } = {}) {
   const challenge = await call(worker, env, '/api/auth/pow', { client });
   const nonce = await solvePow(challenge.json.challenge, env);
-  return call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick, password },
-    client,
+  const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', body: { nick, password, email }, client,
     headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
+  });
+  if (pending.status !== 202) return pending;
+  const code = env.__testMailCodes.get(email);
+  return call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code }, client,
   });
 }
 
@@ -762,10 +766,15 @@ await t('a browser-style solver produces a nonce the server accepts', async (env
     if (zeros >= 16) { found = String(n); break; }
   }
   check('client algorithm found a nonce', found !== null);
-  const reg = await call(worker, env16, '/api/auth/register', {
+  const email = 'clientpow@example.test';
+  const pending = await call(worker, env16, '/api/auth/register', {
     method: 'POST',
-    body: { nick: 'clientpow', password: 'Tr0ub4dor-and-3-ducks' },
+    body: { nick: 'clientpow', password: 'Tr0ub4dor-and-3-ducks', email },
     headers: { 'x-cheatlab-pow': challenge, 'x-cheatlab-pow-nonce': found },
+  });
+  const reg = await call(worker, env16, '/api/auth/register/verify', {
+    method: 'POST',
+    body: { challengeId: pending.json?.challengeId, code: env16.__testMailCodes.get(email) },
   });
   check('server accepted the client-style proof', reg.status === 201, `got ${reg.status} ${reg.text.slice(0, 160)}`);
 });
