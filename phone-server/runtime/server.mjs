@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalD1 } from './d1.mjs';
@@ -76,6 +76,7 @@ const env = {
   CAPTCHA_SECRET: await persistentSecret('CAPTCHA_SECRET'),
   KAGGLE_CONFIG_ENCRYPTION_KEY: await persistentSecret('KAGGLE_CONFIG_ENCRYPTION_KEY'),
   KAGGLE_TUNNEL_SECRET: await persistentSecret('KAGGLE_TUNNEL_SECRET'),
+  PHONE_ADMIN_TOKEN: await persistentSecret('PHONE_ADMIN_TOKEN'),
   ADMIN_IDS: process.env.ADMIN_IDS || '',
   MOD_TEXT_MODEL: process.env.MOD_TEXT_MODEL || '',
   MOD_IMAGE_MODEL: process.env.MOD_IMAGE_MODEL || '',
@@ -151,16 +152,23 @@ async function phoneAdminApi(request, url) {
   const json = (data, status = 200) => new Response(JSON.stringify(data), {
     status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
   });
-  const token = request.headers.get('x-cheatlab-session') || '';
-  const clientId = request.headers.get('x-cheatlab-client') || '';
-  if (!token || !clientId) return json({ error: 'Войдите в CHEATLAB в этом браузере.' }, 401);
-  const tokenHash = await secretHash(token);
-  const session = await DB.prepare('SELECT * FROM session WHERE token_hash = ?').bind(tokenHash).first();
-  if (!(await sessionValid(session, clientId))) return json({ error: 'Сессия недействительна. Войдите заново.' }, 401);
-  const user = await DB.prepare('SELECT id,nick,created_at FROM user WHERE id = ?').bind(session.user_id).first();
-  if (!user || !adminOf(env, user.id)) return json({ error: 'Доступ только для администратора. Укажите свой ID в ADMIN_IDS.' }, 403);
+  const supplied = (request.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+  const expected = Buffer.from(String(env.PHONE_ADMIN_TOKEN || ''));
+  const candidate = Buffer.from(supplied);
+  const tokenOk = expected.length > 0 && candidate.length === expected.length && timingSafeEqual(candidate, expected);
+  let admin = { id: 'phone-admin', nick: 'Phone Admin' };
+  if (!tokenOk) {
+    const token = request.headers.get('x-cheatlab-session') || '';
+    const clientId = request.headers.get('x-cheatlab-client') || '';
+    if (!token || !clientId) return json({ error: 'Введите Admin Token из config/runtime-secrets.json.' }, 401);
+    const tokenHash = await secretHash(token);
+    const session = await DB.prepare('SELECT * FROM session WHERE token_hash = ?').bind(tokenHash).first();
+    if (!(await sessionValid(session, clientId))) return json({ error: 'Сессия недействительна. Войдите заново.' }, 401);
+    const user = await DB.prepare('SELECT id,nick,created_at FROM user WHERE id = ?').bind(session.user_id).first();
+    if (!user || !adminOf(env, user.id)) return json({ error: 'Нет прав администратора.' }, 403);
+    admin = user;
+  }
   if (request.method !== 'GET' || url.pathname !== '/api/phone-admin/overview') return json({ error: 'Not found' }, 404);
-
   const count = async (table) => Number((await DB.prepare('SELECT COUNT(*) AS n FROM ' + table).first())?.n || 0);
   const [users, items, files, conversations, messages, mailboxes, reports, bans, moderators, wallets] = await Promise.all([
     count('user'), count('items'), count('files'), count('conversation'), count('message'),
@@ -170,7 +178,7 @@ async function phoneAdminApi(request, url) {
   ]);
   const latestUsers = (await DB.prepare('SELECT id,nick,created_at,role FROM user ORDER BY created_at DESC LIMIT 12').all()).results;
   const latestReports = (await DB.prepare('SELECT id,target_type,target_id,reason,status,created_at FROM report ORDER BY created_at DESC LIMIT 8').all()).results;
-  return json({ ok: true, admin: { id: user.id, nick: user.nick }, stats: { users, items, files, conversations, messages, mailboxes, reports, bans, moderators, wallets }, latestUsers, latestReports, runtime: { node: process.version, platform: process.platform, uptimeSeconds: Math.floor(process.uptime()), port: PORT, database: 'SQLite', ai: 'disabled' } });
+  return json({ ok: true, admin: { id: admin.id, nick: admin.nick }, stats: { users, items, files, conversations, messages, mailboxes, reports, bans, moderators, wallets }, latestUsers, latestReports, runtime: { node: process.version, platform: process.platform, uptimeSeconds: Math.floor(process.uptime()), port: PORT, database: 'SQLite', ai: 'disabled' } });
 }
 
 const server = createServer(async (req, res) => {
