@@ -1,6 +1,5 @@
 import { makeEnv, call } from './harness.mjs';
 import worker from '../src/index.js';
-import { solvePow } from '../src/abuse.js';
 import { ChatStore, rightsFor, dmPairKey, messageGame, MESSAGE_MAX } from '../src/chats.js';
 
 let pass = 0;
@@ -26,20 +25,16 @@ async function t(name, fn) {
 /** Registers one account into an existing env and returns its user id. */
 async function signupInto(env, nick) {
   const client = `cl-${nick.toLowerCase().replace(/[^a-z0-9]/g, '').padEnd(16, 'x').slice(0, 18)}`;
-  const first = await call(worker, env, '/api/auth/register', {
-    method: 'POST', client, body: { nick, password: 'correct-horse-battery-staple' },
+  const email = `${nick.toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', client, body: { nick, password: 'correct-horse-battery-staple', email },
   });
-  if (first.status !== 403 || !first.json?.pow?.challenge) {
-    throw new Error(`register did not ask for pow: ${first.status} ${first.text.slice(0, 120)}`);
-  }
-  const nonce = await solvePow(first.json.pow.challenge, env);
-  const second = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    client,
-    headers: { 'x-cheatlab-pow': first.json.pow.challenge, 'x-cheatlab-pow-nonce': String(nonce) },
-    body: { nick, password: 'correct-horse-battery-staple' },
+  if (pending.status !== 202) throw new Error(`register failed: ${pending.status} ${pending.text.slice(0, 120)}`);
+  const second = await call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', client,
+    body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) },
   });
-  if (second.status !== 201) throw new Error(`register failed: ${second.status} ${second.text.slice(0, 200)}`);
+  if (second.status !== 200) throw new Error(`register verification failed: ${second.status} ${second.text.slice(0, 200)}`);
   return second.json.user.id;
 }
 
