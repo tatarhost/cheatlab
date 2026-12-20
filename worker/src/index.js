@@ -908,6 +908,11 @@ function makeEmailCode() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
 }
 async function sendEmailCode(env, email, code, purpose) {
+  // Test-only delivery seam: production environments never define EMAIL_SINK.
+  // The test harness captures OTPs without bypassing OTP creation or verification.
+  if (typeof env.EMAIL_SINK === 'function') {
+    return (await env.EMAIL_SINK({ email, code, purpose })) === true;
+  }
   if (!env.RESEND_API_KEY) return false;
   const subject = purpose === 'register' ? 'Подтверждение регистрации CHEATLAB' : purpose === 'email_change' ? 'Подтверждение новой почты CHEATLAB' : 'Код входа в CHEATLAB';
   const text = purpose === 'register'
