@@ -5,6 +5,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalD1 } from './d1.mjs';
 import { LocalKV } from './kv.mjs';
+import { adminOf, sessionValid, secretHash } from '../../worker/src/accounts.js';
 import guard from '../../worker/src/guard.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -110,6 +111,7 @@ async function serveStatic(url, method, res) {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end('Bad path'); return true; }
   if (pathname === '/') pathname = '/index.html';
+  if (pathname === '/admin' || pathname === '/admin/') pathname = '/admin.html';
   const target = resolve(PUBLIC, '.' + pathname);
   if (target !== PUBLIC && !target.startsWith(PUBLIC + sep)) {
     res.writeHead(403).end('Forbidden'); return true;
@@ -145,9 +147,43 @@ async function readRequestBody(req, max = 60 * 1024 * 1024) {
   return Buffer.concat(chunks, size);
 }
 
+async function phoneAdminApi(request, url) {
+  const json = (data, status = 200) => new Response(JSON.stringify(data), {
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+  });
+  const token = request.headers.get('x-cheatlab-session') || '';
+  const clientId = request.headers.get('x-cheatlab-client') || '';
+  if (!token || !clientId) return json({ error: 'Войдите в CHEATLAB в этом браузере.' }, 401);
+  const tokenHash = await secretHash(token);
+  const session = await DB.prepare('SELECT * FROM session WHERE token_hash = ?').bind(tokenHash).first();
+  if (!(await sessionValid(session, clientId))) return json({ error: 'Сессия недействительна. Войдите заново.' }, 401);
+  const user = await DB.prepare('SELECT id,nick,created_at FROM user WHERE id = ?').bind(session.user_id).first();
+  if (!user || !adminOf(env, user.id)) return json({ error: 'Доступ только для администратора. Укажите свой ID в ADMIN_IDS.' }, 403);
+  if (request.method !== 'GET' || url.pathname !== '/api/phone-admin/overview') return json({ error: 'Not found' }, 404);
+
+  const count = async (table) => Number((await DB.prepare('SELECT COUNT(*) AS n FROM ' + table).first())?.n || 0);
+  const [users, items, files, conversations, messages, mailboxes, reports, bans, moderators, wallets] = await Promise.all([
+    count('user'), count('items'), count('files'), count('conversation'), count('message'),
+    count('mail_mailbox'), count('report'), count('ban'),
+    DB.prepare("SELECT COUNT(*) AS n FROM user WHERE role = 'moderator'").first().then(x => Number(x?.n || 0)),
+    count('spinog_wallet'),
+  ]);
+  const latestUsers = (await DB.prepare('SELECT id,nick,created_at,role FROM user ORDER BY created_at DESC LIMIT 12').all()).results;
+  const latestReports = (await DB.prepare('SELECT id,target_type,target_id,reason,status,created_at FROM report ORDER BY created_at DESC LIMIT 8').all()).results;
+  return json({ ok: true, admin: { id: user.id, nick: user.nick }, stats: { users, items, files, conversations, messages, mailboxes, reports, bans, moderators, wallets }, latestUsers, latestReports, runtime: { node: process.version, platform: process.platform, uptimeSeconds: Math.floor(process.uptime()), port: PORT, database: 'SQLite', ai: 'disabled' } });
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
+    if (url.pathname.startsWith('/api/phone-admin/')) {
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(', ') : String(value));
+      const response = await phoneAdminApi(new Request(url, { method: req.method || 'GET', headers }), url);
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+      return;
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (!url.pathname.startsWith('/api/') && !/^\/(?:f|r|m|a)\//.test(url.pathname)) {
         if (await serveStatic(url, req.method, res)) return;
