@@ -24,7 +24,7 @@ async function loadEnvFile() {
 }
 
 await loadEnvFile();
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.PORT || 8788);
 const HOST = process.env.HOST || '0.0.0.0';
 
 async function persistentSecret(name) {
