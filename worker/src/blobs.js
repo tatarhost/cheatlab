@@ -50,7 +50,9 @@ export class BlobStore {
    * like a limit.
    */
   get maxPutBytes() {
-    return this.remote ? Infinity : KV_MAX_PUT_BYTES;
+    return this.remote || String(this.env.LOCAL_FILE_STORE || '') === '1'
+      ? Infinity
+      : KV_MAX_PUT_BYTES;
   }
 
   async exists(sha) {
