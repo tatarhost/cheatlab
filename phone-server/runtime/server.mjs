@@ -9,7 +9,7 @@ import guard from '../../worker/src/guard.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
-const PUBLIC = resolve(ROOT, '../../public');
+const PUBLIC = resolve(ROOT, 'public');
 const DATA = resolve(HERE, '../data');
 const CONFIG = resolve(HERE, '../config');
 const PORT = Number(process.env.PORT || 8787);
