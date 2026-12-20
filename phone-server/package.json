@@ -1,0 +1,13 @@
+{
+  "name": "cheatlab-phone-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "migrate": "node migrate.mjs",
+    "check": "node --check migrate.mjs"
+  }
+}
