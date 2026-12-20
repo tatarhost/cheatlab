@@ -15,7 +15,7 @@ import worker from '../src/index.js';
 const PUBLIC = new URL('../../public/', import.meta.url);
 const appSrc = readFileSync(new URL('app.js', PUBLIC), 'utf8')
   // This DOM-only harness does not exercise the separately bundled MCP screen.
-  .replace(/^import \\{ viewMcpPage \\} from ['\"]\\.\\/mcp\\.js\\?v=3['\"];?\\s*/m, '');
+  .replace(/^import \{ viewMcpPage \} from ['"]\.\/mcp\.js\?v=3['"];?\s*/m, '');
 // Point the app at the harness host instead of production, so the stubbed
 // fetch below can hand the Request straight to the Worker.
 const appHtml = readFileSync(new URL('index.html', PUBLIC), 'utf8')
