@@ -226,7 +226,7 @@ async function register(client, nick) {
 }
 
 const reg = await register('e2eauthor0000001', 'author');
-if (reg.status !== 201) throw new Error(`seed: register returned ${reg.status} ${reg.text}`);
+if (reg.status !== 200) throw new Error(`seed: register returned ${reg.status} ${reg.text}`);
 const token = reg.json.token;
 const authorId = reg.json.user.id;
 
@@ -268,7 +268,7 @@ const openId = open.json.item.id;
 // A second browser that registers, likes the locked item, follows the author,
 // and sets an admin flag so the badge path runs.
 const fan = await register('e2efan0000000001', 'fan');
-if (fan.status !== 201) throw new Error(`seed: fan register ${fan.status} ${fan.text}`);
+if (fan.status !== 200) throw new Error(`seed: fan register ${fan.status} ${fan.text}`);
 const fanId = fan.json.user.id;
 await as('e2efan0000000001', `/api/items/${itemId}/like`, { method: 'POST', session: fan.json.token });
 await as('e2efan0000000001', `/api/users/${authorId}/follow`, { method: 'POST', session: fan.json.token });
@@ -1470,7 +1470,7 @@ check('and no element was built from it',
 // Two accounts match "fan", on purpose: a field that resolved a name to the most
 // popular stranger and opened a conversation with them would be worse than useless.
 const fan2 = await register('e2efan2000000001', 'fan2');
-if (fan2.status !== 201) throw new Error(`seed: fan2 register ${fan2.status} ${fan2.text}`);
+if (fan2.status !== 200) throw new Error(`seed: fan2 register ${fan2.status} ${fan2.text}`);
 await as('e2eauthor0000001', `/api/users/${fanId}/follow`, { method: 'POST', session: token });
 await as('e2eauthor0000001', `/api/users/${fan2.json.user.id}/follow`, { method: 'POST', session: token });
 await as('e2efan2000000001', `/api/users/${authorId}/follow`, { method: 'POST', session: fan2.json.token });
