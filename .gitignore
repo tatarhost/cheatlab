@@ -19,3 +19,10 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# CHEATLAB phone runtime: local database, uploads, and secrets
+phone-server/config/runtime.env
+phone-server/config/runtime-secrets.json
+phone-server/data/*.sqlite3
+phone-server/data/*.sqlite3-*
+phone-server/data/kv/
