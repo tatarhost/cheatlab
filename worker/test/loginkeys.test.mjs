@@ -10,7 +10,6 @@
  */
 import { makeEnv, call } from './harness.mjs';
 import worker from '../src/index.js';
-import { solvePow } from '../src/abuse.js';
 import {
   b32encode, b32decode, issueLoginKey, verifyLoginKey,
   LOGIN_KEY_PREFIX, LOGIN_KEY_TTL_MS,
@@ -36,15 +35,15 @@ async function t(name, fn) {
   }
 }
 
-/** Register through the real route, solving the real proof of work. */
+/** Register through the real email-OTP route. */
 async function register(env, { nick = 'keyholder', client = 'testclient0123456789abcdef' } = {}) {
-  const challenge = await call(worker, env, '/api/auth/pow', { client });
-  const nonce = await solvePow(challenge.json.challenge, env);
-  return call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick, password: 'Tr0ub4dor-and-3-ducks' },
-    client,
-    headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
+  const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', body: { nick, password: 'Tr0ub4dor-and-3-ducks', email }, client,
+  });
+  if (pending.status !== 202) return pending;
+  return call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) }, client,
   });
 }
 
@@ -134,7 +133,7 @@ await t('minting a key requires a session', async (env) => {
 
 await t('a minted key logs a second browser in', async (env) => {
   const reg = await register(env, { nick: 'alice' });
-  check('registered', reg.status === 201, `got ${reg.status}`);
+  check('registered', reg.status === 200, `got ${reg.status}`);
 
   const mint = await call(worker, env, '/api/auth/key', {
     method: 'POST', session: reg.json.token,
