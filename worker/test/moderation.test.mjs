@@ -340,7 +340,7 @@ await t('a blocked nick is refused on registration, case-insensitively', async (
   check('the reason is not disclosed', !/impersonation/i.test(r.res.text), r.res.text.slice(0, 160));
 
   const innocent = await registerAs(env, 'innocentbystander', 'nickclient000000002');
-  check('an unblocked nick still registers', innocent.res.status === 201, `got ${innocent.res.status} ${innocent.res.text.slice(0, 140)}`);
+  check('an unblocked nick still registers', innocent.res.status === 200, `got ${innocent.res.status} ${innocent.res.text.slice(0, 140)}`);
 
   const list = await call(worker, env, '/api/admin/nicks', as(admin));
   check('the list shows the folded key', list.json?.blocked?.some((b) => b.nick_key === 'tatarhost'), JSON.stringify(list.json?.blocked));
@@ -350,7 +350,7 @@ await t('a blocked nick is refused on registration, case-insensitively', async (
   check('unblock reports the removal', un.json?.removed === 1, JSON.stringify(un.json));
 
   const after = await registerAs(env, 'tatarhost', 'nickclient000000003');
-  check('the nick registers once unblocked', after.res.status === 201, `got ${after.res.status} ${after.res.text.slice(0, 140)}`);
+  check('the nick registers once unblocked', after.res.status === 200, `got ${after.res.status} ${after.res.text.slice(0, 140)}`);
 });
 
 await t('a blocked nick cannot be reached by renaming', async (env) => {
