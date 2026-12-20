@@ -24,7 +24,9 @@
     "tail": "wrangler tail --config wrangler.toml",
     "test:mcp": "node --experimental-sqlite test/mcp.test.mjs",
     "test:kaggle-ai": "node --experimental-sqlite test/kaggle-ai.test.mjs && node test/kaggle-tunnel.test.mjs",
-    "test:kaggle-tunnel": "node test/kaggle-tunnel.test.mjs"
+    "test:kaggle-tunnel": "node test/kaggle-tunnel.test.mjs",
+    "test:phone": "npm test",
+    "install:phone": "npm install --omit=dev"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
