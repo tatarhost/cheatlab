@@ -10,8 +10,8 @@ import guard from '../../worker/src/guard.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
 const PUBLIC = resolve(ROOT, 'public');
-const DATA = resolve(HERE, '../data');
-const CONFIG = resolve(HERE, '../config');
+const DATA = resolve(process.env.CHEATLAB_DATA_DIR || resolve(HERE, '../data'));
+const CONFIG = resolve(process.env.CHEATLAB_CONFIG_DIR || resolve(HERE, '../config'));
 async function loadEnvFile() {
   const file = join(CONFIG, 'runtime.env');
   try {
@@ -183,7 +183,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log('CHEATLAB Phone Runtime listening on http://' + HOST + ':' + PORT);
+  console.log('CHEATLAB Phone Runtime listening on http://' + HOST + ':' + server.address().port);
   console.log('Database:', dbPath);
   console.log('Website: same-origin API mode');
   console.log('Email OTP:', env.RESEND_API_KEY ? 'Resend configured' : 'NOT CONFIGURED (registration/login email codes unavailable)');
