@@ -20,7 +20,7 @@ npm run migrate
 npm start
 ```
 
-The server listens on port 8787 by default. Open `http://127.0.0.1:8787` on
+The native runtime listens on port 8788 by default so it can be tested beside the older 8787 prototype. Open `http://127.0.0.1:8788` on
 the phone to verify the site. `npm start` serves both the static site and the
 same-origin API; it does not use Wrangler or install `workerd`.
 
