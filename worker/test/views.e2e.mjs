@@ -212,10 +212,16 @@ async function register(client, nick) {
   const bits = Math.min(30, Math.max(8, Number(cfg.json?.powBits) || 8));
   const { challenge } = (await as(client, '/api/auth/pow')).json;
   const nonce = await solvePowLocal(challenge, bits);
-  return as(client, '/api/auth/register', {
+  const email = `${nick}@example.test`;
+  const pending = await as(client, '/api/auth/register', {
     method: 'POST',
-    body: { nick, password: 'Tr0ub4dor-and-3-ducks' },
+    body: { nick, password: 'Tr0ub4dor-and-3-ducks', email },
     headers: { 'x-cheatlab-pow': challenge, 'x-cheatlab-pow-nonce': nonce },
+  });
+  if (pending.status !== 202) return pending;
+  return as(client, '/api/auth/register/verify', {
+    method: 'POST',
+    body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) },
   });
 }
 
