@@ -42,3 +42,23 @@ tunnel are not yet connected. Existing Cloudflare data has not been imported,
 and external HTTPS/inbound connectivity has not been verified. Do not change
 `cheatlab.fun` DNS, disable the old Worker, or delete the existing service
 until these remaining items are implemented and tested.
+
+
+## Phone admin panel
+
+After the first start (or restart after updating), the runtime creates a private
+admin bearer token in `config/runtime-secrets.json`. Open
+`http://127.0.0.1:8788/admin` on the phone and paste the token. The dashboard
+is read-only in this first stage: it shows SQLite-backed account/content/chat/
+mail/Spinog counts, recent accounts and reports, and runtime status. The token
+is generated locally, is not committed to Git, and must never be shared.
+
+To print the token locally in Termux:
+
+```sh
+node --input-type=module -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('config/runtime-secrets.json','utf8')).PHONE_ADMIN_TOKEN)"
+```
+
+The token is kept in the current browser tab's session storage. If it is lost,
+read it again from the private file. Do not expose port 8788 to the public
+internet until HTTPS and network access controls are configured.
