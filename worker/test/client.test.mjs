@@ -112,6 +112,16 @@ async function clientRegister(env, nick, client = CLIENT_ID) {
   return { res, pending, bits, challenge, nonce };
 }
 
+async function clientLogin(env, nick, password, client = CLIENT_ID) {
+  const email = `${nick}@example.test`;
+  const pending = await call(worker, env, '/api/auth/login', { method: 'POST', client, body: { nick, password } });
+  if (pending.status !== 202) return pending;
+  return call(worker, env, '/api/auth/login/verify', {
+    method: 'POST', client,
+    body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) },
+  });
+}
+
 /* --------------------------------------------------------------- the flow -- */
 
 await t('a person can register from the browser and land on a usable session', async (env) => {
@@ -157,7 +167,7 @@ await t('a profile page has everything it renders', async (env) => {
   // Bob is a second browser, so every call he makes carries his own client id.
   const BOB_CLIENT = 'clientcontract02';
   const b = await clientRegister(env, 'bob', BOB_CLIENT);
-  check('bob registered', b.res.status === 201, b.res.text.slice(0, 160));
+  check('bob registered', b.res.status === 200, b.res.text.slice(0, 160));
   const bob = b.res.json;
 
   const follow = await clientApi(env, `/api/users/${alice.id}/follow`, {
@@ -463,9 +473,7 @@ await t('a view counts once per browser, and never for the author', async (env) 
   // And the account-owner skip is a separate check from the author one: signing
   // in from a second browser gives a session bound to *that* client, so this
   // passes through identity() and is then excluded by owner, not by author.
-  const second = await call(worker, env, '/api/auth/login', {
-    method: 'POST', client: THREE, body: { nick: 'viewerless', password: 'Tr0ub4dor-and-3-ducks' },
-  });
+  const second = await clientLogin(env, 'viewerless', 'Tr0ub4dor-and-3-ducks', THREE);
   check('signed in from another browser', second.status === 200, `${second.status} ${second.text.slice(0, 160)}`);
   const asOwner = await clientApi(env, `/api/items/${id}`, { client: THREE, session: second.json.token });
   check('the account owner is skipped from another browser too', asOwner.json?.item?.hits === afterFirst + 1, `${asOwner.json?.item?.hits}`);
