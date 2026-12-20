@@ -95,17 +95,21 @@ async function clientRegister(env, nick, client = CLIENT_ID) {
   const bits = Math.min(30, Math.max(8, Number(config.json?.powBits) || 18));
   const { challenge } = (await clientApi(env, '/api/auth/pow')).json;
   const nonce = await clientSolvePow(challenge, bits);
-  const res = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    client,
-    body: { nick, password: 'Tr0ub4dor-and-3-ducks' },
+  const email = `${nick}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', client,
+    body: { nick, password: 'Tr0ub4dor-and-3-ducks', email },
     headers: {
       'x-cheatlab-client': client,
       'x-cheatlab-pow': challenge,
       'x-cheatlab-pow-nonce': nonce,
     },
   });
-  return { res, bits, challenge, nonce };
+  const res = pending.status === 202 ? await call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', client,
+    body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) },
+  }) : pending;
+  return { res, pending, bits, challenge, nonce };
 }
 
 /* --------------------------------------------------------------- the flow -- */
@@ -114,7 +118,7 @@ await t('a person can register from the browser and land on a usable session', a
   // POW_BITS is lowered in the test env, so this is fast; the difficulty itself
   // is asserted against the advertised value rather than assumed.
   const { res, bits, challenge, nonce } = await clientRegister(env, 'flowuser');
-  check('registration accepted', res.status === 201, `got ${res.status} ${res.text.slice(0, 200)}`);
+  check('registration accepted', res.status === 200, `got ${res.status} ${res.text.slice(0, 200)}`);
   check('a token is returned', typeof res.json?.token === 'string');
   check('a user is returned', res.json?.user?.nick === 'flowuser', JSON.stringify(res.json?.user));
   check('difficulty came from /api/config', bits >= 8 && bits <= 30, `got ${bits}`);
@@ -130,7 +134,7 @@ await t('a person can register from the browser and land on a usable session', a
 
 await t('a profile page has everything it renders', async (env) => {
   const a = await clientRegister(env, 'alice');
-  check('alice registered', a.res.status === 201, a.res.text.slice(0, 160));
+  check('alice registered', a.res.status === 200, a.res.text.slice(0, 160));
   const alice = a.res.json.user;
 
   const profile = await clientApi(env, `/api/users/${alice.id}`);
