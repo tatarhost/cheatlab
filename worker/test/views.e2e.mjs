@@ -16,7 +16,7 @@ const PUBLIC = new URL('../../public/', import.meta.url);
 const appSrc = readFileSync(new URL('app.js', PUBLIC), 'utf8')
   // The harness exercises the shared app shell; page-specific lazy modules are
   // covered by their own route/API suites and are stubbed in this DOM context.
-  .replace(/^import \\{ [^}]+ \\} from ['\"]\\.\\/(?:mcp|models|flasher|kaggle-ai)\\.js\\?v=\\d+['\"];?\\s*/gm, '');
+  .replace(/^import \{ [^}]+ \} from ['"]\.\/(?:mcp|models|flasher|kaggle-ai)\.js\?v=\d+['"];?\s*/gm, '');
 // Point the app at the harness host instead of production, so the stubbed
 // fetch below can hand the Request straight to the Worker.
 const appHtml = readFileSync(new URL('index.html', PUBLIC), 'utf8')
