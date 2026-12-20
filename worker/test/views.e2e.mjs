@@ -138,6 +138,9 @@ class Element extends Node {
 class TextNode extends Node {
   constructor(t) { super(); this.nodeType = 3; this.textContent = String(t); }
 }
+class CommentNode extends Node {
+  constructor(t) { super(); this.nodeType = 8; this.textContent = String(t); }
+}
 
 /** Flattens the stub tree to text so a check can look for what was rendered. */
 function textOf(node, out = []) {
@@ -412,6 +415,7 @@ async function boot(route, { client, session, editKeys = {}, accessKeys = {} } =
     createElement: (t) => (t === 'canvas' ? makeCanvas() : new Element(t)),
     createElementNS: (_n, t) => new Element(t),
     createTextNode: (t) => new TextNode(t),
+    createComment: (t) => new CommentNode(t),
     createDocumentFragment: () => new Element('#f'),
     querySelector: (s) => {
       if (s.startsWith('#')) return byId.get(s.slice(1)) ?? null;
