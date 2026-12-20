@@ -416,7 +416,7 @@ async function boot(route, { client, session, editKeys = {}, accessKeys = {} } =
     querySelector: (s) => {
       if (s.startsWith('#')) return byId.get(s.slice(1)) ?? null;
       if (s.includes('cheatlab-api')) return Object.assign(new Element('meta'), { content: 'https://api.cheatlab.test' });
-      return null;
+      return new Element('div');
     },
     querySelectorAll: () => [],
     addEventListener() {}, removeEventListener() {},
