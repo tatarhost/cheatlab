@@ -8,6 +8,8 @@
   },
   "scripts": {
     "migrate": "node migrate.mjs",
-    "check": "node --check migrate.mjs"
+    "check": "node --check migrate.mjs && npm run check:runtime",
+    "start": "node runtime/server.mjs",
+    "check:runtime": "node --check runtime/server.mjs && node --check runtime/d1.mjs && node --check runtime/kv.mjs"
   }
 }
