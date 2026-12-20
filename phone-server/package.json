@@ -11,6 +11,6 @@
     "check": "node --check migrate.mjs && npm run check:runtime",
     "start": "node runtime/server.mjs",
     "check:runtime": "node --check runtime/server.mjs && node --check runtime/d1.mjs && node --check runtime/kv.mjs",
-    "test:runtime": "node test/runtime-adapters.test.mjs"
+    "test:runtime": "node test/runtime-adapters.test.mjs && node test/runtime-server.test.mjs"
   }
 }
