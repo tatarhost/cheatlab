@@ -88,12 +88,12 @@ function config(env) {
   // and the client is told which store is actually in use.
   const wantedFileBytes = Number(env.MAX_FILE_MB || 50) * 1024 * 1024;
   const stored = cloudinaryReady(env);
+  const local = String(env.LOCAL_FILE_STORE || '') === '1';
   return {
-    // 50 MB is the free Workers request body limit divided by two, and also well
-    // under Cloudinary's 100 MB per-file cap, so the Worker never becomes the
-    // bottleneck for a large archive.
-    maxFileBytes: stored ? wantedFileBytes : Math.min(wantedFileBytes, KV_MAX_PUT_BYTES),
-    storage: stored ? 'cloudinary' : 'kv',
+    // Local filesystem storage has no Workers KV per-value ceiling. The HTTP
+    // runtime still enforces its own request-size limit before reading uploads.
+    maxFileBytes: stored || local ? wantedFileBytes : Math.min(wantedFileBytes, KV_MAX_PUT_BYTES),
+    storage: stored ? 'cloudinary' : local ? 'local' : 'kv',
     maxTextBytes: Number(env.MAX_TEXT_KB || 256) * 1024,
     maxFilesPerItem: Number(env.MAX_FILES || 60),
     titleMax: Number(env.TITLE_MAX || 120),
