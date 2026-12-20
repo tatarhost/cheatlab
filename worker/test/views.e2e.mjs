@@ -84,9 +84,15 @@ class Element extends Node {
   }
   click() { return this.fire('click'); }
   submit() { return this.fire('submit'); }
-  append(...k) { this.children.push(...k); }
-  prepend(...k) { this.children.unshift(...k); }
-  replaceChildren(...k) { this.children = k; }
+  append(...k) { for (const node of k) if (node && typeof node === 'object') node.parentNode = this; this.children.push(...k); }
+  prepend(...k) { for (const node of k) if (node && typeof node === 'object') node.parentNode = this; this.children.unshift(...k); }
+  insertBefore(node, reference) {
+    const index = this.children.indexOf(reference);
+    if (node && typeof node === 'object') node.parentNode = this;
+    if (index < 0) this.children.push(node); else this.children.splice(index, 0, node);
+    return node;
+  }
+  replaceChildren(...k) { for (const node of k) if (node && typeof node === 'object') node.parentNode = this; this.children = k; }
   setAttribute(k, v) { this.attributes[k] = v; }
   getAttribute(k) { return this.attributes[k] ?? null; }
   removeAttribute(k) { delete this.attributes[k]; }
