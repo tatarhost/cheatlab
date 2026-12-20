@@ -1,56 +1,44 @@
-# CHEATLAB Phone Server — migration milestone
+# CHEATLAB phone runtime
 
-This directory is the first migration step for running CHEATLAB on an Android/Termux host.
+The phone migration is staged separately from the live Worker. The SQLite
+migration runner imports all current SQL migrations into a local database. The
+native Node.js runtime then serves the existing `public/` site and forwards
+ordinary HTTP API routes to the existing CHEATLAB router with local SQLite and
+filesystem-KV adapters.
 
-## What this milestone does
-
-- Uses the existing numbered SQLite/D1 migrations from `worker/migrations/`.
-- Creates a local SQLite database at `phone-server/data/cheatlab.sqlite3`.
-- Applies migrations in filename order and records each applied migration.
-- Uses a transaction per migration. If a migration fails, that migration is rolled back.
-- Keeps the current `main` branch and public deployment unchanged; work happens on `phone-server-migration`.
-
-## Termux prerequisites
-
-Install Node.js 22 or newer:
-
-```sh
-pkg update -y
-pkg install -y nodejs-lts git
-node --version
-```
-
-Node must expose the built-in `node:sqlite` module.
-
-## Apply the existing schema locally
+## Termux setup
 
 From the repository root:
 
 ```sh
 cd phone-server
+mkdir -p config
+cp runtime/runtime.env.example config/runtime.env
+nano config/runtime.env
+npm run check
 npm run migrate
+npm start
 ```
 
-Or choose a database path:
+The server listens on port 8787 by default. Open `http://127.0.0.1:8787` on
+the phone to verify the site. `npm start` serves both the static site and the
+same-origin API; it does not use Wrangler or install `workerd`.
 
-```sh
-CHEATLAB_DB_PATH="$HOME/cheatlab-data/cheatlab.sqlite3" npm run migrate
-```
+## Required private settings
 
-The migration runner is safe to re-run: already applied migration names are skipped.
+- `RESEND_API_KEY`: required for email verification codes during registration
+  and login.
+- `MODERATION_API_URL`, `MODERATION_API_KEY`, `MODERATION_MODEL`: an
+  OpenAI-compatible moderation provider. Without it, guarded content writes
+  remain fail-closed.
+- Generated local secrets are saved in `config/runtime-secrets.json` with
+  restrictive file permissions. Back up this file securely with the database.
 
-## Important current limitations
+## Not a production cutover yet
 
-This is not yet a complete replacement server. It only prepares the local database schema. The existing Worker also depends on Workers KV, Durable Objects, Workers AI, Cloudinary, environment secrets, and runtime-specific request behavior. These are not silently replaced by stubs.
-
-Next stages:
-1. Implement and test a local D1-compatible SQLite adapter and persistent file/blob store.
-2. Run existing API handlers under Node without changing business logic.
-3. Replace chat Durable Objects with a local WebSocket room service.
-4. Port AI/provider integrations and scheduled tasks with explicit configuration.
-5. Serve the existing `public/` frontend and run integration tests.
-6. Test HTTPS reachability and Wi-Fi/SIM failover before changing domain DNS.
-
-Do not change `cheatlab.fun` DNS or shut down the existing deployment until data is exported, imported, verified, and the phone server passes the full test suite.
-
-Never commit database files, admin tokens, API keys, or other secrets.
+The current native runtime has HTTP routing, static delivery, SQLite, and local
+file storage. Native WebSocket adapters for live chat and the Kaggle reverse
+tunnel are not yet connected. Existing Cloudflare data has not been imported,
+and external HTTPS/inbound connectivity has not been verified. Do not change
+`cheatlab.fun` DNS, disable the old Worker, or delete the existing service
+until these remaining items are implemented and tested.
