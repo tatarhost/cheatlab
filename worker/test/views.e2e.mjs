@@ -420,7 +420,7 @@ async function boot(route, { client, session, editKeys = {}, accessKeys = {} } =
     querySelector: (s) => {
       if (s.startsWith('#')) return byId.get(s.slice(1)) ?? null;
       if (s.includes('cheatlab-api')) return Object.assign(new Element('meta'), { content: 'https://api.cheatlab.test' });
-      return new Element('div');
+      return Object.assign(new Element('div'), { parentNode: byId.get('app') });
     },
     querySelectorAll: () => [],
     addEventListener() {}, removeEventListener() {},
