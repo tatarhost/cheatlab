@@ -47,6 +47,16 @@ async function register(env, { nick = 'keyholder', client = 'testclient012345678
   });
 }
 
+async function loginWithKey(env, key, client) {
+  const pending = await call(worker, env, '/api/auth/keylogin', { method: 'POST', body: { key }, client });
+  if (pending.status !== 202) return pending;
+  const parsed = await verifyLoginKey(env.LOGIN_KEY_SECRET, key);
+  const row = await env.DB.prepare('SELECT email FROM user WHERE id = ?').bind(parsed.userId).first();
+  return call(worker, env, '/api/auth/login/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(row.email) }, client,
+  });
+}
+
 /* ------------------------------------------------------------ unit: codec */
 
 await t('base32 round-trips and rejects corrupt input', () => {
@@ -143,9 +153,7 @@ await t('a minted key logs a second browser in', async (env) => {
 
   // A different client id — the whole use case: another browser, no password.
   const other = 'otherclient0987654321abcdef';
-  const login = await call(worker, env, '/api/auth/keylogin', {
-    method: 'POST', body: { key: mint.json.key }, client: other,
-  });
+  const login = await loginWithKey(env, mint.json.key, other);
   check('login accepted', login.status === 200, `got ${login.status} ${login.text.slice(0, 160)}`);
   check('session token issued', typeof login.json?.token === 'string');
   check('user is the minting account', login.json?.user?.nick === 'alice', JSON.stringify(login.json?.user));
@@ -157,9 +165,7 @@ await t('a minted key logs a second browser in', async (env) => {
   check('session useless from a third client', elsewhere.json?.user === null, JSON.stringify(elsewhere.json));
 
   // And the key keeps working: it is a link, not a single-use token.
-  const again = await call(worker, env, '/api/auth/keylogin', {
-    method: 'POST', body: { key: mint.json.key }, client: 'thirdclient555555555555ccccc',
-  });
+  const again = await loginWithKey(env, mint.json.key, 'thirdclient555555555555ccccc');
   check('same key works again from another browser', again.status === 200, `got ${again.status}`);
 });
 
