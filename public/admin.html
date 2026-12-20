@@ -25,7 +25,7 @@ code{font-size:11px;color:#c8c8c8;overflow-wrap:anywhere}.empty{padding:16px 0;c
 <header><div class="brand">CHEATLAB <span style="color:#777">/ PHONE</span></div><div class="tag">ADMIN CONSOLE</div></header>
 <main>
 <div class="top"><div><h1>Панель сервера</h1><p id="who">Проверка прав администратора…</p></div><button id="refresh">Обновить данные ↻</button></div>
-<div id="status" class="status">Подключение к локальному серверу…</div>
+<div class="section" style="margin-bottom:14px"><label for="adminToken" style="display:block;margin-bottom:8px">Admin Token <span style="color:#888">(из config/runtime-secrets.json)</span></label><div style="display:flex;gap:8px"><input id="adminToken" type="password" autocomplete="current-password" placeholder="Вставь Admin Token" style="flex:1;min-width:0;background:#080808;color:#fff;border:1px solid #444;padding:11px"><button id="saveToken">Подключить</button></div></div><div id="status" class="status">Подключение к локальному серверу…</div>
 <div id="content" hidden>
 <div class="grid" id="metrics"></div>
 <div class="columns">
@@ -46,7 +46,7 @@ async function load(){
   if(!session?.token||!client)throw new Error('Сначала войдите в CHEATLAB в этом же браузере, затем обновите страницу.');
   const r=await fetch('/api/phone-admin/overview',{headers:{'x-cheatlab-session':session.token,'x-cheatlab-client':client},cache:'no-store'});
   const d=await r.json();if(!r.ok)throw new Error(d.error||'Ошибка доступа');
-  $('who').textContent='Администратор: '+d.admin.nick+' · '+d.admin.id;
+  sessionStorage.setItem('cheatlab.phoneAdminToken',token);$('adminToken').value=token;$('who').textContent='Администратор: '+d.admin.nick+' · '+d.admin.id;
   const labels={users:'Пользователи',items:'Публикации',files:'Файлы',conversations:'Диалоги',messages:'Сообщения',mailboxes:'Почтовые ящики',reports:'Жалобы',bans:'Записи банов',moderators:'Модераторы',wallets:'Кошельки'};
   $('metrics').innerHTML=Object.entries(labels).map(([k,v])=>'<div class="metric"><span>'+v+'</span><strong>'+Number(d.stats[k]||0).toLocaleString('ru-RU')+'</strong></div>').join('');
   $('users').innerHTML=d.latestUsers.length?'<table><thead><tr><th>Аккаунт</th><th>Роль</th><th>ID</th></tr></thead><tbody>'+d.latestUsers.map(u=>'<tr><td>'+esc(u.nick)+'</td><td>'+esc(u.role||'user')+'</td><td><code>'+esc(u.id)+'</code></td></tr>').join('')+'</tbody></table>':'<div class="empty">Пользователей пока нет.</div>';
@@ -56,5 +56,5 @@ async function load(){
   $('content').hidden=false;status.textContent='Сервер отвечает. Данные загружены.';
  }catch(e){$('content').hidden=true;status.className='status error';status.textContent=e.message;$('who').textContent='Нет подтверждённой административной сессии.'}
 }
-$('refresh').addEventListener('click',load);load();
+$('refresh').addEventListener('click',load);$('saveToken').addEventListener('click',()=>{sessionStorage.setItem('cheatlab.phoneAdminToken',$('adminToken').value.trim());load()});$('adminToken').value=sessionStorage.getItem('cheatlab.phoneAdminToken')||'';load();
 </script></body></html>
