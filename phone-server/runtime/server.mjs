@@ -12,9 +12,6 @@ const ROOT = resolve(HERE, '../..');
 const PUBLIC = resolve(ROOT, 'public');
 const DATA = resolve(HERE, '../data');
 const CONFIG = resolve(HERE, '../config');
-const PORT = Number(process.env.PORT || 8787);
-const HOST = process.env.HOST || '0.0.0.0';
-
 async function loadEnvFile() {
   const file = join(CONFIG, 'runtime.env');
   try {
@@ -25,6 +22,10 @@ async function loadEnvFile() {
     }
   } catch { /* optional local configuration */ }
 }
+
+await loadEnvFile();
+const PORT = Number(process.env.PORT || 8787);
+const HOST = process.env.HOST || '0.0.0.0';
 
 async function persistentSecret(name) {
   const file = join(CONFIG, 'runtime-secrets.json');
@@ -77,6 +78,7 @@ const env = {
   ADMIN_IDS: process.env.ADMIN_IDS || '',
   MOD_TEXT_MODEL: process.env.MOD_TEXT_MODEL || '',
   MOD_IMAGE_MODEL: process.env.MOD_IMAGE_MODEL || '',
+  waitUntil(promise) { void Promise.resolve(promise).catch((error) => console.error('[waitUntil]', error)); },
 };
 
 if (process.env.MODERATION_API_URL && process.env.MODERATION_API_KEY) {
