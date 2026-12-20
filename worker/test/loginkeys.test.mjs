@@ -10,7 +10,6 @@
  */
 import { makeEnv, call } from './harness.mjs';
 import worker from '../src/index.js';
-import { solvePow } from '../src/abuse.js';
 import {
   b32encode, b32decode, issueLoginKey, verifyLoginKey,
   LOGIN_KEY_PREFIX, LOGIN_KEY_TTL_MS,
@@ -36,15 +35,25 @@ async function t(name, fn) {
   }
 }
 
-/** Register through the real route, solving the real proof of work. */
+/** Register through the real email-OTP route. */
 async function register(env, { nick = 'keyholder', client = 'testclient0123456789abcdef' } = {}) {
-  const challenge = await call(worker, env, '/api/auth/pow', { client });
-  const nonce = await solvePow(challenge.json.challenge, env);
-  return call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick, password: 'Tr0ub4dor-and-3-ducks' },
-    client,
-    headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
+  const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', body: { nick, password: 'Tr0ub4dor-and-3-ducks', email }, client,
+  });
+  if (pending.status !== 202) return pending;
+  return call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) }, client,
+  });
+}
+
+async function loginWithKey(env, key, client) {
+  const pending = await call(worker, env, '/api/auth/keylogin', { method: 'POST', body: { key }, client });
+  if (pending.status !== 202) return pending;
+  const parsed = await verifyLoginKey(env.LOGIN_KEY_SECRET, key);
+  const row = await env.DB.prepare('SELECT email FROM user WHERE id = ?').bind(parsed.userId).first();
+  return call(worker, env, '/api/auth/login/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(row.email) }, client,
   });
 }
 
@@ -134,7 +143,7 @@ await t('minting a key requires a session', async (env) => {
 
 await t('a minted key logs a second browser in', async (env) => {
   const reg = await register(env, { nick: 'alice' });
-  check('registered', reg.status === 201, `got ${reg.status}`);
+  check('registered', reg.status === 200, `got ${reg.status}`);
 
   const mint = await call(worker, env, '/api/auth/key', {
     method: 'POST', session: reg.json.token,
@@ -144,9 +153,7 @@ await t('a minted key logs a second browser in', async (env) => {
 
   // A different client id — the whole use case: another browser, no password.
   const other = 'otherclient0987654321abcdef';
-  const login = await call(worker, env, '/api/auth/keylogin', {
-    method: 'POST', body: { key: mint.json.key }, client: other,
-  });
+  const login = await loginWithKey(env, mint.json.key, other);
   check('login accepted', login.status === 200, `got ${login.status} ${login.text.slice(0, 160)}`);
   check('session token issued', typeof login.json?.token === 'string');
   check('user is the minting account', login.json?.user?.nick === 'alice', JSON.stringify(login.json?.user));
@@ -158,9 +165,7 @@ await t('a minted key logs a second browser in', async (env) => {
   check('session useless from a third client', elsewhere.json?.user === null, JSON.stringify(elsewhere.json));
 
   // And the key keeps working: it is a link, not a single-use token.
-  const again = await call(worker, env, '/api/auth/keylogin', {
-    method: 'POST', body: { key: mint.json.key }, client: 'thirdclient555555555555ccccc',
-  });
+  const again = await loginWithKey(env, mint.json.key, 'thirdclient555555555555ccccc');
   check('same key works again from another browser', again.status === 200, `got ${again.status}`);
 });
 

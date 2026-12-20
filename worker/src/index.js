@@ -88,12 +88,12 @@ function config(env) {
   // and the client is told which store is actually in use.
   const wantedFileBytes = Number(env.MAX_FILE_MB || 50) * 1024 * 1024;
   const stored = cloudinaryReady(env);
+  const local = String(env.LOCAL_FILE_STORE || '') === '1';
   return {
-    // 50 MB is the free Workers request body limit divided by two, and also well
-    // under Cloudinary's 100 MB per-file cap, so the Worker never becomes the
-    // bottleneck for a large archive.
-    maxFileBytes: stored ? wantedFileBytes : Math.min(wantedFileBytes, KV_MAX_PUT_BYTES),
-    storage: stored ? 'cloudinary' : 'kv',
+    // Local filesystem storage has no Workers KV per-value ceiling. The HTTP
+    // runtime still enforces its own request-size limit before reading uploads.
+    maxFileBytes: stored || local ? wantedFileBytes : Math.min(wantedFileBytes, KV_MAX_PUT_BYTES),
+    storage: stored ? 'cloudinary' : local ? 'local' : 'kv',
     maxTextBytes: Number(env.MAX_TEXT_KB || 256) * 1024,
     maxFilesPerItem: Number(env.MAX_FILES || 60),
     titleMax: Number(env.TITLE_MAX || 120),
@@ -908,6 +908,11 @@ function makeEmailCode() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
 }
 async function sendEmailCode(env, email, code, purpose) {
+  // Test-only delivery seam: production environments never define EMAIL_SINK.
+  // The test harness captures OTPs without bypassing OTP creation or verification.
+  if (typeof env.EMAIL_SINK === 'function') {
+    return (await env.EMAIL_SINK({ email, code, purpose })) === true;
+  }
   if (!env.RESEND_API_KEY) return false;
   const subject = purpose === 'register' ? 'Подтверждение регистрации CHEATLAB' : purpose === 'email_change' ? 'Подтверждение новой почты CHEATLAB' : 'Код входа в CHEATLAB';
   const text = purpose === 'register'

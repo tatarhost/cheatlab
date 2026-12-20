@@ -13,7 +13,10 @@ import { makeEnv, call, request, answerQuestion } from './harness.mjs';
 import worker from '../src/index.js';
 
 const PUBLIC = new URL('../../public/', import.meta.url);
-const appSrc = readFileSync(new URL('app.js', PUBLIC), 'utf8');
+const appSrc = readFileSync(new URL('app.js', PUBLIC), 'utf8')
+  // The harness exercises the shared app shell; page-specific lazy modules are
+  // covered by their own route/API suites and are stubbed in this DOM context.
+  .replace(/^import \{ [^}]+ \} from ['"]\.\/(?:mcp|models|flasher|kaggle-ai)\.js\?v=\d+['"];?\s*/gm, '');
 // Point the app at the harness host instead of production, so the stubbed
 // fetch below can hand the Request straight to the Worker.
 const appHtml = readFileSync(new URL('index.html', PUBLIC), 'utf8')
@@ -81,9 +84,15 @@ class Element extends Node {
   }
   click() { return this.fire('click'); }
   submit() { return this.fire('submit'); }
-  append(...k) { this.children.push(...k); }
-  prepend(...k) { this.children.unshift(...k); }
-  replaceChildren(...k) { this.children = k; }
+  append(...k) { for (const node of k) if (node && typeof node === 'object') node.parentNode = this; this.children.push(...k); }
+  prepend(...k) { for (const node of k) if (node && typeof node === 'object') node.parentNode = this; this.children.unshift(...k); }
+  insertBefore(node, reference) {
+    const index = this.children.indexOf(reference);
+    if (node && typeof node === 'object') node.parentNode = this;
+    if (index < 0) this.children.push(node); else this.children.splice(index, 0, node);
+    return node;
+  }
+  replaceChildren(...k) { for (const node of k) if (node && typeof node === 'object') node.parentNode = this; this.children = k; }
   setAttribute(k, v) { this.attributes[k] = v; }
   getAttribute(k) { return this.attributes[k] ?? null; }
   removeAttribute(k) { delete this.attributes[k]; }
@@ -134,6 +143,9 @@ class Element extends Node {
 }
 class TextNode extends Node {
   constructor(t) { super(); this.nodeType = 3; this.textContent = String(t); }
+}
+class CommentNode extends Node {
+  constructor(t) { super(); this.nodeType = 8; this.textContent = String(t); }
 }
 
 /** Flattens the stub tree to text so a check can look for what was rendered. */
@@ -212,15 +224,21 @@ async function register(client, nick) {
   const bits = Math.min(30, Math.max(8, Number(cfg.json?.powBits) || 8));
   const { challenge } = (await as(client, '/api/auth/pow')).json;
   const nonce = await solvePowLocal(challenge, bits);
-  return as(client, '/api/auth/register', {
+  const email = `${nick}@example.test`;
+  const pending = await as(client, '/api/auth/register', {
     method: 'POST',
-    body: { nick, password: 'Tr0ub4dor-and-3-ducks' },
+    body: { nick, password: 'Tr0ub4dor-and-3-ducks', email },
     headers: { 'x-cheatlab-pow': challenge, 'x-cheatlab-pow-nonce': nonce },
+  });
+  if (pending.status !== 202) return pending;
+  return as(client, '/api/auth/register/verify', {
+    method: 'POST',
+    body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) },
   });
 }
 
 const reg = await register('e2eauthor0000001', 'author');
-if (reg.status !== 201) throw new Error(`seed: register returned ${reg.status} ${reg.text}`);
+if (reg.status !== 200) throw new Error(`seed: register returned ${reg.status} ${reg.text}`);
 const token = reg.json.token;
 const authorId = reg.json.user.id;
 
@@ -262,7 +280,7 @@ const openId = open.json.item.id;
 // A second browser that registers, likes the locked item, follows the author,
 // and sets an admin flag so the badge path runs.
 const fan = await register('e2efan0000000001', 'fan');
-if (fan.status !== 201) throw new Error(`seed: fan register ${fan.status} ${fan.text}`);
+if (fan.status !== 200) throw new Error(`seed: fan register ${fan.status} ${fan.text}`);
 const fanId = fan.json.user.id;
 await as('e2efan0000000001', `/api/items/${itemId}/like`, { method: 'POST', session: fan.json.token });
 await as('e2efan0000000001', `/api/users/${authorId}/follow`, { method: 'POST', session: fan.json.token });
@@ -403,11 +421,12 @@ async function boot(route, { client, session, editKeys = {}, accessKeys = {} } =
     createElement: (t) => (t === 'canvas' ? makeCanvas() : new Element(t)),
     createElementNS: (_n, t) => new Element(t),
     createTextNode: (t) => new TextNode(t),
+    createComment: (t) => new CommentNode(t),
     createDocumentFragment: () => new Element('#f'),
     querySelector: (s) => {
       if (s.startsWith('#')) return byId.get(s.slice(1)) ?? null;
       if (s.includes('cheatlab-api')) return Object.assign(new Element('meta'), { content: 'https://api.cheatlab.test' });
-      return null;
+      return Object.assign(new Element('div'), { parentNode: byId.get('app') });
     },
     querySelectorAll: () => [],
     addEventListener() {}, removeEventListener() {},
@@ -438,6 +457,7 @@ async function boot(route, { client, session, editKeys = {}, accessKeys = {} } =
 
   const sandbox = {
     document, Node, Element,
+    viewMcpPage: () => {}, viewModels: () => {}, viewFlasher: () => {}, viewKaggleAi: () => {},
     location: loc,
     Blob, File, URLSearchParams, createImageBitmap,
     history: {
@@ -1464,7 +1484,7 @@ check('and no element was built from it',
 // Two accounts match "fan", on purpose: a field that resolved a name to the most
 // popular stranger and opened a conversation with them would be worse than useless.
 const fan2 = await register('e2efan2000000001', 'fan2');
-if (fan2.status !== 201) throw new Error(`seed: fan2 register ${fan2.status} ${fan2.text}`);
+if (fan2.status !== 200) throw new Error(`seed: fan2 register ${fan2.status} ${fan2.text}`);
 await as('e2eauthor0000001', `/api/users/${fanId}/follow`, { method: 'POST', session: token });
 await as('e2eauthor0000001', `/api/users/${fan2.json.user.id}/follow`, { method: 'POST', session: token });
 await as('e2efan2000000001', `/api/users/${authorId}/follow`, { method: 'POST', session: fan2.json.token });

@@ -15,7 +15,6 @@
  */
 import { makeEnv, call } from './harness.mjs';
 import worker from '../src/index.js';
-import { solvePow } from '../src/abuse.js';
 
 let pass = 0;
 let fail = 0;
@@ -44,14 +43,13 @@ let clientSeq = 0;
 const nextClient = () => `modclient${String(++clientSeq).padStart(10, '0')}`;
 
 async function register(env, nick, client = nextClient()) {
-  const challenge = await call(worker, env, '/api/auth/pow', { client });
-  const nonce = await solvePow(challenge.json.challenge, env);
-  const res = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick, password: 'Tr0ub4dor-and-3-ducks' },
-    client,
-    headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
+  const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', body: { nick, password: 'Tr0ub4dor-and-3-ducks', email }, client,
   });
+  const res = pending.status === 202 ? await call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) }, client,
+  }) : pending;
   return { client, id: res.json?.user?.id, token: res.json?.token, res };
 }
 
@@ -61,13 +59,23 @@ async function register(env, nick, client = nextClient()) {
  * response so a test can assert on a refusal as easily as on a success.
  */
 async function registerAs(env, nick, client) {
-  const challenge = await call(worker, env, '/api/auth/pow', { client });
-  const nonce = await solvePow(challenge.json.challenge, env);
-  const res = await call(worker, env, '/api/auth/register', {
-    method: 'POST', body: { nick, password: 'Tr0ub4dor-and-3-ducks' }, client,
-    headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
+  const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', body: { nick, password: 'Tr0ub4dor-and-3-ducks', email }, client,
   });
+  const res = pending.status === 202 ? await call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) }, client,
+  }) : pending;
   return { res, client, id: res.json?.user?.id, token: res.json?.token };
+}
+
+async function login(env, nick, password, client) {
+  const row = await env.DB.prepare('SELECT email FROM user WHERE nick_key = ?').bind(nick.toLowerCase()).first();
+  const pending = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick, password }, client });
+  if (pending.status !== 202) return pending;
+  return call(worker, env, '/api/auth/login/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(row.email) }, client,
+  });
 }
 
 /** Register an account and promote it to full admin on this same env. */
@@ -185,11 +193,7 @@ await t('a new session does not outlive a ban', async (env) => {
   });
 
   // A different browser, a different client id, a brand new token - same account.
-  const again = await call(worker, env, '/api/auth/login', {
-    method: 'POST',
-    body: { nick: 'sneaky', password: 'Tr0ub4dor-and-3-ducks' },
-    client: 'otherbrowser00000001',
-  });
+  const again = await login(env, 'sneaky', 'Tr0ub4dor-and-3-ducks', 'otherbrowser00000001');
   check('login still works while banned', again.status === 200, `got ${again.status} ${again.text.slice(0, 120)}`);
 
   const post = await call(worker, env, '/api/items', {
@@ -336,7 +340,7 @@ await t('a blocked nick is refused on registration, case-insensitively', async (
   check('the reason is not disclosed', !/impersonation/i.test(r.res.text), r.res.text.slice(0, 160));
 
   const innocent = await registerAs(env, 'innocentbystander', 'nickclient000000002');
-  check('an unblocked nick still registers', innocent.res.status === 201, `got ${innocent.res.status} ${innocent.res.text.slice(0, 140)}`);
+  check('an unblocked nick still registers', innocent.res.status === 200, `got ${innocent.res.status} ${innocent.res.text.slice(0, 140)}`);
 
   const list = await call(worker, env, '/api/admin/nicks', as(admin));
   check('the list shows the folded key', list.json?.blocked?.some((b) => b.nick_key === 'tatarhost'), JSON.stringify(list.json?.blocked));
@@ -346,7 +350,7 @@ await t('a blocked nick is refused on registration, case-insensitively', async (
   check('unblock reports the removal', un.json?.removed === 1, JSON.stringify(un.json));
 
   const after = await registerAs(env, 'tatarhost', 'nickclient000000003');
-  check('the nick registers once unblocked', after.res.status === 201, `got ${after.res.status} ${after.res.text.slice(0, 140)}`);
+  check('the nick registers once unblocked', after.res.status === 200, `got ${after.res.status} ${after.res.text.slice(0, 140)}`);
 });
 
 await t('a blocked nick cannot be reached by renaming', async (env) => {

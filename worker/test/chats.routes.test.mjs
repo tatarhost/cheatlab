@@ -9,7 +9,6 @@
  * the readers that are attached and nobody else.
  */
 import { makeEnv, call, withChatRooms, framesOf } from './harness.mjs';
-import { solvePow } from '../src/abuse.js';
 import worker from '../src/index.js';
 
 let pass = 0;
@@ -37,18 +36,16 @@ const asCarol = (path, opts = {}) => as(who.carol.client, path, { ...opts, sessi
 
 /** Registers one account through the real two-step PoW handshake. */
 async function register(client, nick) {
-  const body = { nick, password: 'correct-horse-battery-staple' };
-  const first = await as(client, '/api/auth/register', { method: 'POST', body });
-  if (first.status !== 403 || !first.json?.pow?.challenge) {
-    throw new Error(`seed ${nick}: register did not ask for pow: ${first.status} ${first.text.slice(0, 120)}`);
-  }
-  const nonce = await solvePow(first.json.pow.challenge, env);
-  const second = await as(client, '/api/auth/register', {
-    method: 'POST',
-    body,
-    headers: { 'x-cheatlab-pow': first.json.pow.challenge, 'x-cheatlab-pow-nonce': String(nonce) },
+  const email = `${nick}@example.test`;
+  const pending = await as(client, '/api/auth/register', {
+    method: 'POST', body: { nick, password: 'correct-horse-battery-staple', email },
   });
-  if (second.status !== 201) throw new Error(`seed ${nick}: ${second.status} ${second.text.slice(0, 200)}`);
+  if (pending.status !== 202) throw new Error(`seed ${nick}: ${pending.status} ${pending.text.slice(0, 120)}`);
+  const second = await as(client, '/api/auth/register/verify', {
+    method: 'POST',
+    body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(email) },
+  });
+  if (second.status !== 200) throw new Error(`seed ${nick}: verify ${second.status} ${second.text.slice(0, 200)}`);
   return second.json;
 }
 

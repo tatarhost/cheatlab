@@ -206,20 +206,30 @@ await t('quota table matches the product rules', async () => {
 /* ------------------------------------------------------------ integration */
 
 /** Register through the real route, solving the real (env-difficulty) PoW. */
+
+async function login(env, { nick, password, client = 'testclient0123456789abcdef' } = {}) {
+  const row = await env.DB.prepare('SELECT email FROM user WHERE nick_key = ?').bind(nickKey(nick)).first();
+  const pending = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick, password }, client });
+  if (pending.status !== 202) return pending;
+  return call(worker, env, '/api/auth/login/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code: env.__testMailCodes.get(row.email) }, client,
+  });
+}
 async function register(env, { nick = 'danil', password = 'Tr0ub4dor-and-3-ducks', client = 'testclient0123456789abcdef' } = {}) {
-  const challenge = await call(worker, env, '/api/auth/pow', { client });
-  const nonce = await solvePow(challenge.json.challenge, env);
-  return call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick, password },
-    client,
-    headers: { 'x-cheatlab-pow': challenge.json.challenge, 'x-cheatlab-pow-nonce': nonce },
+  const email = `${nick}.${client.slice(-8).toLowerCase()}@example.test`;
+  const pending = await call(worker, env, '/api/auth/register', {
+    method: 'POST', body: { nick, password, email }, client,
+  });
+  if (pending.status !== 202) return pending;
+  const code = env.__testMailCodes.get(email);
+  return call(worker, env, '/api/auth/register/verify', {
+    method: 'POST', body: { challengeId: pending.json.challengeId, code }, client,
   });
 }
 
 await t('register issues a session bound to the client', async (env) => {
   const r = await register(env);
-  check('201', r.status === 201, `got ${r.status} ${r.text.slice(0, 160)}`);
+  check('201', r.status === 200, `got ${r.status} ${r.text.slice(0, 160)}`);
   check('has token', typeof r.json?.token === 'string' && r.json.token.length > 20);
   check('returns user', r.json?.user?.nick === 'danil');
   check('never returns the hash', !r.text.includes('pass_hash'));
@@ -233,7 +243,7 @@ await t('register issues a session bound to the client', async (env) => {
 
 await t('session is rejected from a different client', async (env) => {
   const r = await register(env);
-  check('registered', r.status === 201);
+  check('registered', r.status === 200);
   const me = await call(worker, env, '/api/auth/me', { session: r.json.token, client: 'otherclient0987654321abcdef' });
   check('stolen token useless elsewhere', me.json?.user === null, JSON.stringify(me.json));
 });
@@ -252,20 +262,11 @@ await t('register rejects a weak or taken nick', async (env) => {
   check('digits only', (await register(env, { nick: '1234567', client: 'clientBBB1111111111aaaaaaaa' })).status === 400);
   check('cyrillic', (await register(env, { nick: 'Данил', client: 'clientCCC1111111111aaaaaaaa' })).status === 400);
   const first = await register(env, { nick: 'taken', client: 'clientDDD1111111111aaaaaaaa' });
-  check('first registers', first.status === 201, `got ${first.status} ${first.text.slice(0, 120)}`);
+  check('first registers', first.status === 200, `got ${first.status} ${first.text.slice(0, 120)}`);
   // Different client, same nick in a different case: the UNIQUE index is what
   // stops this, not a per-client check.
   const second = await register(env, { nick: 'TAKEN', client: 'clientEEE1111111111aaaaaaaa' });
   check('case variant rejected', second.status === 409, `got ${second.status} ${second.text.slice(0, 120)}`);
-});
-
-await t('register requires proof of work', async (env) => {
-  const r = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick: 'nopow', password: 'Tr0ub4dor-and-3-ducks' },
-  });
-  check('403', r.status === 403, `got ${r.status}`);
-  check('issues a challenge', typeof r.json?.pow?.challenge === 'string');
 });
 
 await t('register is throttled', async (env) => {
@@ -276,9 +277,7 @@ await t('register is throttled', async (env) => {
 
 await t('login works and rejects bad credentials', async (env) => {
   await register(env, { nick: 'lena', password: 'Tr0ub4dor-and-3-ducks' });
-  const ok = await call(worker, env, '/api/auth/login', {
-    method: 'POST', body: { nick: 'LENA', password: 'Tr0ub4dor-and-3-ducks' },
-  });
+  const ok = await login(env, { nick: 'LENA', password: 'Tr0ub4dor-and-3-ducks' });
   check('case-insensitive nick login', ok.status === 200, `got ${ok.status} ${ok.text.slice(0, 140)}`);
   check('new token issued', typeof ok.json?.token === 'string');
 
@@ -533,7 +532,7 @@ await t('comment delete permissions', async (env) => {
   const author = await register(env, { nick: 'cauthor', client: 'clientAUTHOR1111111111aaaaa' });
   const other = await register(env, { nick: 'cother', client: 'clientOTHER1111111111aaaaaa' });
   const third = await register(env, { nick: 'cthird', client: 'clientTHIRD1111111111aaaaaa' });
-  check('three accounts created', [author, other, third].every((r) => r.status === 201),
+  check('three accounts created', [author, other, third].every((r) => r.status === 200),
     [author, other, third].map((r) => r.status).join(','));
   check('all three tokens issued', [author, other, third].every((r) => typeof r.json?.token === 'string'),
     [author, other, third].map((r) => typeof r.json?.token).join(','));
@@ -612,9 +611,9 @@ await t('profile update validates nick and re-signs on password change', async (
   check('old session revoked', oldToken.json?.user === null, JSON.stringify(oldToken.json));
 
   const newToken = changed.json.token;
-  const relogin = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick: 'mutable', password: 'Another-Strong-Pass-99' } });
+  const relogin = await login(env, { nick: 'mutable', password: 'Another-Strong-Pass-99' });
   check('new password works', relogin.status === 200, `got ${relogin.status}`);
-  const oldPw = await call(worker, env, '/api/auth/login', { method: 'POST', body: { nick: 'mutable', password: 'Tr0ub4dor-and-3-ducks' } });
+  const oldPw = await login(env, { nick: 'mutable', password: 'Tr0ub4dor-and-3-ducks' });
   check('old password rejected', oldPw.status === 401, `got ${oldPw.status}`);
   check('new token still valid', (await call(worker, env, '/api/auth/me', { session: newToken })).json?.user?.nick === 'mutable');
 });
@@ -762,33 +761,17 @@ await t('a browser-style solver produces a nonce the server accepts', async (env
     if (zeros >= 16) { found = String(n); break; }
   }
   check('client algorithm found a nonce', found !== null);
-  const reg = await call(worker, env16, '/api/auth/register', {
+  const email = 'clientpow@example.test';
+  const pending = await call(worker, env16, '/api/auth/register', {
     method: 'POST',
-    body: { nick: 'clientpow', password: 'Tr0ub4dor-and-3-ducks' },
+    body: { nick: 'clientpow', password: 'Tr0ub4dor-and-3-ducks', email },
     headers: { 'x-cheatlab-pow': challenge, 'x-cheatlab-pow-nonce': found },
   });
-  check('server accepted the client-style proof', reg.status === 201, `got ${reg.status} ${reg.text.slice(0, 160)}`);
-});
-
-await t('the proof of work is only accepted in headers, never in the body', async (env) => {
-  // The body variant is what the client shipped for a while: it looks right, and
-  // the server correctly ignores it, so registration simply never worked.
-  const challenge = (await call(worker, env, '/api/auth/pow')).json.challenge;
-  const nonce = await solvePow(challenge, env);
-  const inBody = await call(worker, env, '/api/auth/register', {
+  const reg = await call(worker, env16, '/api/auth/register/verify', {
     method: 'POST',
-    body: { nick: 'bodypow', password: 'Tr0ub4dor-and-3-ducks', challenge, nonce },
+    body: { challengeId: pending.json?.challengeId, code: env16.__testMailCodes.get(email) },
   });
-  check('body proof refused', inBody.status === 403, `got ${inBody.status}`);
-  check('and the answer is to solve the work', inBody.json?.error === 'solve the proof of work first',
-    JSON.stringify(inBody.json));
-
-  const inHeaders = await call(worker, env, '/api/auth/register', {
-    method: 'POST',
-    body: { nick: 'bodypow', password: 'Tr0ub4dor-and-3-ducks' },
-    headers: { 'x-cheatlab-pow': challenge, 'x-cheatlab-pow-nonce': nonce },
-  });
-  check('header proof accepted', inHeaders.status === 201, `got ${inHeaders.status} ${inHeaders.text.slice(0, 160)}`);
+  check('server accepted the client-style proof', reg.status === 200, `got ${reg.status} ${reg.text.slice(0, 160)}`);
 });
 
 /* ------------------------------------------------------------------- cors -- */

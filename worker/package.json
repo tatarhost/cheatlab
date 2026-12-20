@@ -5,7 +5,7 @@
   "type": "module",
   "description": "CHEATLAB API — Cloudflare Worker, D1 metadata, Cloudinary blobs",
   "scripts": {
-    "test": "node --experimental-sqlite test/worker.test.mjs && node --experimental-sqlite test/auth.test.mjs && node --experimental-sqlite test/loginkeys.test.mjs && node --experimental-sqlite test/moderation.test.mjs && node --experimental-sqlite test/storage.test.mjs && node --experimental-sqlite test/client.test.mjs && node --experimental-sqlite test/views.e2e.mjs && node --experimental-sqlite test/chats.test.mjs && node --experimental-sqlite test/chats.routes.test.mjs && node --experimental-sqlite test/mcp.test.mjs && node --experimental-sqlite test/kaggle-ai.test.mjs && node test/kaggle-tunnel.test.mjs",
+    "test": "node --experimental-sqlite test/worker.test.mjs && node --experimental-sqlite test/auth.test.mjs && node --experimental-sqlite test/guard.test.mjs && node --experimental-sqlite test/loginkeys.test.mjs && node --experimental-sqlite test/moderation.test.mjs && node --experimental-sqlite test/storage.test.mjs && node --experimental-sqlite test/client.test.mjs && node --experimental-sqlite test/views.e2e.mjs && node --experimental-sqlite test/chats.test.mjs && node --experimental-sqlite test/chats.routes.test.mjs && node --experimental-sqlite test/mcp.test.mjs && node --experimental-sqlite test/kaggle-ai.test.mjs && node test/kaggle-tunnel.test.mjs",
     "test:legacy": "node --experimental-sqlite test/worker.test.mjs",
     "test:auth": "node --experimental-sqlite test/auth.test.mjs",
     "test:loginkeys": "node --experimental-sqlite test/loginkeys.test.mjs",
@@ -24,7 +24,10 @@
     "tail": "wrangler tail --config wrangler.toml",
     "test:mcp": "node --experimental-sqlite test/mcp.test.mjs",
     "test:kaggle-ai": "node --experimental-sqlite test/kaggle-ai.test.mjs && node test/kaggle-tunnel.test.mjs",
-    "test:kaggle-tunnel": "node test/kaggle-tunnel.test.mjs"
+    "test:kaggle-tunnel": "node test/kaggle-tunnel.test.mjs",
+    "test:phone": "npm test",
+    "install:phone": "npm install --omit=dev",
+    "test:guard": "node --experimental-sqlite test/guard.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
