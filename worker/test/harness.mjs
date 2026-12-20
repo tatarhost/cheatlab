@@ -229,7 +229,8 @@ export function framesOf(room, type) {
 /* -------------------------------------------------------------------- env */
 
 export function makeEnv(overrides = {}) {
-  return {
+  const testMailCodes = new Map();
+  const env = {
     DB: new D1Shim(),
     BUCKET: new KvShim(),
     MAX_FILE_MB: '50',
@@ -260,6 +261,14 @@ export function makeEnv(overrides = {}) {
     REG_NEW_ITEMS_PER_DAY: '12',
     ...overrides,
   };
+  // Local-only mail sink used by registration tests. It exercises the real OTP
+  // persistence, expiry, attempt counter and verification routes.
+  env.__testMailCodes = testMailCodes;
+  env.EMAIL_SINK = async ({ email, code }) => {
+    testMailCodes.set(email, code);
+    return true;
+  };
+  return env;
 }
 
 const clientId = 'testclient0123456789abcdef';
