@@ -796,14 +796,14 @@ static bool ensureNetworkClock(String &error, uint32_t timeoutMs = 15000) {
     delay(200);
     now = time(nullptr);
     if (now >= 1700000000) {
-      Serial.printf("[NET] NTP synchronized, epoch=%lld\\n", (long long)now);
+      Serial.printf("[NET] NTP synchronized, epoch=%lld\n", (long long)now);
       error = "";
       return true;
     }
   }
 
   error = "Часы стика ещё не синхронизированы по NTP. Проверь доступ к DNS и интернету, затем повтори проверку.";
-  Serial.printf("[NET] NTP timeout; epoch=%lld, dns=%s\\n",
+  Serial.printf("[NET] NTP timeout; epoch=%lld, dns=%s\n",
                 (long long)now, WiFi.dnsIP(0).toString().c_str());
   return false;
 }
@@ -852,7 +852,7 @@ static bool groqPost(const String &path, const String &contentType,
   if (WiFi.hostByName("api.groq.com", groqAddress) != 1) {
     error = "DNS не смог найти api.groq.com. DNS-сервер: " +
       WiFi.dnsIP(0).toString() + ". Проверь DNS в настройках Wi-Fi.";
-    Serial.printf("[GROQ] DNS lookup failed; DNS=%s, IP=%s\\n",
+    Serial.printf("[GROQ] DNS lookup failed; DNS=%s, IP=%s\n",
                   WiFi.dnsIP(0).toString().c_str(), WiFi.localIP().toString().c_str());
     return false;
   }
@@ -1113,7 +1113,7 @@ static void handleGroqTest() {
         "{\\"ok\\":false,\\"error\\":\\"" + jsonEscape(message) + "\\"}");
       return;
     }
-    Serial.printf("[GROQ] test DNS api.groq.com -> %s\\n", address.toString().c_str());
+    Serial.printf("[GROQ] test DNS api.groq.com -> %s\n", address.toString().c_str());
     opened = http.begin(secure, "https://api.groq.com/openai/v1/models");
     if (opened) http.addHeader("Authorization", "Bearer " + groqApiKey);
   }
