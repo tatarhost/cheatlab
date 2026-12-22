@@ -141,6 +141,9 @@ footer{padding:10px 2px;color:#666;font-size:10px;line-height:1.55}
 <section class="card">
   <h2>СВЯЗЬ С УСТРОЙСТВОМ</h2>
   <div id="netInfo" class="hint">Проверяю состояние точки доступа…</div>
+  <div class="row"><button class="secondary" id="netDiagBtn">ПРОВЕРИТЬ DNS И HTTPS</button></div>
+  <div id="netDiag" class="hint" style="white-space:pre-wrap;margin:10px 0">Диагностика ещё не запускалась.</div>
+  <p class="hint">Проверка показывает состояние Wi-Fi, шлюза, DNS, NTP и обычного HTTPS-соединения. Она не меняет сетевые настройки.</p>
   <p class="hint">QR для подключения к SPISAL-OS показывается на физическом дисплее M5StickS3 сразу после запуска. Нажми A, чтобы открыть обычный экран; удерживай B одну секунду, чтобы снова показать или скрыть QR.</p>
   <p class="hint">Сеть: <b>SPISAL-OS</b> · Пароль: <b>s3study88</b> · Панель: <b>http://192.168.4.1</b></p>
 </section>
@@ -562,6 +565,37 @@ async function refreshStatus(){
     $('deviceState').textContent='NO CONNECTION';
   }
 }
+async function runNetworkDiagnostics(){
+  const button=$('netDiagBtn');
+  button.disabled=true;
+  button.textContent='ПРОВЕРЯЮ…';
+  $('netDiag').textContent='Проверяю Wi-Fi, DNS, NTP и HTTPS…';
+  try{
+    const response=await fetch('/api/net/diagnostics',{cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||('HTTP '+response.status));
+    const wifi=data.wifi||{},dns=data.dns||{},clock=data.clock||{},https=data.https||{};
+    const lines=[
+      'Wi-Fi: '+(wifi.connected?'подключён к '+(wifi.ssid||'сети'):'не подключён'),
+      'Сигнал: '+(wifi.connected?wifi.rssi+' dBm':'—'),
+      'IP: '+(wifi.ip||'—'),
+      'Шлюз: '+(wifi.gateway||'—'),
+      'DNS: '+(wifi.dns1||'—')+(wifi.dns2?' / '+wifi.dns2:''),
+      'DNS example.com: '+(dns.tested?(dns.exampleComOk?'OK · '+dns.exampleComIp:'ошибка'):'не проверялся'),
+      'DNS api.groq.com: '+(dns.groqApiOk?'OK · '+dns.groqApiIp:'не разрешён'),
+      'Часы NTP: '+(clock.synchronized?'синхронизированы':'не синхронизированы'),
+      'HTTPS example.com: '+(https.tested?(https.ok?'OK · HTTP '+https.status:'ошибка · '+(https.error||('HTTP '+https.status))):'не проверялся')
+    ];
+    $('netDiag').textContent=lines.join('\\n');
+  }catch(error){
+    $('netDiag').textContent='Диагностика не удалась: '+error.message;
+  }finally{
+    button.disabled=false;
+    button.textContent='ПРОВЕРИТЬ DNS И HTTPS';
+  }
+}
+$('netDiagBtn').addEventListener('click',runNetworkDiagnostics);
+
 async function checkCloud(){
   const now=Date.now();
   if(now-lastCloudCheck<15000)return;
