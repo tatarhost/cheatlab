@@ -777,6 +777,37 @@ static String groqErrorMessage(const String &response, int statusCode) {
     (raw.length() ? ": " + raw : ": пустой ответ сервера");
 }
 
+static bool ensureNetworkClock(String &error, uint32_t timeoutMs = 15000) {
+  if (WiFi.status() != WL_CONNECTED) {
+    error = "Нет Wi-Fi-подключения к интернету.";
+    return false;
+  }
+
+  time_t now = time(nullptr);
+  if (now >= 1700000000) {
+    error = "";
+    return true;
+  }
+
+  Serial.println("[NET] Clock is not synchronized; requesting NTP from multiple servers.");
+  configTzTime("OMST-6", "time.cloudflare.com", "pool.ntp.org", "time.google.com");
+  const uint32_t started = millis();
+  while (static_cast<uint32_t>(millis() - started) < timeoutMs) {
+    delay(200);
+    now = time(nullptr);
+    if (now >= 1700000000) {
+      Serial.printf("[NET] NTP synchronized, epoch=%lld\\n", (long long)now);
+      error = "";
+      return true;
+    }
+  }
+
+  error = "Часы стика ещё не синхронизированы по NTP. Проверь доступ к DNS и интернету, затем повтори проверку.";
+  Serial.printf("[NET] NTP timeout; epoch=%lld, dns=%s\\n",
+                (long long)now, WiFi.dnsIP(0).toString().c_str());
+  return false;
+}
+
 static bool groqPost(const String &path, const String &contentType,
                      const uint8_t *payload, size_t payloadSize,
                      String &response, String &error) {
@@ -811,23 +842,18 @@ static bool groqPost(const String &path, const String &contentType,
 
   if (groqApiKey.length() < 20) { error = "Сначала сохрани Groq API key в настройках."; return false; }
   if (WiFi.status() != WL_CONNECTED) { error = "Нет интернет-соединения. Подключи стик к раздаче телефона."; return false; }
-  time_t now = time(nullptr);
-  if (now < 1700000000) {
-    configTzTime("OMST-6", "time.cloudflare.com", "pool.ntp.org", "time.google.com");
-    const uint32_t syncStarted = millis();
-    while (millis() - syncStarted < 15000) {
-      delay(250);
-      now = time(nullptr);
-      if (now >= 1700000000) break;
-    }
-  }
-  if (now < 1700000000) {
-    error = "Не удалось синхронизировать часы для HTTPS. Проверь интернет и повтори проверку через несколько секунд.";
+  String clockError;
+  if (!ensureNetworkClock(clockError, 15000)) {
+    error = clockError;
     return false;
   }
+  const time_t now = time(nullptr);
   IPAddress groqAddress;
   if (WiFi.hostByName("api.groq.com", groqAddress) != 1) {
-    error = "DNS не смог найти api.groq.com. Проверь DNS в точке доступа телефона.";
+    error = "DNS не смог найти api.groq.com. DNS-сервер: " +
+      WiFi.dnsIP(0).toString() + ". Проверь DNS в настройках Wi-Fi.";
+    Serial.printf("[GROQ] DNS lookup failed; DNS=%s, IP=%s\\n",
+                  WiFi.dnsIP(0).toString().c_str(), WiFi.localIP().toString().c_str());
     return false;
   }
   Serial.printf("[GROQ] api.groq.com -> %s\n", groqAddress.toString().c_str());
@@ -1054,16 +1080,47 @@ static void handleGroqTest() {
   HTTPClient http;
   WiFiClient plain;
   CheatLabSecureClient secure;
-  http.setConnectTimeout(10000);
-  http.setTimeout(20000);
+  http.setConnectTimeout(12000);
+  http.setTimeout(30000);
   bool opened = false;
-  if (phoneAiEnabled) opened = http.begin(plain, phoneAiBaseUrl + "/models");
-  else if (groqApiKey.length() >= 20 && WiFi.status() == WL_CONNECTED) {
+
+  if (phoneAiEnabled) {
+    opened = http.begin(plain, phoneAiBaseUrl + "/models");
+  } else {
+    if (groqApiKey.length() < 20) {
+      server.send(400, "application/json; charset=utf-8",
+        "{\\"ok\\":false,\\"error\\":\\"Сначала сохрани Groq API key в настройках.\\"}");
+      return;
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+      server.send(503, "application/json; charset=utf-8",
+        "{\\"ok\\":false,\\"error\\":\\"Стик не подключён к Wi-Fi с интернетом.\\"}");
+      return;
+    }
+
+    String clockError;
+    if (!ensureNetworkClock(clockError, 15000)) {
+      server.send(503, "application/json; charset=utf-8",
+        "{\\"ok\\":false,\\"error\\":\\"" + jsonEscape(clockError) + "\\"}");
+      return;
+    }
+
+    IPAddress address;
+    if (WiFi.hostByName("api.groq.com", address) != 1) {
+      const String message = "DNS не разрешает api.groq.com. DNS-сервер: " +
+        WiFi.dnsIP(0).toString() + ".";
+      server.send(502, "application/json; charset=utf-8",
+        "{\\"ok\\":false,\\"error\\":\\"" + jsonEscape(message) + "\\"}");
+      return;
+    }
+    Serial.printf("[GROQ] test DNS api.groq.com -> %s\\n", address.toString().c_str());
     opened = http.begin(secure, "https://api.groq.com/openai/v1/models");
     if (opened) http.addHeader("Authorization", "Bearer " + groqApiKey);
   }
+
   if (!opened) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Проверь адрес локального AI или сохрани Groq API key.\"}");
+    server.send(400, "application/json; charset=utf-8",
+      "{\\"ok\\":false,\\"error\\":\\"Проверь локальный AI URL, Wi-Fi и настройки ключа.\\"}");
     return;
   }
   const int code = http.GET();
@@ -1252,6 +1309,66 @@ static void handleStatus() {
   server.send(200, "application/json; charset=utf-8", json);
 }
 
+static void handleNetworkDiagnostics() {
+  JsonDocument result;
+  const bool connected = WiFi.status() == WL_CONNECTED;
+  const time_t now = time(nullptr);
+
+  result["ok"] = true;
+  JsonObject wifi = result["wifi"].to<JsonObject>();
+  wifi["connected"] = connected;
+  wifi["ssid"] = connected ? WiFi.SSID() : "";
+  wifi["rssi"] = connected ? WiFi.RSSI() : 0;
+  wifi["ip"] = connected ? WiFi.localIP().toString() : "";
+  wifi["gateway"] = connected ? WiFi.gatewayIP().toString() : "";
+  wifi["dns1"] = connected ? WiFi.dnsIP(0).toString() : "";
+  wifi["dns2"] = connected ? WiFi.dnsIP(1).toString() : "";
+
+  JsonObject clock = result["clock"].to<JsonObject>();
+  clock["synchronized"] = now >= 1700000000;
+  clock["epoch"] = (long long)now;
+
+  JsonObject dns = result["dns"].to<JsonObject>();
+  JsonObject https = result["https"].to<JsonObject>();
+  if (!connected) {
+    dns["tested"] = false;
+    https["tested"] = false;
+  } else {
+    IPAddress exampleAddress;
+    const bool dnsOk = WiFi.hostByName("example.com", exampleAddress) == 1;
+    dns["tested"] = true;
+    dns["exampleComOk"] = dnsOk;
+    dns["exampleComIp"] = dnsOk ? exampleAddress.toString() : "";
+    IPAddress groqAddress;
+    const bool groqDnsOk = WiFi.hostByName("api.groq.com", groqAddress) == 1;
+    dns["groqApiOk"] = groqDnsOk;
+    dns["groqApiIp"] = groqDnsOk ? groqAddress.toString() : "";
+
+    CheatLabSecureClient secure;
+    HTTPClient http;
+    http.setConnectTimeout(8000);
+    http.setTimeout(10000);
+    const bool opened = http.begin(secure, "https://example.com/");
+    if (!opened) {
+      https["tested"] = true;
+      https["ok"] = false;
+      https["error"] = "Не удалось создать HTTPS-клиент.";
+    } else {
+      const int code = http.GET();
+      https["tested"] = true;
+      https["ok"] = code >= 200 && code < 400;
+      https["status"] = code;
+      if (code < 0) https["error"] = HTTPClient::errorToString(code);
+      http.end();
+    }
+  }
+
+  addCorsHeaders();
+  String out;
+  serializeJson(result, out);
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
 static void handleText() {
   addCorsHeaders();
   String incoming = server.arg("plain");
@@ -1391,6 +1508,7 @@ void setup() {
   server.on("/ncsi.txt", HTTP_GET, handleRoot);
   server.on("/redirect", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/net/diagnostics", HTTP_GET, handleNetworkDiagnostics);
   server.on("/api/wifi", HTTP_POST, handleWifiConfig);
   server.on("/api/wifi/clear", HTTP_POST, handleWifiClear);
   server.on("/api/wifi/profiles", HTTP_GET, handleWifiProfiles);
