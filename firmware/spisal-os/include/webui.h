@@ -582,7 +582,7 @@ async function runNetworkDiagnostics(){
       'Шлюз: '+(wifi.gateway||'—'),
       'DNS: '+(wifi.dns1||'—')+(wifi.dns2?' / '+wifi.dns2:''),
       'DNS example.com: '+(dns.tested?(dns.exampleComOk?'OK · '+dns.exampleComIp:'ошибка'):'не проверялся'),
-      'DNS api.groq.com: '+(dns.groqApiOk?'OK · '+dns.groqApiIp:'не разрешён'),
+      'DNS api.groq.com: '+(dns.tested?(dns.groqApiOk?'OK · '+dns.groqApiIp:'ошибка разрешения'):'не проверялся'),
       'Часы NTP: '+(clock.synchronized?'синхронизированы':'не синхронизированы'),
       'HTTPS example.com: '+(https.tested?(https.ok?'OK · HTTP '+https.status:'ошибка · '+(https.error||('HTTP '+https.status))):'не проверялся')
     ];
