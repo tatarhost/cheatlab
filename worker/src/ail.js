@@ -933,9 +933,14 @@ export async function handleAil(request, env) {
     if (image && !imageOk) return fail(400, 'Фотография должна быть JPEG, PNG или WebP и не больше 3.5 МБ.');
 
     const history = Array.isArray(payload.history) ? payload.history.slice(-8) : [];
-    const model = imageOk
+    // The browser sends an alias, never an arbitrary provider model ID.
+    // This keeps model selection bounded to the models configured by the operator.
+    const selectedModel = payload.model === 'gemma'
       ? (env.AIL_VISION_MODEL || '@cf/google/gemma-4-26b-a4b-it')
       : (env.AIL_INFERENCE_MODEL || '@cf/meta/llama-3.1-8b-instruct-fast');
+    const model = imageOk
+      ? (env.AIL_VISION_MODEL || '@cf/google/gemma-4-26b-a4b-it')
+      : selectedModel;
     const userContent = imageOk
       ? [
           { type: 'text', text: (message || 'Кратко опиши фото и помоги разобраться с заданием.') +
