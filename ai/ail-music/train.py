@@ -32,11 +32,16 @@ files=sorted(glob.glob(str(DATA/"**/*.mid"),recursive=True)+glob.glob(str(DATA/"
 if not files: raise SystemExit("No MIDI dataset. Add licensed .mid/.midi files to ai/ail-music/dataset/.")
 seqs=[midi_tokens(p) for p in files]; seqs=[s for s in seqs if len(s)>24]
 windows=[]
+max_windows=max(2,int(os.getenv("AIL_MUSIC_MAX_WINDOWS","2500")))
 for seq in seqs:
     for i in range(0,len(seq)-64,32):
         chunk=seq[i:i+65]
-        if len(chunk)==65:windows.append(chunk)
+        if len(chunk)==65:
+            windows.append(chunk)
+            if len(windows)>=max_windows: break
+    if len(windows)>=max_windows: break
 if len(windows)<2:raise SystemExit("Dataset too small: add enough MIDI material for at least two 65-token windows.")
+print(f"Training on {len(files)} MIDI files and {len(windows)} windows",flush=True)
 
 class MusicData(Dataset):
     def __len__(self):return len(windows)
