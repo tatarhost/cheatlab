@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808"><title>AIL Music — CHEATLAB</title>
+<link rel="stylesheet" href="./music.css">
+</head>
+<body>
+<header><a class="brand" href="./">CHEATLAB / AIL MUSIC</a><a href="./">На главную</a></header>
+<main>
+<section class="hero"><p class="eyebrow">EXPERIMENTAL COMPOSITION STUDIO</p><h1>Создавай <span>музыку.</span></h1><p>Локальный музыкальный движок CHEATLAB. Создание композиции и сведение происходят прямо в браузере — без отправки промпта на сторонний сервис.</p></section>
+<section class="workspace">
+<div class="panel">
+<h2>Композиция</h2>
+<label for="prompt">Опиши звучание</label>
+<textarea id="prompt" maxlength="500" placeholder="Например: эпичный тёмный EDM, агрессивные синтезаторы, тяжёлый бас, резкие переходы..."></textarea>
+<div class="grid">
+<div><label for="genre">Направление</label><select id="genre"><option value="epic">Epic / Cinematic</option><option value="edm">EDM</option><option value="rock">Rock</option><option value="ambient">Ambient</option><option value="trap">Trap</option><option value="orchestral">Orchestral</option><option value="techno">Techno</option></select></div>
+<div><label for="tempo">Темп · <output id="tempoOut">140</output> BPM</label><input id="tempo" type="range" min="60" max="200" value="140"></div>
+<div><label for="bars">Длина</label><select id="bars"><option value="4">4 такта</option><option value="8" selected>8 тактов</option><option value="16">16 тактов</option></select></div>
+<div><label for="seed">Вариант</label><select id="seed"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></div>
+</div>
+<button id="generate" class="primary">СОЗДАТЬ КОМПОЗИЦИЮ</button>
+<p id="status" class="status" role="status">Готов к созданию.</p>
+<div class="player"><audio id="player" controls></audio><div class="actions"><button id="download" disabled>Скачать WAV</button><button id="stop">Остановить</button></div></div>
+<p class="hint">Экспорт сейчас доступен в WAV. MP3, MIDI и нейросетевое обучение будут добавлены отдельными этапами — здесь они пока не имитируются.</p>
+</div>
+<aside class="panel mixer">
+<h2>Микшер</h2>
+<p class="muted">Уровень отдельных групп до финального сведения.</p>
+<div class="mix"><label for="drums">Ударные <output id="drumsOut">80%</output></label><input id="drums" type="range" min="0" max="100" value="80"></div>
+<div class="mix"><label for="bass">Бас <output id="bassOut">75%</output></label><input id="bass" type="range" min="0" max="100" value="75"></div>
+<div class="mix"><label for="harmony">Гармония <output id="harmonyOut">55%</output></label><input id="harmony" type="range" min="0" max="100" value="55"></div>
+<div class="mix"><label for="lead">Мелодия <output id="leadOut">85%</output></label><input id="lead" type="range" min="0" max="100" value="85"></div>
+<div class="mix"><label for="space">Пространство <output id="spaceOut">25%</output></label><input id="space" type="range" min="0" max="100" value="25"></div>
+<div class="divider"></div>
+<h3>Что работает</h3>
+<ul><li>Синтез ударных, баса и мелодии</li><li>Гармонические последовательности</li><li>Регулировка групп и реверберации</li><li>Финальный WAV-рендер</li></ul>
+</aside>
+</section>
+<section class="panel training" id="training-panel"><h2>AIL Music · обучение модели</h2><div class="training-head"><div><span class="muted">Состояние</span><strong id="train-state">Загрузка…</strong></div><a class="training-link" href="https://github.com/tatarhost/cheatlab/actions/workflows/ail-music-training.yml" target="_blank" rel="noopener">ОТКРЫТЬ ACTIONS</a></div><div class="training-grid"><div><span class="muted">Последний запуск</span><strong id="train-run">—</strong></div><div><span class="muted">Прогресс</span><strong id="train-progress">—</strong></div><div><span class="muted">Checkpoint</span><strong id="train-checkpoint">—</strong></div><div><span class="muted">Ветка / триггер</span><strong id="train-branch">—</strong></div></div><div class="progress-track"><span id="train-bar"></span></div><p id="train-detail" class="hint">Статус берётся из GitHub Actions, обновление раз в минуту.</p><a class="muted-link" href="https://github.com/tatarhost/cheatlab/tree/main/ai/ail-music/dataset" target="_blank" rel="noopener">Датасет и инструкция</a></section>\n<section class="note"><strong>Статус AIL Music</strong><p>Это первая рабочая версия композиционного движка, а не обученная нейросеть. Для собственной генеративной модели нужен лицензированный набор музыкальных данных и отдельные GPU-сессии обучения в GitHub Actions. Мы не выдаём процедурную генерацию за обучение ИИ.</p></section>
+</main>
+<footer>CHEATLAB · AIL MUSIC · EXPERIMENTAL</footer>
+<script src="./music.js" defer></script>
+</body></html>
