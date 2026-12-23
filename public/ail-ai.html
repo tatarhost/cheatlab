@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>AIL AI — CHEATLAB</title>
+<link rel="stylesheet" href="./ail-ai.css">
+</head>
+<body>
+<header><a class="brand" href="./">CHEATLAB / AIL AI</a><a href="./">На главную</a></header>
+<main>
+<section class="hero">
+  <p class="eyebrow">CHEATLAB MULTIMODAL AI HUB</p>
+  <h1>AIL <span>AI.</span></h1>
+  <p>Одна платформа для текста, изображений, музыки, речи и файлов. Здесь собраны реальные открытые модели, а не имитации нейросетей.</p>
+  <div class="status"><i></i><strong>Каталог подготовлен · вычислительные узлы ещё не подключены</strong></div>
+</section>
+<section class="models">
+  <article class="model">
+    <div class="tag">TEXT · CHAT · CODE</div><h2>Qwen3.5</h2>
+    <p>Диалог, программирование, объяснения и работа с текстом. Для первого сервера разумно начинать с компактной версии; крупные варианты требуют значительно больше памяти.</p>
+    <div class="meta"><span>Apache 2.0</span><span>Qwen Team</span></div>
+    <a href="https://huggingface.co/Qwen/Qwen3.5-4B" target="_blank" rel="noopener">Модель и веса ↗</a>
+  </article>
+  <article class="model">
+    <div class="tag">IMAGE GENERATION</div><h2>FLUX.1 schnell</h2>
+    <p>Генерация изображений по описанию. Модель на 12 млрд параметров: обычный CPU runner GitHub Actions не подходит для комфортной генерации.</p>
+    <div class="meta"><span>Apache 2.0</span><span>Black Forest Labs</span></div>
+    <a href="https://huggingface.co/black-forest-labs/FLUX.1-schnell" target="_blank" rel="noopener">Модель и веса ↗</a>
+  </article>
+  <article class="model">
+    <div class="tag">MUSIC GENERATION</div><h2>ACE-Step 1.5</h2>
+    <p>Создание полноценных музыкальных композиций по текстовому запросу. Отдельный модуль для генерации, экспорта и дальнейшего сведения.</p>
+    <div class="meta"><span>MIT · репозиторий</span><span>ACE Music</span></div>
+    <a href="https://github.com/ACE-Music/ACE-Step-1.5" target="_blank" rel="noopener">Репозиторий модели ↗</a>
+  </article>
+  <article class="model">
+    <div class="tag">VOICE · SPEECH</div><h2>Qwen3-TTS</h2>
+    <p>Синтез речи, голосовой дизайн и клонирование только собственного голоса или голоса с явным разрешением владельца.</p>
+    <div class="meta"><span>Apache 2.0</span><span>Qwen Team</span></div>
+    <a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Репозиторий модели ↗</a>
+  </article>
+  <article class="model">
+    <div class="tag">AUDIO → TEXT</div><h2>Whisper</h2>
+    <p>Распознавание речи из аудиофайлов, определение языка и получение текста с временными отметками.</p>
+    <div class="meta"><span>MIT</span><span>OpenAI</span></div>
+    <a href="https://github.com/openai/whisper" target="_blank" rel="noopener">Репозиторий модели ↗</a>
+  </article>
+</section>
+<section class="panel">
+  <div class="eyebrow">EXECUTION STATUS</div><h2>Задачи и вычисления</h2>
+  <div class="grid">
+    <div><small>Текст</small><b>Не подключено</b></div>
+    <div><small>Картинки</small><b>Не подключено</b></div>
+    <div><small>Музыка</small><b>Не подключено</b></div>
+    <div><small>Голос</small><b>Не подключено</b></div>
+    <div><small>Речь в текст</small><b>Не подключено</b></div>
+  </div>
+  <p class="note">Эта страница пока является каталогом и оболочкой. Генерация не запускается до подключения защищённого обработчика задач и подходящих вычислительных ресурсов.</p>
+  <a class="action" href="https://github.com/tatarhost/cheatlab/actions" target="_blank" rel="noopener">Открыть GitHub Actions ↗</a>
+</section>
+<section class="panel storage">
+  <div class="eyebrow">PRIVATE FILE STORAGE</div><h2>Telegram Storage</h2>
+  <p>Идея хранилища: приватная Telegram-группа, куда бот записывает файлы, а сайт хранит только метаданные, идентификаторы сообщений и права доступа.</p>
+  <div class="grid">
+    <div><small>Лимит приложения</small><b>До 1 ГБ на файл</b></div>
+    <div><small>Индекс</small><b>Имя · размер · тип · владелец</b></div>
+    <div><small>Доступ</small><b>Только через серверный бот</b></div>
+    <div><small>Удаление</small><b>С проверкой владельца</b></div>
+  </div>
+  <p class="note">Для файлов больше стандартных лимитов Telegram Bot API нужен собственный Local Bot API Server: официальная документация указывает до 2 000 МБ на загрузку и неограниченную загрузку файлов ботом с локального сервера. Это отдельный постоянно работающий сервис; GitHub Actions сам по себе им не является.</p>
+  <a href="https://core.telegram.org/bots/features#local-bot-api" target="_blank" rel="noopener">Документация Telegram Local Bot API ↗</a>
+</section>
+<section class="panel architecture">
+  <div class="eyebrow">IMPORTANT</div><h2>Как это будет работать</h2>
+  <ol>
+    <li>Сайт создаёт задачу и отправляет её защищённому backend.</li>
+    <li>Backend проверяет пользователя, размер файла и доступ.</li>
+    <li>GitHub Actions может выполнять короткие пакетные задачи и сборки, но не постоянный AI API.</li>
+    <li>Для реальной генерации тяжёлых моделей нужен GPU-сервер или подходящий постоянно работающий вычислительный узел.</li>
+    <li>Telegram-бот сохраняет результат в приватную группу и возвращает сайту ссылку на запись.</li>
+  </ol>
+  <p class="note">GitHub-hosted runner ubuntu-latest обычно имеет 4 CPU и 16 ГБ RAM. Он временный, поэтому запускать на нём постоянный сервер моделей, FLUX и музыкальную генерацию как круглосуточный сервис нельзя.</p>
+</section>
+</main>
+<footer>CHEATLAB · AIL AI · MODEL CATALOG</footer>
+</body>
+</html>
