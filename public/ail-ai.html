@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080808">
 <title>AIL AI — CHEATLAB</title>
-<link rel="stylesheet" href="./ail-ai.css">
+<link rel="stylesheet" href="./ail-ai.css">\n<meta name="cheatlab-api" content="https://cheatlab.tatarhost.workers.dev">
 </head>
 <body>
 <header><a class="brand" href="./">CHEATLAB / AIL AI</a><a href="./">На главную</a></header>
@@ -14,7 +14,16 @@
   <p class="eyebrow">CHEATLAB MULTIMODAL AI HUB</p>
   <h1>AIL <span>AI.</span></h1>
   <p>Одна платформа для текста, изображений, музыки, речи и файлов. Здесь собраны реальные открытые модели, а не имитации нейросетей.</p>
-  <div class="status"><i></i><strong>Каталог подготовлен · вычислительные узлы ещё не подключены</strong></div>
+  <div class="status"><i></i><strong>Чат доступен · базовые модели через Workers AI</strong></div>
+</section>
+<section class="chatbox">
+  <div class="chat-head"><div><div class="eyebrow">LIVE INFERENCE · WORKERS AI</div><h2>Чат AIL AI</h2><p>Выбери модель и отправь сообщение. История диалога хранится в текущей вкладке.</p></div>
+    <label class="model-picker">Модель<select id="ailModel"><option value="llama">Llama 3.1 · 8B — быстрая</option><option value="gemma">Gemma 4 · 26B — альтернативная</option></select></label>
+  </div>
+  <div id="ailMessages" class="chat-messages" aria-live="polite"><div class="chat-welcome"><strong>AIL AI</strong><p>Привет! Выбери модель и задай вопрос.</p></div></div>
+  <form id="ailChatForm" class="chat-compose"><textarea id="ailPrompt" rows="2" maxlength="8000" placeholder="Напиши сообщение…"></textarea><button id="ailSend" type="submit">Отправить</button></form>
+  <div id="ailChatStatus" class="chat-status">Подключение к CHEATLAB API…</div>
+  <p class="note">Сейчас ответы генерирует выбранная базовая модель через Cloudflare Workers AI. Это рабочий чат, но не собственная обученная модель AIL. Kaggle не используется.</p>
 </section>
 <section class="models">
   <article class="model">
@@ -85,5 +94,5 @@
 </section>
 </main>
 <footer>CHEATLAB · AIL AI · MODEL CATALOG</footer>
-</body>
+<script src="./ail-ai.js" defer></script>\n</body>
 </html>
