@@ -1,42 +1,27 @@
-# GigaCode — GCD/1 prototype
+# GigaCode — локальный формат GCI/1 + GCD/1
 
-GigaCode is an experimental browser-based file container and optical transport prototype.
+GigaCode is a browser-local, offline-first data format. It does not upload files to CHEATLAB API, create hosted links, or depend on cloud storage.
 
-## Current implementation
+## GCI/1 — one optical image
 
-- `.gcd` container: 8-byte header (`GCD1` magic + big-endian manifest length), UTF-8 JSON manifest, then original file bytes.
-- Manifest fields: format, version, UUID, safe filename, MIME type, byte size, SHA-256, creation time.
-- File hashing is streamed in 4 MiB slices through hash-wasm; the whole input file is not loaded into RAM for hashing.
-- Container creation uses Blob parts and preserves the original File as a Blob part.
-- Single QR: embeds tiny payloads (up to 1,200 bytes); larger payloads produce a metadata/manifest QR and require the accompanying `.gcd` container.
-- Multi QR: 900-byte data chunks with frame index, total count, transfer ID and SHA-256. Prototype preview is capped at 500 frames (about 450 KB before framing overhead).
-- Decoder supports .gcd validation and multi-frame QR capture using the camera on HTTPS.
+- One PNG image contains the complete file bytes in RGB pixel channels.
+- The first 8 bytes are `GCI1` magic plus a big-endian manifest length.
+- The UTF-8 JSON manifest stores format/version, filename, MIME, byte size and SHA-256.
+- The original file bytes follow the manifest unchanged.
+- The PNG is lossless; recompression, resizing, screenshots and messaging-app image optimization may corrupt it.
+- Browser implementation currently caps the embedded source file at 16 MiB and rejects decoded images above 30 million pixels.
 
-## Important limits
+## GCD/1 — one local container
 
-1 GB is the target size for the binary `.gcd` container, not the capacity of one QR image. A single physical QR cannot practically hold 1 GB. Multi-QR optical transfer of 1 GB would require over a million frames at the current chunk size and is not a practical transport. For large files, transfer the `.gcd` container as a file; later versions can add a network/storage transport or a higher-density tiled optical format.
+- 8-byte header: `GCD1` magic + big-endian manifest length.
+- UTF-8 JSON manifest, then original file bytes.
+- File hashing is streamed in 4 MiB slices; Blob construction does not duplicate the whole file in memory.
+- UI limit is 1 GiB, but actual maximum depends on available device/browser memory and storage.
 
-## Run
+## Important physical limit
 
-Open `public/gigacode/index.html` through the CHEATLAB site over HTTPS. QR generation and SHA-256 use CDN libraries; file contents remain in the browser. Camera scanning requires HTTPS and camera permission.
+A single image containing 1 GiB needs roughly 2.9 billion RGB pixels before metadata. Such an image is too large for reliable browser canvas and phone-camera decoding. GigaCode therefore uses one PNG for smaller optical transfers and one .gcd file for larger local transfers. It deliberately does not pretend a QR or one camera-readable image can carry a gigabyte.
 
-## Next milestones
+## Privacy
 
-- Automated tests for container parsing, truncated input, malformed manifest, wrong checksum and frame ordering.
-- Resume/persist received frames in IndexedDB.
-- Add a proper GCD1R resolver/transport instead of metadata-only reference codes.
-- Add parity/redundancy for missing or damaged optical frames.
-- Evaluate a tiled high-density optical format separately from standard QR.
-
-## Hosted QR file sharing (CHEATLAB integration)
-
-The web page now has a hosted-share action:
-
-1. Select any file type in the browser.
-2. The page reads the active CHEATLAB API upload limit from `GET /api/config`.
-3. It creates an unlisted CHEATLAB item with a random access key, then uploads the original file through the existing `POST /api/items` and `POST /api/items/:id/files` endpoints.
-4. The generated QR contains a protected download URL. Scanning it on another device reveals a download link to the original bytes.
-
-The API's configured per-file limit is authoritative. The current Worker configuration asks for 50 MiB, but the effective limit can be lower when the Worker is using the KV fallback (currently capped at about 25 MiB). This integration accepts arbitrary file types, not arbitrary unlimited sizes. It does not claim 1 GB upload support.
-
-The share is unlisted and protected by a random access key in the QR URL. It remains on CHEATLAB until the publication/file is deleted; automatic expiration is not implemented yet.
+File contents are processed locally in the browser. The application does not call CHEATLAB API, create public items, or generate network download links. The SHA-256 library is loaded from a CDN; for fully offline use, vendor that library locally in a later build.
