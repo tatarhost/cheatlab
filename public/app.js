@@ -6030,7 +6030,7 @@ async function viewGigacode() {
     <section class="gqi-panel" data-gqi-panel="restore"><div class="gqi-section-head"><div><span class="gqi-index">03 / DECODE</span><h2>Восстановить оригинал</h2></div><span class="gqi-tag">VERIFY</span></div><label class="gqi-drop gqi-drop-small" for="gqi-restore"><span class="gqi-plus">⇧</span><strong>Открыть архив .gca</strong><small>PNG-блоки будут прочитаны автоматически, без камеры.</small><input id="gqi-restore" type="file" accept=".gca,application/vnd.gigacode.archive"></label></section>
     <section class="gqi-panel" data-gqi-panel="about"><div class="gqi-section-head"><div><span class="gqi-index">04 / SPECIFICATION</span><h2>Формат GQI / 3</h2></div></div>
       <div class="gqi-spec"><b>Изображение</b><span>PNG, lossless RGB</span></div><div class="gqi-spec"><b>Ёмкость блока</b><span>Около 1 MB на PNG</span></div><div class="gqi-spec"><b>Сжатие</b><span>GZIP, если результат меньше оригинала; иначе RAW</span></div><div class="gqi-spec"><b>Контейнер</b><span>.gca — манифест + PNG-блоки</span></div><div class="gqi-spec"><b>Проверка</b><span>SHA-256 после восстановления</span></div>
-      <p class="gqi-note">10 MiB — целевой объём данных на один PNG-блок, а не гарантированный размер готовой картинки. PNG сохраняет данные без потерь; фактическое уменьшение зависит от содержимого файла.</p>
+      <p class="gqi-note">768 KiB — целевой объём исходных данных на один PNG-блок. Готовый PNG обычно около 1 MB или меньше; точный размер зависит от данных и кодирования PNG.</p>
     </section>`;
   $view.replaceChildren(page);
   page.querySelectorAll('[data-gqi-tab]').forEach(button => button.addEventListener('click', () => {
@@ -6038,7 +6038,7 @@ async function viewGigacode() {
     page.querySelectorAll('[data-gqi-panel]').forEach(panel => panel.classList.toggle('is-active', panel.dataset.gqiPanel === button.dataset.gqiTab));
   }));
   if (!window.mountGigaImage) await new Promise((resolve, reject) => {
-    const script = document.createElement('script'); script.src = appPath('/gigacode/gqi.js?v=3');
+    const script = document.createElement('script'); script.src = appPath('/gigacode/gqi.js?v=4');
     script.onload = resolve; script.onerror = () => reject(new Error('Не удалось загрузить модуль GigaImage.'));
     document.head.appendChild(script);
   });
