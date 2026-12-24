@@ -3,3 +3,4 @@
 .share-link a,.scan-result a{display:inline-block;margin-top:8px;color:var(--accent);font-weight:700}
 .share-link strong,.scan-result strong{display:block;color:var(--text);margin-bottom:5px}
 .scan-result .btn{margin-top:10px}
+\n.compare-tools{margin:28px 0;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.compare-tools h3{margin:8px 0}.compare-result{margin-top:20px;padding:16px;border:1px solid var(--line);overflow-wrap:anywhere}.compare-result .spec-row{padding:10px 0}.compare-result .btn{margin:8px 8px 0 0}.compare-result .notice{margin:12px 0}\n
