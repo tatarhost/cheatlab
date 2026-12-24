@@ -6015,6 +6015,36 @@ async function viewAil() {
   }, { once: true });
 }
 
+async function viewGigacode() {
+  const page = h('section', { class: 'gigacode-page' });
+  page.innerHTML = `
+    <div class="page-head"><div><div class="gqi-kicker">CHEATLAB / LOCAL TOOLS</div><h1>GigaCode</h1><p class="page-sub">Упаковка файлов в PNG-изображения с восстановлением без камеры.</p></div><span class="gqi-version">GQI / 3</span></div>
+    <div class="gqi-tabs" role="tablist"><button class="gqi-tab is-active" type="button" data-gqi-tab="pack">Упаковать</button><button class="gqi-tab" type="button" data-gqi-tab="restore">Восстановить</button><button class="gqi-tab" type="button" data-gqi-tab="about">Формат</button></div>
+    <section class="gqi-panel is-active" data-gqi-panel="pack">
+      <div class="gqi-section-head"><div><span class="gqi-index">01 / ENCODE</span><h2>Создать архив GigaCode</h2></div><span class="gqi-tag">LOCAL</span></div>
+      <label class="gqi-drop" for="gqi-file"><span class="gqi-plus">＋</span><strong>Выбери файл для упаковки</strong><small>Любой тип файла. Обработка выполняется в браузере.</small><input id="gqi-file" type="file"></label>
+      <div class="gqi-actions"><button class="btn btn-primary" id="gqi-create" type="button" disabled>Сжать и создать .gca</button><button class="btn" id="gqi-download" type="button" disabled>Скачать архив</button></div>
+      <div class="gqi-result"><div class="gqi-section-head"><div><span class="gqi-index">02 / STATUS</span><h3>Состояние операции</h3></div></div><p id="gqi-status" role="status">Ожидание файла.</p><div id="gqi-info" class="gqi-info">Здесь появится размер исходника, число PNG-блоков и размер архива.</div></div>
+      <p class="gqi-note">Каждое изображение хранит до 10 MiB исходных данных в пикселях. Это не QR-код и не сканирование камерой: программа читает PNG напрямую. Уже сжатые ZIP, APK, JPEG и MP4 обычно почти не уменьшаются.</p>
+    </section>
+    <section class="gqi-panel" data-gqi-panel="restore"><div class="gqi-section-head"><div><span class="gqi-index">03 / DECODE</span><h2>Восстановить оригинал</h2></div><span class="gqi-tag">VERIFY</span></div><label class="gqi-drop gqi-drop-small" for="gqi-restore"><span class="gqi-plus">⇧</span><strong>Открыть архив .gca</strong><small>PNG-блоки будут прочитаны автоматически, без камеры.</small><input id="gqi-restore" type="file" accept=".gca,application/vnd.gigacode.archive"></label></section>
+    <section class="gqi-panel" data-gqi-panel="about"><div class="gqi-section-head"><div><span class="gqi-index">04 / SPECIFICATION</span><h2>Формат GQI / 3</h2></div></div>
+      <div class="gqi-spec"><b>Изображение</b><span>PNG, lossless RGB</span></div><div class="gqi-spec"><b>Ёмкость блока</b><span>До 10 MiB исходных данных</span></div><div class="gqi-spec"><b>Сжатие</b><span>GZIP, если результат меньше оригинала; иначе RAW</span></div><div class="gqi-spec"><b>Контейнер</b><span>.gca — манифест + PNG-блоки</span></div><div class="gqi-spec"><b>Проверка</b><span>SHA-256 после восстановления</span></div>
+      <p class="gqi-note">10 MiB — целевой объём данных на один PNG-блок, а не гарантированный размер готовой картинки. PNG сохраняет данные без потерь; фактическое уменьшение зависит от содержимого файла.</p>
+    </section>`;
+  $view.replaceChildren(page);
+  page.querySelectorAll('[data-gqi-tab]').forEach(button => button.addEventListener('click', () => {
+    page.querySelectorAll('[data-gqi-tab]').forEach(item => item.classList.toggle('is-active', item === button));
+    page.querySelectorAll('[data-gqi-panel]').forEach(panel => panel.classList.toggle('is-active', panel.dataset.gqiPanel === button.dataset.gqiTab));
+  }));
+  if (!window.mountGigaImage) await new Promise((resolve, reject) => {
+    const script = document.createElement('script'); script.src = appPath('/gigacode/gqi.js?v=3');
+    script.onload = resolve; script.onerror = () => reject(new Error('Не удалось загрузить модуль GigaImage.'));
+    document.head.appendChild(script);
+  });
+  window.mountGigaImage?.();
+}
+
 // ---------------------------------------------------------------- router
 
 let renderToken = 0;
@@ -6035,6 +6065,8 @@ async function route() {
       await viewFeed(path, url);
     } else if (GAME_PAGE.test(path)) {
       await viewGame(path.slice('/games/'.length));
+    } else if (path === '/gigacode') {
+      await viewGigacode();
     } else if (path === '/downloads') {
       await viewDownloads();
     } else if (path === '/flasher') {
