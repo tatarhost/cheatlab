@@ -27,3 +27,16 @@ Open `public/gigacode/index.html` through the CHEATLAB site over HTTPS. QR gener
 - Add a proper GCD1R resolver/transport instead of metadata-only reference codes.
 - Add parity/redundancy for missing or damaged optical frames.
 - Evaluate a tiled high-density optical format separately from standard QR.
+
+## Hosted QR file sharing (CHEATLAB integration)
+
+The web page now has a hosted-share action:
+
+1. Select any file type in the browser.
+2. The page reads the active CHEATLAB API upload limit from `GET /api/config`.
+3. It creates an unlisted CHEATLAB item with a random access key, then uploads the original file through the existing `POST /api/items` and `POST /api/items/:id/files` endpoints.
+4. The generated QR contains a protected download URL. Scanning it on another device reveals a download link to the original bytes.
+
+The API's configured per-file limit is authoritative. The current Worker configuration asks for 50 MiB, but the effective limit can be lower when the Worker is using the KV fallback (currently capped at about 25 MiB). This integration accepts arbitrary file types, not arbitrary unlimited sizes. It does not claim 1 GB upload support.
+
+The share is unlisted and protected by a random access key in the QR URL. It remains on CHEATLAB until the publication/file is deleted; automatic expiration is not implemented yet.
