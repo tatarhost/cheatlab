@@ -1,27 +1,18 @@
-# GigaCode — локальный формат GCI/1 + GCD/1
+# GigaCode GCD/2
 
-GigaCode is a browser-local, offline-first data format. It does not upload files to CHEATLAB API, create hosted links, or depend on cloud storage.
+Local-only chunked container. No CHEATLAB API, upload, hosted URL or cloud storage is used.
 
-## GCI/1 — one optical image
+- QR-pack input limit: 500 MB original file size.
+- The .gcd container has no artificial application size limit; actual limits are browser, device, memory, disk and Blob implementation limits.
+- Source is split into independent 1 MiB blocks.
+- Each block is compressed with gzip/DEFLATE. If compressed data is not smaller, the original block is stored as-is.
+- Records contain compression flag, original length, stored length and bytes.
+- Manifest stores filename, MIME, original size, block size, SHA-256 and creation timestamp.
+- Footer stores block count.
+- QR frames are generated on demand from the packed container, in 1800-byte pieces. The container stores compact binary blocks, not PNG images of every QR; storing PNG images would inflate it substantially.
+- A 500 MB payload implies hundreds of thousands of QR frames, so optical transfer at that scale is impractical. The .gcd container is the efficient file-to-file transfer format.
+- Gzip cannot guarantee smaller output for already compressed or high-entropy files. Raw fallback prevents expansion.
 
-- One PNG image contains the complete file bytes in RGB pixel channels.
-- The first 8 bytes are `GCI1` magic plus a big-endian manifest length.
-- The UTF-8 JSON manifest stores format/version, filename, MIME, byte size and SHA-256.
-- The original file bytes follow the manifest unchanged.
-- The PNG is lossless; recompression, resizing, screenshots and messaging-app image optimization may corrupt it.
-- Browser implementation currently caps the embedded source file at 16 MiB and rejects decoded images above 30 million pixels.
+Format: GCD2 header + big-endian manifest length + UTF-8 JSON + repeated records (flag, original length, stored length, payload) + GCE2 footer and record count.
 
-## GCD/1 — one local container
-
-- 8-byte header: `GCD1` magic + big-endian manifest length.
-- UTF-8 JSON manifest, then original file bytes.
-- File hashing is streamed in 4 MiB slices; Blob construction does not duplicate the whole file in memory.
-- UI limit is 1 GiB, but actual maximum depends on available device/browser memory and storage.
-
-## Important physical limit
-
-A single image containing 1 GiB needs roughly 2.9 billion RGB pixels before metadata. Such an image is too large for reliable browser canvas and phone-camera decoding. GigaCode therefore uses one PNG for smaller optical transfers and one .gcd file for larger local transfers. It deliberately does not pretend a QR or one camera-readable image can carry a gigabyte.
-
-## Privacy
-
-File contents are processed locally in the browser. The application does not call CHEATLAB API, create public items, or generate network download links. The SHA-256 library is loaded from a CDN; for fully offline use, vendor that library locally in a later build.
+Browser support requires CompressionStream/DecompressionStream gzip. SHA-256 uses hash-wasm from CDN.
