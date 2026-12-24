@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090909">
+<meta name="cheatlab-api" content="https://cheatlab.tatarhost.workers.dev">
 <title>GigaCode — новый формат данных</title>
 <link rel="stylesheet" href="./style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
@@ -40,7 +41,7 @@
       <input id="file" type="file">
       <span class="drop-icon">＋</span>
       <strong id="file-title">Перетащи файл сюда или выбери</strong>
-      <small id="file-sub">Файлы до 1 ГБ · остаются на устройстве</small>
+      <small id="file-sub">Любой тип файла · лимит загрузки покажет сервер</small>
     </label>
     <div class="file-meta" id="file-meta" hidden></div>
     <div class="mode-grid">
@@ -50,13 +51,15 @@
     <label class="field-label" for="text-data">Или введи текст</label>
     <textarea id="text-data" rows="3" placeholder="Текст для кодирования..."></textarea>
     <div class="actions">
-      <button class="btn primary" id="encode">Создать GigaCode <span>↗</span></button>
+      <button class="btn primary" id="upload-share">Загрузить файл и создать QR <span>↗</span></button>
+      <button class="btn" id="encode">Создать локальный GCD</button>
       <button class="btn" id="download-gcd" disabled>Скачать .gcd</button>
     </div>
     <p class="notice" id="encode-note" role="status">Для больших файлов создаётся контейнер .gcd. Оптическая передача 1 ГБ потребовала бы огромного количества кадров.</p>
     <div class="output" id="output" hidden>
       <div class="output-top"><div><div class="eyebrow">02 / OUTPUT</div><h3 id="output-title">Код готов</h3></div><span class="counter" id="counter"></span></div>
       <div class="qr-stage"><div id="qr"></div></div>
+      <div id="share-link" class="share-link" hidden></div>
       <div class="frame-controls" id="frame-controls" hidden><button class="btn" id="prev">← Назад</button><button class="btn" id="next">Далее →</button></div>
       <div class="actions"><button class="btn" id="save-frame">Сохранить кадр PNG</button><button class="btn" id="copy-payload">Копировать данные</button></div>
       <div class="progress"><span id="progress"></span></div>
@@ -69,7 +72,8 @@
     <div class="divider"><span>ИЛИ СЧИТАТЬ QR</span></div>
     <div class="scanner"><video id="video" playsinline muted></video><canvas id="scan-canvas" hidden></canvas><div class="scan-overlay">Помести QR-код в рамку</div></div>
     <div class="actions"><button class="btn primary" id="start-scan">Включить камеру</button><button class="btn" id="stop-scan" disabled>Остановить</button></div>
-    <p class="notice" id="read-note" role="status">Сканирование последовательности сохраняет полученные части до сборки файла.</p>
+    <p class="notice" id="read-note" role="status">Сканируй QR-ссылку GigaCode, чтобы открыть скачивание файла.</p>
+    <div id="scan-result" class="scan-result" hidden></div>
     <div class="receive"><div class="receive-top"><strong>Полученные части</strong><b id="received-count">0 / 0</b></div><div class="progress"><span id="receive-progress"></span></div><button class="btn" id="assemble" disabled>Собрать файл</button></div>
   </section>
 
@@ -83,7 +87,7 @@
     <div class="spec-row"><b>Оптический транспорт</b><span>QR payload GCD1P</span></div>
     <p class="notice">Один физический QR не может вместить гигабайт. В GigaCode разделены формат хранения (.gcd) и оптический транспорт (один или несколько QR-кадров). Контейнер до 1 ГБ — проектная цель; фактический предел зависит от памяти и возможностей браузера.</p>
   </section>
-  <footer><span>GIGACODE / GCD-1</span><span>Данные обрабатываются локально</span><a href="https://github.com/tatarhost/cheatlab/tree/gigacode-v1/public/gigacode">SOURCE ↗</a></footer>
+  <footer><span>GIGACODE / GCD-1</span><span>Файлы передаются в CHEATLAB API</span><a href="https://github.com/tatarhost/cheatlab/tree/gigacode-v1/public/gigacode">SOURCE ↗</a></footer>
 </main>
 </body>
 </html>
