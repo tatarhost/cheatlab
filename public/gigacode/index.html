@@ -4,90 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090909">
-<meta name="cheatlab-api" content="https://cheatlab.tatarhost.workers.dev">
-<title>GigaCode — новый формат данных</title>
+<title>GigaCode — локальный формат данных</title>
 <link rel="stylesheet" href="./style.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/hash-wasm@4" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/hash-wasm@4"></script>
 <script src="./app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="../">CHEATLAB <span>/</span> GIGACODE</a>
-  <span class="version">FORMAT GCD · v1.0</span>
-</header>
+<header class="top"><a class="brand" href="../">CHEATLAB <span>/</span> GIGACODE</a><span class="version">GCI + GCD · LOCAL</span></header>
 <main>
-  <section class="hero">
-    <div class="eyebrow"><i></i> EXPERIMENTAL DATA FORMAT</div>
-    <h1>Больше, чем<br><em>QR-код.</em></h1>
-    <p class="lead">Упаковывай файлы в GCD, создавай оптические коды и восстанавливай данные в браузере. До 1 ГБ — целевой размер контейнера.</p>
-    <div class="stats">
-      <div><b>1 GB</b><small>цель для контейнера</small></div>
-      <div><b>GCD/1</b><small>версия формата</small></div>
-      <div><b>LOCAL</b><small>обработка в браузере</small></div>
-    </div>
-  </section>
-
-  <nav class="tabs" aria-label="Режимы">
-    <button class="tab active" data-tab="create">Создать код</button>
-    <button class="tab" data-tab="read">Считать код</button>
-    <button class="tab" data-tab="format">Формат GCD</button>
-  </nav>
-
-  <section class="panel active" id="panel-create">
-    <div class="panel-head"><div><div class="eyebrow">01 / ENCODE</div><h2>Упаковать данные</h2></div><span class="step">CREATE</span></div>
-    <label class="drop" id="drop">
-      <input id="file" type="file">
-      <span class="drop-icon">＋</span>
-      <strong id="file-title">Перетащи файл сюда или выбери</strong>
-      <small id="file-sub">Любой тип файла · лимит загрузки покажет сервер</small>
-    </label>
-    <div class="file-meta" id="file-meta" hidden></div>
-    <div class="mode-grid">
-      <label class="mode selected"><input type="radio" name="mode" value="single" checked><span class="mode-title">SINGLE CODE</span><span class="mode-desc">Один QR. Для короткого текста или небольшого файла.</span></label>
-      <label class="mode"><input type="radio" name="mode" value="multi"><span class="mode-title">MULTI CODE</span><span class="mode-desc">Последовательность QR-кадров с номерами частей.</span></label>
-    </div>
-    <label class="field-label" for="text-data">Или введи текст</label>
-    <textarea id="text-data" rows="3" placeholder="Текст для кодирования..."></textarea>
-    <div class="actions">
-      <button class="btn primary" id="upload-share">Загрузить файл и создать QR <span>↗</span></button>
-      <button class="btn" id="encode">Создать локальный GCD</button>
-      <button class="btn" id="download-gcd" disabled>Скачать .gcd</button>
-    </div>
-    <p class="notice" id="encode-note" role="status">Для больших файлов создаётся контейнер .gcd. Оптическая передача 1 ГБ потребовала бы огромного количества кадров.</p>
-    <div class="output" id="output" hidden>
-      <div class="output-top"><div><div class="eyebrow">02 / OUTPUT</div><h3 id="output-title">Код готов</h3></div><span class="counter" id="counter"></span></div>
-      <div class="qr-stage"><div id="qr"></div></div>
-      <div id="share-link" class="share-link" hidden></div>
-      <div class="frame-controls" id="frame-controls" hidden><button class="btn" id="prev">← Назад</button><button class="btn" id="next">Далее →</button></div>
-      <div class="actions"><button class="btn" id="save-frame">Сохранить кадр PNG</button><button class="btn" id="copy-payload">Копировать данные</button></div>
-      <div class="progress"><span id="progress"></span></div>
-    </div>
-  </section>
-
-  <section class="panel" id="panel-read">
-    <div class="panel-head"><div><div class="eyebrow">03 / DECODE</div><h2>Восстановить данные</h2></div><span class="step">READ</span></div>
-    <label class="drop compact"><input id="gcd-file" type="file" accept=".gcd,application/octet-stream"><span class="drop-icon">⇧</span><strong>Открыть контейнер .gcd</strong><small>Восстановление исходного файла</small></label>
-    <div class="divider"><span>ИЛИ СЧИТАТЬ QR</span></div>
-    <div class="scanner"><video id="video" playsinline muted></video><canvas id="scan-canvas" hidden></canvas><div class="scan-overlay">Помести QR-код в рамку</div></div>
-    <div class="actions"><button class="btn primary" id="start-scan">Включить камеру</button><button class="btn" id="stop-scan" disabled>Остановить</button></div>
-    <p class="notice" id="read-note" role="status">Сканируй QR-ссылку GigaCode, чтобы открыть скачивание файла.</p>
-    <div id="scan-result" class="scan-result" hidden></div>
-    <div class="receive"><div class="receive-top"><strong>Полученные части</strong><b id="received-count">0 / 0</b></div><div class="progress"><span id="receive-progress"></span></div><button class="btn" id="assemble" disabled>Собрать файл</button></div>
-  </section>
-
-  <section class="panel" id="panel-format">
-    <div class="panel-head"><div><div class="eyebrow">04 / SPECIFICATION</div><h2>Спецификация GCD/1</h2></div><span class="step">OPEN FORMAT</span></div>
-    <div class="spec-row"><b>Контейнер</b><span>.gcd</span></div>
-    <div class="spec-row"><b>Заголовок</b><span>GCD1 + длина манифеста</span></div>
-    <div class="spec-row"><b>Манифест</b><span>JSON / UTF-8</span></div>
-    <div class="spec-row"><b>Данные</b><span>Исходные байты без перекодирования</span></div>
-    <div class="spec-row"><b>Контроль целостности</b><span>SHA-256</span></div>
-    <div class="spec-row"><b>Оптический транспорт</b><span>QR payload GCD1P</span></div>
-    <p class="notice">Один физический QR не может вместить гигабайт. В GigaCode разделены формат хранения (.gcd) и оптический транспорт (один или несколько QR-кадров). Контейнер до 1 ГБ — проектная цель; фактический предел зависит от памяти и возможностей браузера.</p>
-  </section>
-  <footer><span>GIGACODE / GCD-1</span><span>Файлы передаются в CHEATLAB API</span><a href="https://github.com/tatarhost/cheatlab/tree/gigacode-v1/public/gigacode">SOURCE ↗</a></footer>
+<section class="hero">
+<div class="eyebrow"><i></i> OFFLINE-FIRST DATA FORMAT</div>
+<h1>Один код.<br><em>Весь файл.</em></h1>
+<p class="lead">GigaCode — собственный плотный растровый код. Данные записываются прямо в PNG, без QR-ссылок, серверов и облака. Контейнер GCD хранит большие файлы локально.</p>
+<div class="stats"><div><b>LOCAL</b><small>без загрузки на сервер</small></div><div><b>GCI/1</b><small>одна PNG-картинка</small></div><div><b>GCD/1</b><small>контейнер файлов</small></div></div>
+</section>
+<nav class="tabs"><button class="tab active" data-tab="create">Создать GigaCode</button><button class="tab" data-tab="read">Считать GigaCode</button><button class="tab" data-tab="format">Формат</button></nav>
+<section class="panel active" id="panel-create">
+<div class="panel-head"><div><div class="eyebrow">01 / ENCODE</div><h2>Создать один код</h2></div><span class="step">LOCAL</span></div>
+<label class="drop" id="drop"><input id="file" type="file"><span class="drop-icon">＋</span><strong id="file-title">Выбери файл любого типа</strong><small id="file-sub">PNG GigaCode: до 16 MiB · GCD-контейнер: до 1 GiB (ограничено памятью устройства)</small></label>
+<div class="file-meta" id="file-meta" hidden></div>
+<div class="actions"><button class="btn primary" id="encode">Создать GigaCode PNG</button><button class="btn" id="download-gcd" disabled>Скачать контейнер .gcd</button></div>
+<p class="notice" id="encode-note" role="status">Весь процесс выполняется в этом браузере. Никаких запросов к CHEATLAB API.</p>
+<div class="output" id="output" hidden><div class="output-top"><div><div class="eyebrow">02 / RESULT</div><h3 id="output-title">GigaCode создан</h3></div><span class="counter" id="counter"></span></div><div class="qr-stage"><img id="code-image" alt="GigaCode — единое изображение" hidden></div><div class="actions"><button class="btn primary" id="save-png">Скачать один GigaCode PNG</button></div></div>
+</section>
+<section class="panel" id="panel-read">
+<div class="panel-head"><div><div class="eyebrow">03 / DECODE</div><h2>Восстановить файл</h2></div><span class="step">DECODE</span></div>
+<label class="drop compact"><input id="image-file" type="file" accept="image/png"><span class="drop-icon">⇧</span><strong>Открыть изображение GigaCode PNG</strong><small>Одна картинка — один исходный файл</small></label>
+<div class="divider"><span>ИЛИ ОТКРОЙ КОНТЕЙНЕР</span></div>
+<label class="drop compact"><input id="gcd-file" type="file" accept=".gcd,application/octet-stream"><span class="drop-icon">⇧</span><strong>Открыть файл .gcd</strong><small>Для больших файлов</small></label>
+<div class="divider"><span>ИЛИ СЧИТАЙ КАМЕРОЙ</span></div>
+<div class="scanner"><video id="video" playsinline muted></video><canvas id="scan-canvas" hidden></canvas><div class="scan-overlay">Наведи камеру на весь GigaCode</div></div>
+<div class="actions"><button class="btn primary" id="start-scan">Включить камеру</button><button class="btn" id="stop-scan" disabled>Остановить</button></div>
+<p class="notice" id="read-note" role="status">Изображение должно быть оригинальным PNG, без сжатия мессенджером и без изменения размера.</p>
+</section>
+<section class="panel" id="panel-format">
+<div class="panel-head"><div><div class="eyebrow">04 / SPECIFICATION</div><h2>Открытый формат</h2></div><span class="step">V1</span></div>
+<div class="spec-row"><b>Оптический код</b><span>GCI/1 · один PNG</span></div><div class="spec-row"><b>Контейнер</b><span>GCD/1 · один .gcd</span></div><div class="spec-row"><b>Кодирование PNG</b><span>RGB-пиксели хранят исходные байты</span></div><div class="spec-row"><b>Метаданные</b><span>Имя, MIME, размер, SHA-256</span></div><div class="spec-row"><b>Сеть</b><span>Не используется</span></div>
+<p class="notice">Ограничение: один растр на 1 GiB потребовал бы около 2,9 миллиарда RGB-пикселей и гигантское изображение, которое браузер и камера телефона не смогут надёжно обработать. Поэтому единый PNG ограничен 16 MiB данных; большие файлы сохраняются одним локальным .gcd-контейнером. Это не QR и не многостраничная последовательность.</p>
+</section>
+<footer><span>GIGACODE / GCI-1 + GCD-1</span><span>LOCAL ONLY · NO CLOUD</span><a href="https://github.com/tatarhost/cheatlab/tree/main/public/gigacode">SOURCE ↗</a></footer>
 </main>
-</body>
-</html>
+</body></html>
