@@ -1,5 +1,5 @@
 window.mountGigaImage=()=>{'use strict';
-const $=id=>document.getElementById(id),MiB=1048576,CHUNK=10*MiB,WIDTH=4096;
+const $=id=>document.getElementById(id),MiB=1048576,CHUNK=768*1024,WIDTH=2048;
 let selected=null,archive=null;
 const fmt=n=>n<MiB?(n/1024).toFixed(1)+' KB':(n/MiB).toFixed(2)+' MB';
 const clean=s=>(s||'file.bin').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,160)||'file.bin';
