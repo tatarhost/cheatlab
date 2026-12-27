@@ -3137,6 +3137,7 @@ function promptProviders(row) {
   return PROMPT_PROVIDERS.has(row.provider) ? [row.provider] : ['custom'];
 }
 const PROMPT_CATEGORIES = new Set(['role', 'code', 'study', 'writing', 'other']);
+const PROMPT_MODEL_ID_RE = /^[a-z0-9][a-z0-9._:-]{1,127}$/;
 const PROMPT_STATUSES = new Set(['pending', 'published', 'rejected']);
 
 function promptFields(payload) {
@@ -3150,8 +3151,15 @@ function promptFields(payload) {
   const provider = providers[0];
   const category = PROMPT_CATEGORIES.has(payload.category) ? payload.category : 'other';
   const model = str(payload.model, 120);
+  let models = [];
+  if (payload.models !== undefined) {
+    if (!Array.isArray(payload.models) || payload.models.length > 250
+      || payload.models.some((item) => typeof item !== 'string' || !PROMPT_MODEL_ID_RE.test(item))) return null;
+    models = [...new Set(payload.models)].slice(0, 250);
+    if (!models.length) return null;
+  }
   if (!title || !description || promptText.length < 12 || promptText.length > 14000) return null;
-  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, providers, category, model };
+  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, providers, category, model, models };
 }
 
 function promptResult(row) {
@@ -3159,6 +3167,12 @@ function promptResult(row) {
     id: row.id, title: row.title, description: row.description, promptText: row.prompt_text,
     howToUse: row.how_to_use, category: row.category, provider: row.provider,
     providers: promptProviders(row), model: row.model,
+    models: (() => {
+      try {
+        const value = JSON.parse(row.model_ids_json || '[]');
+        return Array.isArray(value) ? [...new Set(value.filter((item) => typeof item === 'string' && PROMPT_MODEL_ID_RE.test(item)))].slice(0, 250) : [];
+      } catch { return []; }
+    })(),
     status: row.status, adminNote: row.admin_note || '', author: row.author_nick || 'CHEATLAB',
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -3196,9 +3210,9 @@ route('POST', /^\/api\/prompts$/, async (request, env) => {
   const id = newId(10);
   const at = now();
   await env.STORE.db.prepare(
-    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
+    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, model_ids_json, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
   ).bind(id, who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
-    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, at, at).run();
+    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), at, at).run();
   return json({ ok: true, id, status: 'pending' }, 201);
 });
 
@@ -3227,9 +3241,9 @@ route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
   const at = now();
   const status = PROMPT_STATUSES.has(payload.status) ? payload.status : 'published';
   await env.STORE.db.prepare(
-    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, model_ids_json, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).bind(id, access.who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
-    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, status, str(payload.adminNote, 500), at, at,
+    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), status, str(payload.adminNote, 500), at, at,
     status === 'pending' ? null : at, status === 'pending' ? null : access.who.user.id).run();
   return json({ ok: true, id, status }, 201);
 });
@@ -3249,6 +3263,7 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
     howToUse: payload.howToUse === undefined ? current.how_to_use : payload.howToUse,
     provider: payload.provider === undefined ? current.provider : payload.provider,
     providers: payload.providers === undefined ? promptProviders(current) : payload.providers,
+    models: payload.models === undefined ? (() => { try { return JSON.parse(current.model_ids_json || '[]'); } catch { return []; } })() : payload.models,
     category: payload.category === undefined ? current.category : payload.category,
     model: payload.model === undefined ? current.model : payload.model,
   });
@@ -3258,9 +3273,9 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
   const note = payload.adminNote === undefined ? current.admin_note : str(payload.adminNote, 500);
   const at = now();
   await env.STORE.db.prepare(
-    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, providers_json = ?, model = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
+    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, providers_json = ?, model = ?, model_ids_json = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
   ).bind(fields.title, fields.description, fields.prompt_text, fields.how_to_use, fields.category,
-    fields.provider, JSON.stringify(fields.providers), fields.model, status, note, at,
+    fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), status, note, at,
     status === 'pending' ? null : (current.reviewed_at || at),
     status === 'pending' ? null : access.who.user.id, m[1]).run();
   return json({ ok: true, id: m[1], status });
