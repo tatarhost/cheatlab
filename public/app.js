@@ -6689,6 +6689,9 @@ async function viewJailbreakPrompts(section = 'catalog') {
 async function viewPaymentHub() {
   document.title = 'Payment Hub — CHEATLAB';
   const STORAGE_KEY = 'cheatlab.paymenthub.demo.v1';
+  // Fixed marketplace policy for the demo ledger: five percent of gross.
+  const COMMISSION_RATE = 0.05;
+  const COMMISSION_PERCENT = 5;
   const safeRead = () => {
     try {
       const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
@@ -6719,7 +6722,15 @@ async function viewPaymentHub() {
       return false;
     }
   };
+  const formatUnits = (value) => Number(value || 0).toLocaleString('ru-RU', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  }) + ' DEMO-ед.';
   const demoAmount = (value) => Number(value || 0).toLocaleString('ru-RU') + ' DEMO-ед.';
+  const splitAmount = (gross) => {
+    const total = Math.max(0, Number(gross) || 0);
+    const platformFee = Math.round(total * COMMISSION_RATE * 100) / 100;
+    return { gross: total, platformFee, authorNet: Math.round((total - platformFee) * 100) / 100 };
+  };
   const dateLabel = (value) => value ? new Date(value).toLocaleString('ru-RU') : '—';
   const statusLabel = (status) => status === 'demo_confirmed'
     ? 'DEMO · событие смоделировано'
@@ -6738,11 +6749,15 @@ async function viewPaymentHub() {
     onclick: action,
   }, label);
   const createDemoOrder = (product) => {
+    const split = splitAmount(product.amount);
     const order = {
       id: 'DEMO-' + Date.now().toString(36).toUpperCase(),
       productId: product.id,
       productName: product.name,
-      amount: product.amount,
+      amount: split.gross,
+      platformFee: split.platformFee,
+      authorNet: split.authorNet,
+      commissionRate: COMMISSION_PERCENT,
       currency: 'DEMO',
       status: 'demo_created',
       createdAt: new Date().toISOString(),
@@ -6754,16 +6769,25 @@ async function viewPaymentHub() {
   };
   const renderOverview = () => {
     const totalUnits = state.orders.reduce((sum, order) => sum + Number(order.amount || 0), 0);
+    const commissionTotal = state.orders.reduce((sum, order) =>
+      sum + Number(order.platformFee ?? splitAmount(order.amount).platformFee), 0);
+    const authorTotal = state.orders.reduce((sum, order) =>
+      sum + Number(order.authorNet ?? splitAmount(order.amount).authorNet), 0);
     const confirmed = state.orders.filter((order) => order.status === 'demo_confirmed').length;
     const stats = h('div', { class: 'ph-stat-grid' },
       stat('Товары', String(state.products.length), 'локально в этом браузере'),
-      stat('Демо-заказы', String(state.orders.length), 'без реальных счетов'),
-      stat('Смоделировано', String(confirmed), 'не является подтверждением оплаты'),
-      stat('Объём DEMO', demoAmount(totalUnits), 'условные единицы'));
+      stat('DEMO-заказы', String(state.orders.length), 'без реальных счетов'),
+      stat('Комиссия CHEATLAB · 5%', formatUnits(commissionTotal), 'модельная доля платформы'),
+      stat('Авторам', formatUnits(authorTotal), 'модельная выплата'),
+      stat('Оборот', demoAmount(totalUnits), 'условная сумма заказов'));
     const quick = panel('Быстрый запуск', 'Проверь интерфейс на тестовом товаре.',
       h('div', { class: 'ph-quick-actions' },
         button('Добавить товар', () => { activeTab = 'products'; render(); }, 'primary'),
         button('Открыть заказы', () => { activeTab = 'orders'; render(); })));
+    const policy = panel('Комиссия маркетплейса', 'Единое правило для товаров и будущих платных промптов.',
+      h('div', { class: 'ph-commission-rule' },
+        h('strong', {}, '5% CHEATLAB'),
+        h('span', { class: 'ph-muted' }, '95% автору · 5% площадке с каждой тестовой покупки')));
     const provider = panel('Платёжный провайдер', 'Макет подключения Crypto Pay для будущей серверной интеграции.',
       h('div', { class: 'ph-provider-row' },
         h('div', { class: 'ph-provider-mark' }, 'C'),
@@ -6771,7 +6795,7 @@ async function viewPaymentHub() {
           h('strong', {}, 'Crypto Pay'),
           h('span', { class: 'ph-muted' }, 'Собственные настройки продавца · режим DEMO')),
         h('span', { class: 'ph-state' }, 'НЕ ПОДКЛЮЧЁН')));
-    content.replaceChildren(stats, h('div', { class: 'ph-two-col' }, quick, provider));
+    content.replaceChildren(stats, h('div', { class: 'ph-two-col' }, quick, provider), policy);
   };
   const renderProducts = () => {
     const nameInput = h('input', {
@@ -6819,7 +6843,8 @@ async function viewPaymentHub() {
         list.append(h('article', { class: 'ph-list-row' },
           h('div', { class: 'ph-list-main' },
             h('strong', {}, product.name),
-            h('span', { class: 'ph-muted' }, demoAmount(product.amount) + ' · ' + dateLabel(product.createdAt))),
+            h('span', { class: 'ph-muted' }, demoAmount(product.amount) + ' · ' + dateLabel(product.createdAt)),
+            h('span', { class: 'ph-muted' }, 'Из цены: ' + formatUnits(splitAmount(product.amount).platformFee) + ' CHEATLAB · ' + formatUnits(splitAmount(product.amount).authorNet) + ' автору')),
           h('div', { class: 'ph-row-actions' },
             button('Создать DEMO-заказ', () => createDemoOrder(product), 'primary'),
             button('Удалить', () => {
@@ -6831,7 +6856,7 @@ async function viewPaymentHub() {
     }
     content.replaceChildren(
       panel('Новый товар', 'Создай тестовую карточку, чтобы проверить сценарий заказа.', form),
-      panel('Товары продавца', 'Данные не отправляются на сервер и видны только в этом браузере.', list));
+      panel('Товары продавца', 'Данные не отправляются на сервер и видны только в этом браузере. При заказе показывается разделение 5% / 95%.', list));
   };
   const renderOrders = () => {
     const list = h('div', { class: 'ph-list' });
@@ -6843,7 +6868,9 @@ async function viewPaymentHub() {
           h('div', { class: 'ph-list-main' },
             h('strong', {}, order.productName || 'Тестовый товар'),
             h('span', { class: 'ph-muted' }, order.id + ' · ' + dateLabel(order.createdAt)),
-            h('span', { class: 'ph-muted' }, demoAmount(order.amount))),
+            h('span', { class: 'ph-muted' }, 'Покупатель: ' + formatUnits(order.amount)),
+            h('span', { class: 'ph-muted' }, 'Комиссия CHEATLAB (' + Number(order.commissionRate ?? COMMISSION_PERCENT) + '%): ' + formatUnits(order.platformFee ?? splitAmount(order.amount).platformFee)),
+            h('span', { class: 'ph-muted' }, 'Автору: ' + formatUnits(order.authorNet ?? splitAmount(order.amount).authorNet))),
           h('div', { class: 'ph-order-controls' },
             h('span', { class: 'ph-state' }, statusLabel(order.status)),
             order.status !== 'demo_confirmed'
@@ -6874,7 +6901,7 @@ async function viewPaymentHub() {
           h('h3', {}, 'Crypto Pay API'),
           h('span', { class: 'ph-muted' }, 'Провайдер · демонстрационный макет')),
         h('span', { class: 'ph-state' }, 'OFFLINE / DEMO')),
-      h('p', {}, 'В будущем каждый владелец продукта сможет выбрать свой платёжный аккаунт. Сейчас сетевые запросы, подключение токенов, создание счетов и приём уведомлений отключены.'),
+      h('p', {}, 'В будущем каждый владелец продукта сможет выбрать свой платёжный аккаунт. Сейчас сетевые запросы, подключение токенов, создание счетов и приём уведомлений отключены. Комиссия в демонстрационной модели — 5% площадке и 95% автору.'),
       h('div', { class: 'ph-disabled-secret' },
         h('strong', {}, 'API-токен не запрашивается'),
         h('span', { class: 'ph-muted' }, 'Не вставляй секретные ключи в браузер, чат или публичный репозиторий.')),
