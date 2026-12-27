@@ -6381,6 +6381,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
         h('div', { class: 'jp-guide-step' }, h('span', { class: 'jp-step-number' }, '02'), h('b', { text: 'Скопируй текст' }), h('p', { text: 'Нажми «Копировать промпт», чтобы скопировать полный текст инструкции.' })),
         h('div', { class: 'jp-guide-step' }, h('span', { class: 'jp-step-number' }, '03'), h('b', { text: 'Вставь в ИИ' }), h('p', { text: 'Используй системные инструкции, настройки проекта или отправь текст первым сообщением.' })),
         h('div', { class: 'jp-guide-step' }, h('span', { class: 'jp-step-number' }, '04'), h('b', { text: 'Проверь результат' }), h('p', { text: 'Уточни поведение модели и при необходимости отредактируй инструкцию под задачу.' })),
+      ),
       h('p', { class: 'jp-guide-note', text: 'Поддержка модели в карточке указывается автором. Сам CHEATLAB не подключается к внешним ИИ-сервисам.' })));
   }
 
