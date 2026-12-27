@@ -43,6 +43,7 @@ try {
       title: 'Multi-model helper',
       description: 'A sample prompt compatible with several model families.',
       providers: ['chatgpt', 'claude', 'deepseek'],
+      models: ['openai:gpt-6-3-astra', 'deepseek:deepseek-v4-pro', 'alibaba:qwen4'],
       provider: 'chatgpt',
       model: 'Any current chat model',
       category: 'code',
@@ -64,7 +65,8 @@ try {
       title: 'No model',
       description: 'A prompt without a chosen model.',
       providers: [],
-      promptText: 'This prompt has intentionally no selected provider.',
+      models: [],
+      promptText: 'This prompt has intentionally no selected provider or model.',
     },
   });
   check('server rejects a submission without a model', noModels.status === 400, noModels.text);
@@ -81,12 +83,15 @@ try {
   check('moderator queue contains the submitted prompt', queue.json?.prompts?.some((p) => p.id === id));
   check('queue exposes all selected model families',
     JSON.stringify(queue.json?.prompts?.find((p) => p.id === id)?.providers) === JSON.stringify(['chatgpt', 'claude', 'deepseek']));
+  check('queue preserves exact model ids',
+    JSON.stringify(queue.json?.prompts?.find((p) => p.id === id)?.models)
+      === JSON.stringify(['openai:gpt-6-3-astra', 'deepseek:deepseek-v4-pro', 'alibaba:qwen4']));
 
   const publish = await call(worker, env, '/api/admin/prompts/' + id, {
     method: 'PATCH',
     session: moderator.session,
     client: moderator.client,
-    body: { status: 'published', providers: ['chatgpt', 'claude', 'deepseek'] },
+    body: { status: 'published', providers: ['chatgpt', 'claude', 'deepseek'], models: ['openai:gpt-6-3-astra', 'deepseek:deepseek-v4-pro', 'alibaba:qwen4'] },
   });
   check('moderator can approve a prompt', publish.status === 200, publish.text);
 
@@ -95,6 +100,8 @@ try {
   check('approved prompt appears in public catalog', visible.status === 200 && !!card);
   check('public card retains all model families',
     JSON.stringify(card?.providers) === JSON.stringify(['chatgpt', 'claude', 'deepseek']));
+  check('public card retains exact model ids',
+    JSON.stringify(card?.models) === JSON.stringify(['openai:gpt-6-3-astra', 'deepseek:deepseek-v4-pro', 'alibaba:qwen4']));
 
   const adminCreate = await call(worker, env, '/api/admin/prompts', {
     method: 'POST',
@@ -104,6 +111,7 @@ try {
       title: 'Moderator-added prompt',
       description: 'Created by a reviewer.',
       providers: ['gemini', 'custom'],
+      models: ['google:gemini-4-argon', 'bytedance:seed-2-1'],
       provider: 'gemini',
       model: 'My local model',
       category: 'other',
