@@ -3146,8 +3146,8 @@ function promptFields(payload) {
   const howToUse = str(payload.howToUse, 2400);
   const sourceProviders = Array.isArray(payload.providers) ? payload.providers : [payload.provider];
   const providers = [...new Set(sourceProviders.filter((v) => PROMPT_PROVIDERS.has(v)))].slice(0, 5);
-  const provider = providers[0] || (PROMPT_PROVIDERS.has(payload.provider) ? payload.provider : 'custom');
-  if (!providers.length) providers.push(provider);
+  if (!providers.length) return null;
+  const provider = providers[0];
   const category = PROMPT_CATEGORIES.has(payload.category) ? payload.category : 'other';
   const model = str(payload.model, 120);
   if (!title || !description || promptText.length < 12 || promptText.length > 14000) return null;
@@ -3216,7 +3216,7 @@ route('GET', /^\/api\/admin\/prompts$/, async (request, env, _m, url) => {
 });
 
 route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
-  const access = await requireRole(request, env, 'admin');
+  const access = await requireRole(request, env, 'moderator');
   if (access.error) return access.error;
   let payload;
   try { payload = await readJson(request, 64 * 1024); }
@@ -3235,7 +3235,7 @@ route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
 });
 
 route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m) => {
-  const access = await requireRole(request, env, 'admin');
+  const access = await requireRole(request, env, 'moderator');
   if (access.error) return access.error;
   const current = await env.STORE.db.prepare('SELECT * FROM jailbreak_prompt WHERE id = ?').bind(m[1]).first();
   if (!current) return fail(404, 'Промпт не найден.');
@@ -3267,7 +3267,7 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
 });
 
 route('DELETE', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m) => {
-  const access = await requireRole(request, env, 'admin');
+  const access = await requireRole(request, env, 'moderator');
   if (access.error) return access.error;
   const result = await env.STORE.db.prepare('DELETE FROM jailbreak_prompt WHERE id = ?').bind(m[1]).run();
   if (!(result.meta?.changes > 0)) return fail(404, 'Промпт не найден.');
