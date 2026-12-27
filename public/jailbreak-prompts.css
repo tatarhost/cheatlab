@@ -168,7 +168,7 @@
 .jp-side-link.is-active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .jp-side-link .i{width:15px;height:15px;flex:none}
 .jp-side-foot{margin-top:auto;border-top:1px solid var(--line);padding:13px 4px 2px}
-.jp-demo-badge{display:inline-block;border:1px dashed #777;padding:4px 6px;font:10px var(--mono);letter-spacing:.08em}
+.jp-payment-status{display:inline-block;border:1px solid var(--line);padding:4px 6px;font:10px var(--mono);letter-spacing:.08em}
 .jp-side-foot p{font-size:10px;line-height:1.5;color:var(--mute);margin-top:8px}
 .jp-main-panel{min-width:0}
 .jp-main-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin:2px 0 17px}
