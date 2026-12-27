@@ -6936,7 +6936,10 @@ async function viewPaymentHub() {
       h('h1', {}, 'Payment Hub'),
       h('p', { class: 'ph-muted' }, 'Панель платёжных интеграций и заказов продавца.')),
     h('span', { class: 'ph-demo-label' }, 'DEMO ONLY · БЕЗ ДЕНЕГ'));
-  page.append(heading, tabBar, content,
+  const betaNotice = h('aside', { class: 'ph-warning', role: 'status' },
+    h('strong', {}, 'PAYMENTS BETA — ВНИМАНИЕ'),
+    h('p', {}, 'Платёжный раздел находится в бета-разработке. Реальные платежи, создание счетов и перечисление средств пока не подключены. Не переводите деньги и не передавайте API-ключи через эту страницу. Возможны ошибки и изменение функций.'));
+  page.append(heading, betaNotice, tabBar, content,
     h('footer', { class: 'ph-footer' },
       h('span', {}, 'Локальная тестовая среда'),
       button('Сбросить DEMO-данные', () => {
