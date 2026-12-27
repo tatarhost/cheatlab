@@ -6045,6 +6045,302 @@ async function viewGigacode() {
   window.mountGigaImage?.();
 }
 
+
+/* ------------------------------------------------------ prompt marketplace */
+async function viewJailbreakPrompts() {
+  document.title = 'Jailbreak-промпты — CHEATLAB';
+  const providerMeta = {
+    chatgpt: { label: 'ChatGPT', mark: 'GPT' },
+    claude: { label: 'Claude', mark: 'C' },
+    deepseek: { label: 'DeepSeek', mark: 'DS' },
+    gemini: { label: 'Gemini', mark: 'G' },
+    custom: { label: 'Своя модель', mark: 'MODEL' },
+  };
+  const categoryMeta = {
+    role: 'Роли и стиль', code: 'Разработка', study: 'Обучение',
+    writing: 'Творчество', other: 'Другое',
+  };
+  const statusMeta = {
+    pending: 'На проверке', published: 'Опубликован', rejected: 'Отклонён',
+  };
+  let publicRows = [];
+  let mineRows = [];
+  let adminRows = [];
+  try {
+    const result = await api('/api/prompts');
+    publicRows = Array.isArray(result.prompts) ? result.prompts : [];
+  } catch (err) {
+    $view.replaceChildren(
+      h('div', { class: 'page-head' }, h('h1', { text: 'Jailbreak-промпты' })),
+      h('div', { class: 'notice' }, icon('alert'), h('div', {}, h('strong', { text: 'Каталог не загрузился' }), h('p', { text: err.message }))),
+    );
+    return;
+  }
+  if (signedIn()) {
+    const mine = await api('/api/prompts/mine').catch(() => ({ prompts: [] }));
+    mineRows = Array.isArray(mine.prompts) ? mine.prompts : [];
+  }
+  const isAdmin = Boolean(account && account.admin);
+  if (isAdmin) {
+    const admin = await api('/api/admin/prompts?status=all').catch(() => ({ prompts: [] }));
+    adminRows = Array.isArray(admin.prompts) ? admin.prompts : [];
+  }
+
+  const page = h('div', { class: 'jp-page' });
+  const search = h('input', { class: 'input jp-search', type: 'search', placeholder: 'Поиск по названию, модели и описанию…', 'aria-label': 'Поиск промптов' });
+  const providerFilter = h('select', { class: 'input jp-filter', 'aria-label': 'Фильтр по модели' },
+    h('option', { value: 'all' }, 'Все модели'),
+    h('option', { value: 'chatgpt' }, 'ChatGPT'),
+    h('option', { value: 'claude' }, 'Claude'),
+    h('option', { value: 'deepseek' }, 'DeepSeek'),
+    h('option', { value: 'gemini' }, 'Gemini'),
+    h('option', { value: 'custom' }, 'Своя модель'));
+  const categoryFilter = h('select', { class: 'input jp-filter', 'aria-label': 'Фильтр по категории' },
+    h('option', { value: 'all' }, 'Все категории'),
+    h('option', { value: 'role' }, 'Роли и стиль'),
+    h('option', { value: 'code' }, 'Разработка'),
+    h('option', { value: 'study' }, 'Обучение'),
+    h('option', { value: 'writing' }, 'Творчество'),
+    h('option', { value: 'other' }, 'Другое'));
+  const cards = h('div', { class: 'jp-grid' });
+  const count = h('span', { class: 'jp-count' });
+  const renderCards = () => {
+    const q = search.value.trim().toLowerCase();
+    const rows = publicRows.filter((p) => {
+      const providerOk = providerFilter.value === 'all' || p.provider === providerFilter.value;
+      const categoryOk = categoryFilter.value === 'all' || p.category === categoryFilter.value;
+      const text = [p.title, p.description, p.model, p.promptText, p.author].join(' ').toLowerCase();
+      return providerOk && categoryOk && (!q || text.includes(q));
+    });
+    count.textContent = rows.length + ' промптов';
+    cards.replaceChildren();
+    if (!rows.length) {
+      cards.append(h('div', { class: 'jp-empty', text: 'Пока ничего не найдено. Можно отправить свой вариант на модерацию.' }));
+      return;
+    }
+    for (const p of rows) {
+      const meta = providerMeta[p.provider] || providerMeta.custom;
+      const article = h('article', { class: 'jp-card jp-card-' + p.provider });
+      const logo = h('div', { class: 'jp-model-tile jp-model-' + p.provider }, h('span', { text: meta.mark }));
+      const modelText = h('div', { class: 'jp-model-copy' },
+        h('strong', { text: meta.label }),
+        h('span', { text: p.model || 'Модель не указана' }));
+      article.append(
+        h('div', { class: 'jp-card-top' }, logo, modelText,
+          h('span', { class: 'jp-category' }, categoryMeta[p.category] || 'Другое')),
+        h('h2', { text: p.title }),
+        h('p', { class: 'jp-description', text: p.description }),
+        h('div', { class: 'jp-byline', text: 'Автор: ' + (p.author || 'CHEATLAB') + ' · ' + ago(p.updatedAt || p.createdAt) }),
+      );
+      const promptDetails = h('details', { class: 'jp-details' },
+        h('summary', {}, 'Открыть текст промпта'),
+        h('pre', { class: 'jp-prompt-text' }, p.promptText || 'Текст не опубликован.'));
+      article.append(promptDetails);
+      if (p.howToUse) {
+        article.append(h('details', { class: 'jp-details' },
+          h('summary', {}, 'Инструкция автора'),
+          h('p', { class: 'jp-howto', text: p.howToUse })));
+      }
+      const actions = h('div', { class: 'jp-card-actions' });
+      const copyBtn = h('button', { class: 'btn btn-primary btn-sm', type: 'button' }, 'Копировать промпт');
+      copyBtn.addEventListener('click', () => copy(p.promptText || '', 'Промпт скопирован'));
+      actions.append(copyBtn);
+      article.append(actions);
+      cards.append(article);
+    }
+  };
+  search.addEventListener('input', renderCards);
+  providerFilter.addEventListener('change', renderCards);
+  categoryFilter.addEventListener('change', renderCards);
+
+  const heading = h('div', { class: 'jp-hero' },
+    h('div', { class: 'jp-eyebrow' }, 'CHEATLAB / PROMPT LIBRARY'),
+    h('h1', {}, 'Jailbreak-промпты'),
+    h('p', { text: 'Библиотека пользовательских инструкций для настройки стиля, роли и рабочего процесса ИИ. Все новые публикации сначала проверяются администратором.' }),
+    h('div', { class: 'jp-provider-strip' },
+      ['chatgpt', 'claude', 'deepseek', 'gemini', 'custom'].map((key) => {
+        const m = providerMeta[key];
+        return h('div', { class: 'jp-provider-chip jp-provider-' + key },
+          h('span', { class: 'jp-provider-mark', text: m.mark }), h('span', { text: m.label }));
+      })),
+  );
+  page.append(heading);
+  const filterBar = h('div', { class: 'jp-toolbar' }, search, providerFilter, categoryFilter, count);
+  page.append(filterBar, cards);
+
+  const guide = h('section', { class: 'jp-guide' },
+    h('div', { class: 'jp-guide-heading' }, h('span', { class: 'jp-step-number' }, '01'), h('h2', { text: 'Как установить промпт' })),
+    h('div', { class: 'jp-guide-grid' },
+      h('div', { class: 'jp-guide-step' }, h('b', { text: 'Скопируй' }), h('p', { text: 'Нажми «Копировать промпт» в карточке.' })),
+      h('div', { class: 'jp-guide-step' }, h('b', { text: 'Открой настройки модели' }), h('p', { text: 'Найди поле системных инструкций, пользовательских инструкций или инструкции проекта, если оно есть.' })),
+      h('div', { class: 'jp-guide-step' }, h('b', { text: 'Вставь текст' }), h('p', { text: 'Если отдельного поля нет, начни новый чат и отправь промпт первым сообщением.' })),
+      h('div', { class: 'jp-guide-step' }, h('b', { text: 'Проверь результат' }), h('p', { text: 'Уточни у модели, какие части инструкции она поняла, и при необходимости настрой их под задачу.' }))),
+    h('p', { class: 'jp-guide-note', text: 'Название модели в карточке — рекомендация автора. Каталог не подключается к ChatGPT, Claude, DeepSeek или Gemini и не меняет настройки этих сервисов.' }));
+  page.append(guide);
+
+  const submitSection = h('section', { class: 'jp-submit-section' });
+  const submitTitle = h('div', { class: 'jp-section-heading' },
+    h('div', {}, h('div', { class: 'jp-eyebrow', text: 'COMMUNITY SUBMISSIONS' }), h('h2', { text: 'Предложить свой промпт' })),
+    h('p', { text: 'Отправь описание, сам текст и инструкцию по установке. До проверки заявка видна только тебе и администратору.' }));
+  submitSection.append(submitTitle);
+  if (!signedIn()) {
+    submitSection.append(h('div', { class: 'jp-login-box' },
+      h('p', { text: 'Чтобы отправить промпт и отслеживать его статус, войди в аккаунт CHEATLAB.' }),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => navigate('/auth') }, 'Войти в CHEATLAB')));
+  } else {
+    const title = h('input', { class: 'input', required: true, maxlength: 90, placeholder: 'Название промпта' });
+    const description = h('textarea', { class: 'input', required: true, rows: 2, maxlength: 360, placeholder: 'Коротко: что делает этот промпт?' });
+    const promptText = h('textarea', { class: 'input jp-large-textarea', required: true, rows: 8, maxlength: 14000, placeholder: 'Вставь полный текст промпта…' });
+    const howToUse = h('textarea', { class: 'input', rows: 3, maxlength: 2400, placeholder: 'Как применить, для какой задачи и куда вставлять…' });
+    const provider = h('select', { class: 'input' },
+      h('option', { value: 'chatgpt' }, 'ChatGPT / GPT'),
+      h('option', { value: 'claude' }, 'Claude'),
+      h('option', { value: 'deepseek' }, 'DeepSeek'),
+      h('option', { value: 'gemini' }, 'Gemini'),
+      h('option', { value: 'custom' }, 'Другая / собственная модель'));
+    const model = h('input', { class: 'input', maxlength: 120, placeholder: 'Модель или версия (например, название из настроек)' });
+    const category = h('select', { class: 'input' },
+      h('option', { value: 'role' }, 'Роли и стиль'),
+      h('option', { value: 'code' }, 'Разработка'),
+      h('option', { value: 'study' }, 'Обучение'),
+      h('option', { value: 'writing' }, 'Творчество'),
+      h('option', { value: 'other' }, 'Другое'));
+    const feedback = h('p', { class: 'jp-form-feedback', role: 'status' });
+    const send = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Отправить на проверку');
+    const form = h('form', { class: 'jp-form' },
+      h('div', { class: 'jp-form-grid' },
+        h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Название' }), title),
+        h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Описание' }), description),
+        h('label', { class: 'jp-field' }, h('span', { text: 'Семейство модели' }), provider),
+        h('label', { class: 'jp-field' }, h('span', { text: 'Точная модель — необязательно' }), model),
+        h('label', { class: 'jp-field' }, h('span', { text: 'Категория' }), category),
+        h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Текст промпта' }), promptText),
+        h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Инструкция по установке и применению' }), howToUse)),
+      feedback, send);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      feedback.textContent = '';
+      send.disabled = true;
+      try {
+        await api('/api/prompts', { method: 'POST', body: {
+          title: title.value, description: description.value, promptText: promptText.value,
+          howToUse: howToUse.value, provider: provider.value, model: model.value, category: category.value,
+        }});
+        toast('Заявка отправлена на модерацию');
+        await viewJailbreakPrompts();
+      } catch (err) {
+        feedback.textContent = err.message || 'Не удалось отправить заявку.';
+      } finally { send.disabled = false; }
+    });
+    submitSection.append(form);
+    if (mineRows.length) {
+      const mine = h('div', { class: 'jp-mine' },
+        h('h3', { text: 'Мои заявки' }));
+      for (const p of mineRows) {
+        mine.append(h('div', { class: 'jp-mine-row' },
+          h('div', {}, h('strong', { text: p.title }), h('p', { text: p.description })),
+          h('span', { class: 'jp-status jp-status-' + p.status, text: statusMeta[p.status] || p.status }),
+          p.adminNote ? h('p', { class: 'jp-admin-note', text: 'Комментарий: ' + p.adminNote }) : null));
+      }
+      submitSection.append(mine);
+    }
+  }
+  page.append(submitSection);
+
+  if (isAdmin) {
+    const adminSection = h('section', { class: 'jp-admin-section' });
+    const filter = h('select', { class: 'input jp-filter' },
+      h('option', { value: 'pending' }, 'Заявки на проверке'),
+      h('option', { value: 'published' }, 'Опубликованные'),
+      h('option', { value: 'rejected' }, 'Отклонённые'),
+      h('option', { value: 'all' }, 'Все записи'));
+    const entries = h('div', { class: 'jp-admin-list' });
+    const editor = h('div', { class: 'jp-admin-editor' });
+    let selected = null;
+    const adminHeader = h('div', { class: 'jp-section-heading' },
+      h('div', {}, h('div', { class: 'jp-eyebrow', text: 'ADMIN ONLY' }), h('h2', { text: 'Управление библиотекой' })),
+      h('p', { text: 'Редактируй карточки и модели, публикуй или отклоняй заявки. Проверка прав выполняется сервером.' }));
+    const renderEditor = () => {
+      editor.replaceChildren();
+      if (!selected) {
+        editor.append(h('p', { class: 'jp-empty', text: 'Выбери заявку для редактирования или создай новую запись.' }));
+        return;
+      }
+      const seed = selected;
+      const title = h('input', { class: 'input', required: true, maxlength: 90, value: seed.title || '' });
+      const description = h('textarea', { class: 'input', required: true, rows: 2, maxlength: 360 }, seed.description || '');
+      const promptText = h('textarea', { class: 'input jp-large-textarea', required: true, rows: 8, maxlength: 14000 }, seed.promptText || '');
+      const howToUse = h('textarea', { class: 'input', rows: 3, maxlength: 2400 }, seed.howToUse || '');
+      const provider = h('select', { class: 'input' },
+        ['chatgpt', 'claude', 'deepseek', 'gemini', 'custom'].map((key) => h('option', { value: key, selected: key === (seed.provider || 'chatgpt') }, providerMeta[key].label)));
+      const model = h('input', { class: 'input', maxlength: 120, value: seed.model || '', placeholder: 'Точная модель или собственное название' });
+      const category = h('select', { class: 'input' },
+        ['role', 'code', 'study', 'writing', 'other'].map((key) => h('option', { value: key, selected: key === (seed.category || 'other') }, categoryMeta[key])));
+      const status = h('select', { class: 'input' },
+        ['pending', 'published', 'rejected'].map((key) => h('option', { value: key, selected: key === (seed.status || 'published') }, statusMeta[key])));
+      const adminNote = h('textarea', { class: 'input', rows: 2, maxlength: 500, placeholder: 'Комментарий автору — необязательно' }, seed.adminNote || '');
+      const feedback = h('p', { class: 'jp-form-feedback', role: 'status' });
+      const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Сохранить изменения');
+      const form = h('form', { class: 'jp-form' },
+        h('div', { class: 'jp-form-grid' },
+          h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Название' }), title),
+          h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Описание' }), description),
+          h('label', { class: 'jp-field' }, h('span', { text: 'Семейство модели' }), provider),
+          h('label', { class: 'jp-field' }, h('span', { text: 'Модель / версия' }), model),
+          h('label', { class: 'jp-field' }, h('span', { text: 'Категория' }), category),
+          h('label', { class: 'jp-field' }, h('span', { text: 'Статус' }), status),
+          h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Полный текст промпта' }), promptText),
+          h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Инструкция по применению' }), howToUse),
+          h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Комментарий админа' }), adminNote)),
+        feedback, save);
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        save.disabled = true;
+        const payload = {
+          title: title.value, description: description.value, promptText: promptText.value,
+          howToUse: howToUse.value, provider: provider.value, model: model.value,
+          category: category.value, status: status.value, adminNote: adminNote.value,
+        };
+        try {
+          if (seed.id) await api('/api/admin/prompts/' + seed.id, { method: 'PATCH', body: payload });
+          else await api('/api/admin/prompts', { method: 'POST', body: payload });
+          toast('Изменения сохранены');
+          await viewJailbreakPrompts();
+        } catch (err) { feedback.textContent = err.message || 'Не удалось сохранить.'; save.disabled = false; }
+      });
+      editor.append(h('div', { class: 'jp-editor-title' }, h('h3', { text: seed.id ? 'Редактирование промпта' : 'Новый промпт' }),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { selected = null; renderEditor(); } }, 'Закрыть')),
+        form);
+    };
+    const renderEntries = () => {
+      const rows = adminRows.filter((p) => filter.value === 'all' || p.status === filter.value);
+      entries.replaceChildren();
+      if (!rows.length) entries.append(h('p', { class: 'jp-empty', text: 'В этой категории записей пока нет.' }));
+      for (const p of rows) {
+        const row = h('div', { class: 'jp-admin-row' },
+          h('div', {}, h('strong', { text: p.title }), h('p', { text: (p.author || 'CHEATLAB') + ' · ' + (p.model || (providerMeta[p.provider] || providerMeta.custom).label) })),
+          h('span', { class: 'jp-status jp-status-' + p.status, text: statusMeta[p.status] }),
+          h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { selected = p; renderEditor(); } }, 'Изменить'),
+          h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => {
+            if (!confirm('Удалить «' + p.title + '» из библиотеки?')) return;
+            try { await api('/api/admin/prompts/' + p.id, { method: 'DELETE' }); await viewJailbreakPrompts(); }
+            catch (err) { toast(err.message || 'Не удалось удалить', true); }
+          }}, 'Удалить'));
+        entries.append(row);
+      }
+    };
+    filter.addEventListener('change', renderEntries);
+    const newBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => {
+      selected = { title: '', description: '', promptText: '', howToUse: '', provider: 'chatgpt', category: 'other', model: '', status: 'published' };
+      renderEditor();
+    }}, 'Добавить промпт');
+    adminSection.append(adminHeader, h('div', { class: 'jp-admin-toolbar' }, filter, newBtn), entries, editor);
+    renderEntries();
+    page.append(adminSection);
+  }
+  $view.replaceChildren(page);
+}
+
 // ---------------------------------------------------------------- router
 
 let renderToken = 0;
@@ -6085,6 +6381,8 @@ async function route() {
       await viewAuth(url);
     } else if (path === '/settings') {
       await viewSettings();
+    } else if (path === '/jailbreak-prompts' || path === '/jailbreak-prompts.html') {
+      await viewJailbreakPrompts();
     } else if (path === '/admin' || path.startsWith('/admin/')) {
       const tab = path.slice('/admin'.length).replace(/^\//, '') || 'reports';
       await viewAdmin(['reports', 'items', 'users', 'nicks'].includes(tab) ? tab : 'reports');
