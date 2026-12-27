@@ -77,6 +77,10 @@ const codeLike = (type) => type === 'script' || type === 'app' || type === 'past
 const postText = (j) => [j.title, joinTags(j.tags), String(j.body || '').slice(0, codeLike(j.type) ? 3000 : 6000)].filter(Boolean).join('\n');
 
 const TEXT_ROUTES = [
+  { method: 'POST', re: /^\/api\/prompts$/, pick: (j) => [j.title, j.description, j.promptText, j.howToUse].filter(Boolean).join('\n') },
+  { method: 'POST', re: /^\/api\/admin\/prompts$/, pick: (j) => [j.title, j.description, j.promptText, j.howToUse].filter(Boolean).join('\n') },
+  { method: 'PATCH', re: /^\/api\/admin\/prompts\/[a-z0-9]{10}$/, pick: (j) => [j.title, j.description, j.promptText, j.howToUse].filter(Boolean).join('\n') },
+
   { method: 'POST', re: /^\/api\/items$/, pick: postText },
   { method: 'PATCH', re: /^\/api\/items\/[A-Za-z0-9]{4,16}$/, pick: postText },
   { method: 'POST', re: /^\/api\/items\/[A-Za-z0-9]{4,16}\/comments$/, pick: (j) => j.body },
