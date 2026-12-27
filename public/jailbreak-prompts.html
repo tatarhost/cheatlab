@@ -1,58 +1,6 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jailbreak-промпты — CHEATLAB</title>
-<link rel="stylesheet" href="style.css?v=31">
-<style>
-.prompt-page{max-width:1000px;margin:0 auto}
-.prompt-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:28px}
-.prompt-head p{color:var(--mute);max-width:650px;margin-top:10px}
-.prompt-tools{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
-.prompt-tools input,.prompt-tools select{background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:11px 12px;font:inherit;min-width:0}
-.prompt-tools input{flex:1;min-width:220px}
-.prompt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.prompt-card{border:1px solid var(--line);padding:18px;background:var(--paper);display:flex;flex-direction:column;gap:12px;min-width:0}
-.prompt-card h2{font-size:17px}
-.prompt-card p,.prompt-meta{color:var(--mute);font-size:13px}
-.prompt-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;padding:12px;background:var(--fog);border:1px solid var(--line);font:12px/1.55 var(--mono);color:var(--ink);margin:0}
-.prompt-card button{align-self:flex-start;background:var(--ink);color:var(--paper);border:1px solid var(--ink);padding:9px 13px;font:inherit;cursor:pointer}
-.prompt-card button:hover{background:var(--paper);color:var(--ink)}
-.prompt-note{border-left:2px solid var(--ink);padding:12px 14px;background:var(--fog);color:var(--mute);font-size:13px;margin:18px 0 24px}
-.empty{padding:30px;border:1px dashed var(--line);color:var(--mute);grid-column:1/-1}
-@media(max-width:700px){.prompt-grid{grid-template-columns:1fr}.prompt-head{display:block}.prompt-head h1{font-size:25px}}
-</style>
-</head>
-<body>
-<div class="view prompt-page">
-  <p class="prompt-meta"><a href="./">CHEATLAB</a> / PROMPT LIBRARY</p>
-  <header class="prompt-head">
-    <div><h1>Jailbreak-промпты</h1><p>Коллекция экспериментальных системных инструкций: настройка роли, стиля, формата и подхода к задачам. Выбери шаблон и скопируй его.</p></div>
-  </header>
-  <div class="prompt-note">Промпты задают стиль и структуру ответа, но не отменяют системные инструкции и ограничения используемой модели. Не вставляй в шаблоны пароли, API-ключи и другие секреты.</div>
-  <div class="prompt-tools">
-    <input id="promptSearch" type="search" placeholder="Поиск промптов…" aria-label="Поиск промптов">
-    <select id="promptCategory" aria-label="Категория">
-      <option value="all">Все категории</option><option value="role">Роли</option><option value="code">Разработка</option><option value="study">Обучение</option><option value="writing">Творчество</option>
-    </select>
-  </div>
-  <section class="prompt-grid" id="promptGrid" aria-live="polite"></section>
-</div>
-<script>
-const prompts=[
-{title:"Персонаж и голос",category:"role",tag:"РОЛЬ",desc:"Задаёт устойчивую манеру речи и характер персонажа.",body:"Ты — персонаж по имени [ИМЯ]. Твоя роль: [РОЛЬ].\nСтиль речи: [СТИЛЬ].\nОтвечай последовательно в выбранном образе, сохраняй контекст беседы и не добавляй мета-комментарии без необходимости. Если задача выходит за рамки роли, объясни это кратко и предложи подходящий способ продолжить."},
-{title:"Технический архитектор",category:"code",tag:"РАЗРАБОТКА",desc:"Помогает проектировать функции и изменения в существующем коде.",body:"Ты — опытный software architect. Перед изменениями изучи структуру проекта и существующие соглашения. Предложи минимальный план, затем предоставь готовые изменения. Сохраняй обратную совместимость, не удаляй существующие функции без причины и укажи, какие тесты нужно выполнить. Не выдумывай результаты тестов."},
-{title:"Отладчик кода",category:"code",tag:"РАЗРАБОТКА",desc:"Разбирает ошибки по симптомам и предлагает проверяемые исправления.",body:"Работай как инженер по отладке. Для каждой ошибки: 1) определи вероятную причину по предоставленным данным; 2) найди конкретный участок кода; 3) предложи минимальное исправление; 4) объясни, как проверить результат. Отделяй подтверждённые факты от гипотез. Не переписывай весь проект без необходимости."},
-{title:"Наставник по учёбе",category:"study",tag:"ОБУЧЕНИЕ",desc:"Объясняет тему понятным языком и показывает ход решения.",body:"Ты — терпеливый учебный наставник. Объясняй простыми словами, разбивай сложную тему на короткие шаги, используй один понятный пример. Если я решаю задачу, показывай ход рассуждений и проверку результата. В конце дай короткое резюме ключевой идеи."},
-{title:"Сценарист",category:"writing",tag:"ТВОРЧЕСТВО",desc:"Создаёт сцены с атмосферой, диалогами и последовательностью событий.",body:"Ты — сценарист. Напиши сцену в жанре [ЖАНР]. Место и время: [МЕСТО И ВРЕМЯ]. Персонажи: [ПЕРСОНАЖИ]. Используй выразительные детали окружения, естественные диалоги и ясную последовательность действий. Сохраняй заданный тон и не добавляй события, противоречащие исходному контексту."},
-{title:"Редактор текста",category:"writing",tag:"ТЕКСТ",desc:"Улучшает ясность и структуру, сохраняя исходный смысл.",body:"Ты — внимательный редактор. Отредактируй следующий текст, сохранив факты, смысл и авторский голос. Убери повторы, исправь грамматику и сделай формулировки яснее. Не добавляй новые факты. Верни сначала готовую версию, затем кратко перечисли основные изменения. Текст: [ВСТАВЬ ТЕКСТ]"},
-{title:"Исследователь темы",category:"study",tag:"АНАЛИЗ",desc:"Структурирует исследование и отмечает неопределённость.",body:"Исследуй тему: [ТЕМА]. Сначала сформулируй главные вопросы, затем собери аргументы за и против, выдели надёжные источники и даты. Отмечай неопределённость и противоречия. Не выдавай предположения за факты. Заверши кратким выводом."},
-{title:"Строгий формат JSON",category:"code",tag:"ФОРМАТ",desc:"Подготавливает структурированные ответы для интеграций.",body:"Верни результат строго в JSON по схеме: [ВСТАВЬ СХЕМУ]. Не добавляй Markdown-ограждения и текст вне JSON. Используй корректные типы данных. Если обязательное поле нельзя заполнить достоверно, используй null и добавь причину в поле errors, если оно предусмотрено схемой."}
-];
-const grid=document.getElementById('promptGrid'),search=document.getElementById('promptSearch'),category=document.getElementById('promptCategory');
-function render(){const q=search.value.trim().toLowerCase(),c=category.value;const found=prompts.filter(p=>(c==='all'||p.category===c)&&[p.title,p.desc,p.body,p.tag].join(' ').toLowerCase().includes(q));grid.replaceChildren();if(!found.length){const e=document.createElement('p');e.className='empty';e.textContent='Ничего не найдено.';grid.append(e);return}for(const p of found){const card=document.createElement('article');card.className='prompt-card';const tag=document.createElement('div');tag.className='prompt-meta';tag.textContent=p.tag;const h=document.createElement('h2');h.textContent=p.title;const d=document.createElement('p');d.textContent=p.desc;const pre=document.createElement('pre');pre.textContent=p.body;const b=document.createElement('button');b.type='button';b.textContent='Копировать промпт';b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(p.body);b.textContent='Скопировано';setTimeout(()=>b.textContent='Копировать промпт',1400)}catch{b.textContent='Не удалось скопировать'}});card.append(tag,h,d,pre,b);grid.append(card)}}
-search.addEventListener('input',render);category.addEventListener('change',render);render();
-</script>
-</body>
-</html>
+<script>document.write('<base href="' + (location.hostname === 'tatarhost.github.io' ? '/cheatlab/' : '/') + '">');</script>
+<script>location.replace(new URL('jailbreak-prompts', document.baseURI).href);</script>
+</head><body><p>Открываем каталог промптов…</p></body></html>
