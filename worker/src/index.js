@@ -3124,6 +3124,7 @@ route('POST', /^\/api\/chats\/([A-Za-z0-9]{6,24})\/ticket$/, async (request, env
 });
 
 
+// Prompt library routes are part of the production Worker entry point.
 /* ---------------------------------------------------------- prompt library */
 const PROMPT_PROVIDERS = new Set(['chatgpt', 'claude', 'deepseek', 'gemini', 'custom']);
 const PROMPT_CATEGORIES = new Set(['role', 'code', 'study', 'writing', 'other']);
