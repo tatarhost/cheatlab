@@ -125,7 +125,8 @@ try {
     method: 'POST', session: author.session, client: author.client,
     body: {
       title: 'Prompt to reject', description: 'This entry is used to test rejection.',
-      providers: ['gemini'], promptText: 'You are an assistant used for a status test.',
+      providers: ['gemini'], models: ['google:gemini-3-8-flash'],
+      promptText: 'You are an assistant used for a status test.',
     },
   });
   check('second prompt can be submitted', rejected.status === 201, rejected.text);
