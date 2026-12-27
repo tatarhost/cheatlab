@@ -6272,7 +6272,17 @@ async function viewJailbreakPrompts(section = 'catalog') {
   const statusMeta = {
     pending: 'На проверке', published: 'Опубликован', rejected: 'Отклонён',
   };
-  const isReviewer = Boolean(account && (account.admin || account.role === 'moderator'));
+  let isReviewer = Boolean(account && (account.admin || account.role === 'moderator'));
+  let reviewerProbeRows = null;
+  // The API is the source of truth for moderation permissions. The cached
+  // /auth/me user shape can omit role flags, hiding the moderation UI from admins.
+  if (!isReviewer && signedIn()) {
+    try {
+      const probe = await api('/api/admin/prompts?status=all');
+      reviewerProbeRows = Array.isArray(probe.prompts) ? probe.prompts : [];
+      isReviewer = true;
+    } catch { /* The server correctly denied a non-reviewer. */ }
+  }
   const openSubmitOnLoad = section === 'submit';
   const validSections = ['catalog', 'mine', 'guide', 'publish'];
   if (isReviewer) validSections.push('admin');
@@ -6280,7 +6290,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
 
   let publicRows = [];
   let mineRows = [];
-  let adminRows = [];
+  let adminRows = reviewerProbeRows || [];
   try {
     if (section === 'catalog') {
       const result = await api('/api/prompts');
@@ -6288,7 +6298,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
     } else if (section === 'mine' && signedIn()) {
       const mine = await api('/api/prompts/mine');
       mineRows = Array.isArray(mine.prompts) ? mine.prompts : [];
-    } else if (section === 'admin' && isReviewer) {
+    } else if (section === 'admin' && isReviewer && reviewerProbeRows === null) {
       const admin = await api('/api/admin/prompts?status=all');
       adminRows = Array.isArray(admin.prompts) ? admin.prompts : [];
     }
