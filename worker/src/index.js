@@ -3263,7 +3263,12 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
     howToUse: payload.howToUse === undefined ? current.how_to_use : payload.howToUse,
     provider: payload.provider === undefined ? current.provider : payload.provider,
     providers: payload.providers === undefined ? promptProviders(current) : payload.providers,
-    models: payload.models === undefined ? (() => { try { return JSON.parse(current.model_ids_json || '[]'); } catch { return []; } })() : payload.models,
+    models: payload.models === undefined ? (() => {
+      try {
+        const ids = JSON.parse(current.model_ids_json || '[]');
+        return Array.isArray(ids) && ids.length ? ids : undefined;
+      } catch { return undefined; }
+    })() : payload.models,
     category: payload.category === undefined ? current.category : payload.category,
     model: payload.model === undefined ? current.model : payload.model,
   });
