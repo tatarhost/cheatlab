@@ -6685,7 +6685,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
 }
 
 
-/* ----------------------------------------------------------- payment hub demo */
+/* ----------------------------------------------------------- payments beta page */
 async function viewPaymentHub() {
   document.title = 'Payments Beta — CHEATLAB';
   const page = h('section', { class: 'ph-page' });
