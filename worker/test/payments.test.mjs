@@ -273,6 +273,33 @@ try {
   const authorFinal = await call(worker, env, '/api/payments/overview', as(author));
   check('rejected withdrawal is refunded', authorFinal.json?.payments?.balanceCents === 925, authorFinal.text);
 
+  /* ------------------------------------------------ CORS preflight (browser) */
+  const preflight = await call(worker, env, '/api/payments/overview', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://cheatlab.fun',
+      'Access-Control-Request-Method': 'GET',
+      'Access-Control-Request-Headers': 'x-cheatlab-client,x-cheatlab-session',
+    },
+  });
+  check('CORS preflight for payments is accepted with session headers',
+    preflight.status === 204
+      && preflight.res.headers.get('access-control-allow-origin') === 'https://cheatlab.fun'
+      && /x-cheatlab-session/.test(preflight.res.headers.get('access-control-allow-headers') || '')
+      && /POST/.test(preflight.res.headers.get('access-control-allow-methods') || ''),
+    preflight.status + ' ' + JSON.stringify([...preflight.res.headers.entries()]));
+  const preflightWrite = await call(worker, env, '/api/payments/profile', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://cheatlab.fun',
+      'Access-Control-Request-Method': 'PUT',
+      'Access-Control-Request-Headers': 'content-type,x-cheatlab-client,x-cheatlab-session',
+    },
+  });
+  check('CORS preflight for a payments write is accepted',
+    preflightWrite.status === 204 && !!preflightWrite.res.headers.get('access-control-allow-origin'),
+    preflightWrite.status + ' ' + preflightWrite.text);
+
   /* ------------------------------------------------------- unauthenticated */
   const noAuth = await call(worker, env, '/api/payments/overview');
   check('payments overview requires a session', noAuth.status === 401, noAuth.text);

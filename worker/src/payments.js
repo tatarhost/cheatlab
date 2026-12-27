@@ -326,6 +326,11 @@ export async function handlePayments(request, rawEnv, { identity }) {
 
   if (![OVERVIEW, PROFILE, INVOICES, INVOICE, BUY, WITHDRAWALS, RESOLVE, WEBHOOK].some((re) => re.test(p))) return null;
 
+  // A CORS preflight carries no session and no signature. Let it fall through to
+  // the Worker's generic OPTIONS handler, which answers 204 with the CORS headers
+  // the browser needs before it will send the real request.
+  if (method === 'OPTIONS') return null;
+
   try {
     /* ------------------------------------------------------------ webhook */
     if (method === 'POST' && WEBHOOK.test(p)) {
