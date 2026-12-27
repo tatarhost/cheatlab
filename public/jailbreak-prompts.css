@@ -106,3 +106,43 @@
 .jp-card-top{position:relative;z-index:1}
 .jp-card h2,.jp-card>p,.jp-card>.jp-byline,.jp-card>.jp-details,.jp-card>.jp-card-actions{position:relative;z-index:1}
 @media(max-width:480px){.jp-brand-icon-tile{width:44px;height:44px}.jp-brand-icon-tile .jp-brand-svg{width:25px;height:25px}}
+
+
+/* Prompt library: one focused workspace at a time. */
+.jp-hero-compact{padding:22px 24px;margin-bottom:0;border-bottom:0}
+.jp-hero-compact h1{font-size:clamp(27px,3.5vw,38px)}
+.jp-hero-compact>p{max-width:720px;margin-top:8px}
+.jp-tabs{display:flex;align-items:stretch;gap:4px;overflow-x:auto;scrollbar-width:thin;border:1px solid var(--line);border-top:1px solid var(--line);padding:5px;margin:0 0 20px;background:var(--paper)}
+.jp-tab{display:flex;flex:none;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 15px;border:1px solid transparent;background:transparent;color:var(--mute);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.jp-tab:hover{background:var(--fog);color:var(--ink)}
+.jp-tab.is-active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.jp-tab.is-active .i{color:inherit}
+.jp-content-panel{border:1px solid var(--line);padding:22px;background:var(--paper);min-height:260px}
+.jp-content-panel>.jp-section-heading{margin-bottom:20px}
+.jp-content-panel .jp-form{max-width:880px}
+.jp-content-panel .jp-login-box{margin-top:18px}
+.jp-mine-list{display:grid;gap:0;margin-top:6px}
+.jp-mine-list .jp-mine-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:18px 2px;border-top:1px solid var(--line)}
+.jp-mine-row strong{font-size:15px}
+.jp-mine-row p{font-size:12px;color:var(--mute);margin-top:5px}
+.jp-mine-row .jp-status{align-self:start}
+.jp-guide.jp-content-panel{display:block}
+.jp-guide .jp-guide-grid{margin-top:18px}
+.jp-guide .jp-guide-step{padding:17px;border:1px solid var(--line);border-left:2px solid #777;background:var(--fog)}
+.jp-guide .jp-step-number{display:inline-block;margin-bottom:12px;color:var(--mute)}
+.jp-admin-section.jp-content-panel{border-color:#777}
+.jp-admin-section .jp-admin-toolbar{margin-top:0}
+.jp-admin-section .jp-admin-editor{background:var(--fog);padding:18px;margin-top:18px}
+.jp-admin-section .jp-admin-list{margin-top:12px}
+@media(max-width:760px){
+ .jp-hero-compact{padding:18px}
+ .jp-tab{padding:0 12px;min-height:40px}
+ .jp-content-panel{padding:16px}
+ .jp-mine-list .jp-mine-row{grid-template-columns:1fr;gap:9px}
+ .jp-mine-row .jp-status{justify-self:start}
+}
+@media(max-width:480px){
+ .jp-tabs{margin-bottom:14px}
+ .jp-tab{font-size:11px;padding:0 10px;gap:6px}
+ .jp-content-panel{padding:13px}
+}
