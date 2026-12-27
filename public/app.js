@@ -6084,7 +6084,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
   };
   const isReviewer = Boolean(account && (account.admin || account.role === 'moderator'));
   const openSubmitOnLoad = section === 'submit';
-  const validSections = ['catalog', 'mine', 'guide'];
+  const validSections = ['catalog', 'mine', 'guide', 'publish'];
   if (isReviewer) validSections.push('admin');
   if (!validSections.includes(section)) section = 'catalog';
 
