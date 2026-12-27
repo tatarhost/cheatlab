@@ -6340,8 +6340,8 @@ async function viewJailbreakPrompts(section = 'catalog') {
     sideNav.append(button);
   }
   const sideFoot = h('div', { class: 'jp-side-foot' },
-    h('span', { class: 'jp-demo-badge' }, 'DEMO'),
-    h('p', { text: 'Криптооплата — только декоративный режим. Реальные платежи, кошельки и переводы не подключены.' }));
+    h('span', { class: 'jp-payment-status' }, 'PAYMENTS OFFLINE'),
+    h('p', { text: 'Платёжные операции пока недоступны. Не отправляйте деньги и не вводите платёжные данные.' }));
   sidebar.append(sideTitle, sideNav, sideFoot);
 
   const main = h('main', { class: 'jp-main-panel' });
