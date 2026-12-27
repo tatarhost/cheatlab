@@ -6075,7 +6075,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
     }
   }
   const companyLogo = (company, size = 'tile') => {
-    const mark = (company.name || 'AI').split(/[\\s/]+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+    const mark = (company.name || 'AI') .split(/[ /]+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
     const image = company.logo
       ? h('img', {
           class: 'jp-company-logo-image',
@@ -6151,6 +6151,8 @@ async function viewJailbreakPrompts(section = 'catalog') {
     };
     const renderModelList = () => {
       const company = companyById.get(activeCompanyId);
+      const searchHadFocus = document.activeElement === modelSearch;
+      const searchCursor = modelSearch.selectionStart;
       modelPanelHead.replaceChildren();
       modelList.replaceChildren();
       if (!company) {
@@ -6162,6 +6164,10 @@ async function viewJailbreakPrompts(section = 'catalog') {
         h('div', {}, h('strong', { text: company.name }),
           h('span', { text: (company.models || []).length + ' моделей в каталоге' })));
       modelPanelHead.append(heading, modelSearch);
+      if (searchHadFocus) {
+        modelSearch.focus();
+        try { modelSearch.setSelectionRange(searchCursor, searchCursor); } catch { /* some input types do not expose selection ranges */ }
+      }
       const q = modelSearch.value.trim().toLowerCase();
       const names = (company.models || []).filter((name) => !q || name.toLowerCase().includes(q));
       if (!names.length) {
