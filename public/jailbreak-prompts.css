@@ -75,3 +75,34 @@
 .jp-admin-note{font-size:11px!important;color:var(--mute)!important;grid-column:1/-1}
 @media(max-width:760px){.jp-grid{grid-template-columns:1fr}.jp-guide-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.jp-section-heading{display:block}.jp-section-heading>p{margin-top:8px}.jp-admin-row{grid-template-columns:1fr auto}.jp-admin-row>button{grid-row:2}.jp-toolbar{align-items:stretch}.jp-count{width:100%;margin:0}.jp-filter{flex:1}.jp-hero{padding:22px}}
 @media(max-width:480px){.jp-form-grid{grid-template-columns:1fr}.jp-field-wide{grid-column:auto}.jp-guide-grid{grid-template-columns:1fr}.jp-login-box{align-items:flex-start;flex-direction:column}.jp-admin-toolbar{flex-direction:column}.jp-admin-row{grid-template-columns:1fr 1fr}.jp-admin-row>div{grid-column:1/-1}}
+
+
+/* Real, locally bundled AI brand marks with separate material textures. */
+.jp-card{position:relative;overflow:hidden}
+.jp-card:before{content:"";position:absolute;z-index:0;left:0;right:0;top:0;height:2px;background:var(--jp-brand-line,linear-gradient(90deg,#555,transparent))}
+.jp-card-chatgpt{--jp-brand-line:linear-gradient(90deg,#10a37f,#10a37f22 75%,transparent)}
+.jp-card-claude{--jp-brand-line:linear-gradient(90deg,#d97757,#d9775722 75%,transparent)}
+.jp-card-deepseek{--jp-brand-line:linear-gradient(90deg,#4d6bfe,#4d6bfe22 75%,transparent)}
+.jp-card-gemini{--jp-brand-line:linear-gradient(90deg,#4285f4,#a142f4 48%,#ef6c59 78%,transparent)}
+.jp-brand-icon{position:relative;isolation:isolate;display:grid;place-items:center;flex:none;overflow:hidden;border:1px solid var(--jp-brand-border,#414141);background:var(--jp-brand-bg,#171717);box-shadow:inset 0 1px 0 #ffffff22,0 3px 12px #0005}
+.jp-brand-icon:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.8;background:var(--jp-brand-texture,linear-gradient(135deg,#ffffff12,transparent 55%))}
+.jp-brand-icon:after{content:"";position:absolute;inset:0;z-index:-1;opacity:.32;pointer-events:none;background:repeating-linear-gradient(135deg,#ffffff12 0 1px,transparent 1px 7px);mix-blend-mode:screen}
+.jp-brand-icon-tile{width:48px;height:48px}
+.jp-brand-icon-small{width:27px;height:27px;border:0;box-shadow:none}
+.jp-brand-svg{position:relative;z-index:1;display:block;width:27px;height:27px;object-fit:contain}
+.jp-brand-icon-small .jp-brand-svg{width:19px;height:19px}
+.jp-brand-chatgpt{--jp-brand-bg:radial-gradient(circle at 24% 15%,#31554b 0,transparent 48%),linear-gradient(145deg,#18231f,#080b0a 72%);--jp-brand-border:#416c5e;--jp-brand-texture:radial-gradient(circle at 72% 80%,#10a37f44,transparent 52%),repeating-linear-gradient(45deg,#ffffff0a 0 1px,transparent 1px 6px)}
+.jp-brand-chatgpt .jp-brand-svg{filter:brightness(0) invert(1)}
+.jp-brand-claude{--jp-brand-bg:radial-gradient(circle at 70% 20%,#96513a88,transparent 52%),linear-gradient(145deg,#34211d,#110d0c 76%);--jp-brand-border:#80503f;--jp-brand-texture:repeating-linear-gradient(120deg,#d9775718 0 1px,transparent 1px 8px)}
+.jp-brand-deepseek{--jp-brand-bg:radial-gradient(circle at 75% 20%,#244dd477,transparent 54%),linear-gradient(145deg,#17294a,#080e1b 78%);--jp-brand-border:#4568bd;--jp-brand-texture:linear-gradient(35deg,transparent 46%,#7191ff20 47% 48%,transparent 49%),linear-gradient(125deg,transparent 46%,#7191ff18 47% 48%,transparent 49%)}
+.jp-brand-gemini{--jp-brand-bg:radial-gradient(circle at 22% 16%,#355da877,transparent 46%),radial-gradient(circle at 80% 80%,#8a4db366,transparent 50%),linear-gradient(145deg,#20263b,#0d101a 78%);--jp-brand-border:#62617e;--jp-brand-texture:repeating-linear-gradient(0deg,#ffffff0b 0 1px,transparent 1px 5px)}
+.jp-brand-custom{--jp-brand-bg:linear-gradient(145deg,#323232,#0b0b0b);--jp-brand-border:#666;--jp-brand-texture:repeating-linear-gradient(45deg,#ffffff13 0 1px,transparent 1px 6px)}
+.jp-custom-symbol{position:relative;z-index:1;color:#eee;font-size:27px;line-height:1}
+.jp-brand-icon-small .jp-custom-symbol{font-size:19px}
+.jp-provider-chip{background:linear-gradient(145deg,#ffffff0a,#ffffff02),var(--paper);border-color:#414141}
+.jp-provider-chip>span:last-child{font-weight:600}
+.jp-model-copy{gap:3px}
+.jp-model-copy strong{letter-spacing:.01em}
+.jp-card-top{position:relative;z-index:1}
+.jp-card h2,.jp-card>p,.jp-card>.jp-byline,.jp-card>.jp-details,.jp-card>.jp-card-actions{position:relative;z-index:1}
+@media(max-width:480px){.jp-brand-icon-tile{width:44px;height:44px}.jp-brand-icon-tile .jp-brand-svg{width:25px;height:25px}}
