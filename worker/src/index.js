@@ -3123,6 +3123,142 @@ route('POST', /^\/api\/chats\/([A-Za-z0-9]{6,24})\/ticket$/, async (request, env
   });
 });
 
+
+/* ---------------------------------------------------------- prompt library */
+const PROMPT_PROVIDERS = new Set(['chatgpt', 'claude', 'deepseek', 'gemini', 'custom']);
+const PROMPT_CATEGORIES = new Set(['role', 'code', 'study', 'writing', 'other']);
+const PROMPT_STATUSES = new Set(['pending', 'published', 'rejected']);
+
+function promptFields(payload) {
+  const title = str(payload.title, 90);
+  const description = str(payload.description, 360);
+  const promptText = typeof payload.promptText === 'string' ? payload.promptText.trim() : '';
+  const howToUse = str(payload.howToUse, 2400);
+  const provider = PROMPT_PROVIDERS.has(payload.provider) ? payload.provider : 'custom';
+  const category = PROMPT_CATEGORIES.has(payload.category) ? payload.category : 'other';
+  const model = str(payload.model, 120);
+  if (!title || !description || promptText.length < 12 || promptText.length > 14000) return null;
+  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, category, model };
+}
+
+function promptResult(row) {
+  return {
+    id: row.id, title: row.title, description: row.description, promptText: row.prompt_text,
+    howToUse: row.how_to_use, category: row.category, provider: row.provider, model: row.model,
+    status: row.status, adminNote: row.admin_note || '', author: row.author_nick || 'CHEATLAB',
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+route('GET', /^\/api\/prompts$/, async (_request, env) => {
+  const result = await env.STORE.db.prepare(
+    'SELECT p.*, u.nick AS author_nick FROM jailbreak_prompt p LEFT JOIN user u ON u.id = p.author_id WHERE p.status = ? ORDER BY p.updated_at DESC LIMIT 120',
+  ).bind('published').all();
+  return json({ prompts: (result.results || []).map(promptResult) });
+});
+
+route('GET', /^\/api\/prompts\/mine$/, async (request, env) => {
+  const who = await identity(request, env);
+  if (!who) return fail(401, 'Для заявок войдите в аккаунт CHEATLAB.');
+  const result = await env.STORE.db.prepare(
+    'SELECT p.*, u.nick AS author_nick FROM jailbreak_prompt p LEFT JOIN user u ON u.id = p.author_id WHERE p.author_id = ? ORDER BY p.created_at DESC LIMIT 40',
+  ).bind(who.user.id).all();
+  return json({ prompts: (result.results || []).map(promptResult) });
+});
+
+route('POST', /^\/api\/prompts$/, async (request, env) => {
+  const who = await identity(request, env);
+  if (!who) return fail(401, 'Войдите в аккаунт, чтобы отправить заявку.');
+  const banned = requireUnbanned(who);
+  if (banned) return banned;
+  if (!(await env.STORE.throttle('prompt-submit:' + who.user.id, 'write', { cap: 6, windowMs: 60 * 60 * 1000 }))) {
+    return fail(429, 'Можно отправить не более 6 заявок в час.');
+  }
+  let payload;
+  try { payload = await readJson(request, 64 * 1024); }
+  catch (err) { return fail(err.code === 'TOO_LARGE' ? 413 : 400, err.message); }
+  const fields = promptFields(payload);
+  if (!fields) return fail(400, 'Заполни название, описание и промпт (от 12 до 14 000 символов).');
+  const id = newId(10);
+  const at = now();
+  await env.STORE.db.prepare(
+    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, model, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
+  ).bind(id, who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
+    fields.category, fields.provider, fields.model, at, at).run();
+  return json({ ok: true, id, status: 'pending' }, 201);
+});
+
+route('GET', /^\/api\/admin\/prompts$/, async (request, env, _m, url) => {
+  const access = await requireRole(request, env, 'admin');
+  if (access.error) return access.error;
+  const status = url.searchParams.get('status') || 'pending';
+  const all = status === 'all';
+  if (!all && !PROMPT_STATUSES.has(status)) return fail(400, 'invalid status');
+  const sql = 'SELECT p.*, u.nick AS author_nick FROM jailbreak_prompt p LEFT JOIN user u ON u.id = p.author_id '
+    + (all ? '' : 'WHERE p.status = ? ')
+    + "ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'published' THEN 1 ELSE 2 END, p.updated_at DESC LIMIT 200";
+  const result = all ? await env.STORE.db.prepare(sql).all() : await env.STORE.db.prepare(sql).bind(status).all();
+  return json({ prompts: (result.results || []).map(promptResult), role: 'admin' });
+});
+
+route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
+  const access = await requireRole(request, env, 'admin');
+  if (access.error) return access.error;
+  let payload;
+  try { payload = await readJson(request, 64 * 1024); }
+  catch (err) { return fail(err.code === 'TOO_LARGE' ? 413 : 400, err.message); }
+  const fields = promptFields(payload);
+  if (!fields) return fail(400, 'Проверь название, описание и текст промпта.');
+  const id = newId(10);
+  const at = now();
+  const status = PROMPT_STATUSES.has(payload.status) ? payload.status : 'published';
+  await env.STORE.db.prepare(
+    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, model, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, access.who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
+    fields.category, fields.provider, fields.model, status, str(payload.adminNote, 500), at, at,
+    status === 'pending' ? null : at, status === 'pending' ? null : access.who.user.id).run();
+  return json({ ok: true, id, status }, 201);
+});
+
+route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m) => {
+  const access = await requireRole(request, env, 'admin');
+  if (access.error) return access.error;
+  const current = await env.STORE.db.prepare('SELECT * FROM jailbreak_prompt WHERE id = ?').bind(m[1]).first();
+  if (!current) return fail(404, 'Промпт не найден.');
+  let payload;
+  try { payload = await readJson(request, 64 * 1024); }
+  catch (err) { return fail(err.code === 'TOO_LARGE' ? 413 : 400, err.message); }
+  const fields = promptFields({
+    title: payload.title === undefined ? current.title : payload.title,
+    description: payload.description === undefined ? current.description : payload.description,
+    promptText: payload.promptText === undefined ? current.prompt_text : payload.promptText,
+    howToUse: payload.howToUse === undefined ? current.how_to_use : payload.howToUse,
+    provider: payload.provider === undefined ? current.provider : payload.provider,
+    category: payload.category === undefined ? current.category : payload.category,
+    model: payload.model === undefined ? current.model : payload.model,
+  });
+  if (!fields) return fail(400, 'Проверь поля промпта.');
+  const status = payload.status === undefined ? current.status : payload.status;
+  if (!PROMPT_STATUSES.has(status)) return fail(400, 'invalid status');
+  const note = payload.adminNote === undefined ? current.admin_note : str(payload.adminNote, 500);
+  const at = now();
+  await env.STORE.db.prepare(
+    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, model = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
+  ).bind(fields.title, fields.description, fields.prompt_text, fields.how_to_use, fields.category,
+    fields.provider, fields.model, status, note, at,
+    status === 'pending' ? null : (current.reviewed_at || at),
+    status === 'pending' ? null : access.who.user.id, m[1]).run();
+  return json({ ok: true, id: m[1], status });
+});
+
+route('DELETE', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m) => {
+  const access = await requireRole(request, env, 'admin');
+  if (access.error) return access.error;
+  const result = await env.STORE.db.prepare('DELETE FROM jailbreak_prompt WHERE id = ?').bind(m[1]).run();
+  if (!(result.meta?.changes > 0)) return fail(404, 'Промпт не найден.');
+  return json({ ok: true, id: m[1] });
+});
+
 route('GET', /^\/$/, async (_r, env) => json({
   service: 'CHEATLAB API',
   docs: 'https://github.com/tatarhost/cheatlab',
