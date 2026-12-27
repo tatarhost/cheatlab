@@ -6684,6 +6684,244 @@ async function viewJailbreakPrompts(section = 'catalog') {
   if (openSubmitOnLoad) openPublishDialog();
 }
 
+
+/* ----------------------------------------------------------- payment hub demo */
+async function viewPaymentHub() {
+  document.title = 'Payment Hub — CHEATLAB';
+  const STORAGE_KEY = 'cheatlab.paymenthub.demo.v1';
+  const safeRead = () => {
+    try {
+      const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return {
+        products: Array.isArray(value.products) ? value.products : [],
+        orders: Array.isArray(value.orders) ? value.orders : [],
+      };
+    } catch {
+      return { products: [], orders: [] };
+    }
+  };
+  let state = safeRead();
+  let activeTab = 'overview';
+  const page = h('section', { class: 'ph-page' });
+  const content = h('div', { class: 'ph-content' });
+  const tabBar = h('nav', { class: 'ph-tabs', 'aria-label': 'Разделы Payment Hub' });
+  const tabs = [
+    ['overview', 'Обзор'],
+    ['products', 'Товары'],
+    ['orders', 'Заказы'],
+    ['integration', 'Интеграция'],
+  ];
+  const persist = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const demoAmount = (value) => Number(value || 0).toLocaleString('ru-RU') + ' DEMO-ед.';
+  const dateLabel = (value) => value ? new Date(value).toLocaleString('ru-RU') : '—';
+  const statusLabel = (status) => status === 'demo_confirmed'
+    ? 'DEMO · событие смоделировано'
+    : 'DEMO · заказ создан';
+  const stat = (label, value, note) => h('article', { class: 'ph-stat' },
+    h('span', { class: 'ph-muted' }, label),
+    h('strong', { class: 'ph-stat-value' }, value),
+    h('small', { class: 'ph-muted' }, note));
+  const panel = (title, description, ...children) => h('section', { class: 'ph-panel' },
+    h('div', { class: 'ph-panel-heading' },
+      h('div', {}, h('h3', {}, title), h('p', { class: 'ph-muted' }, description))),
+    ...children);
+  const button = (label, action, variant = '') => h('button', {
+    class: 'ph-button' + (variant ? ' ph-button-' + variant : ''),
+    type: 'button',
+    onclick: action,
+  }, label);
+  const createDemoOrder = (product) => {
+    const order = {
+      id: 'DEMO-' + Date.now().toString(36).toUpperCase(),
+      productId: product.id,
+      productName: product.name,
+      amount: product.amount,
+      currency: 'DEMO',
+      status: 'demo_created',
+      createdAt: new Date().toISOString(),
+    };
+    state.orders.unshift(order);
+    persist();
+    activeTab = 'orders';
+    render();
+  };
+  const renderOverview = () => {
+    const totalUnits = state.orders.reduce((sum, order) => sum + Number(order.amount || 0), 0);
+    const confirmed = state.orders.filter((order) => order.status === 'demo_confirmed').length;
+    const stats = h('div', { class: 'ph-stat-grid' },
+      stat('Товары', String(state.products.length), 'локально в этом браузере'),
+      stat('Демо-заказы', String(state.orders.length), 'без реальных счетов'),
+      stat('Смоделировано', String(confirmed), 'не является подтверждением оплаты'),
+      stat('Объём DEMO', demoAmount(totalUnits), 'условные единицы'));
+    const quick = panel('Быстрый запуск', 'Проверь интерфейс на тестовом товаре.',
+      h('div', { class: 'ph-quick-actions' },
+        button('Добавить товар', () => { activeTab = 'products'; render(); }, 'primary'),
+        button('Открыть заказы', () => { activeTab = 'orders'; render(); })));
+    const provider = panel('Платёжный провайдер', 'Макет подключения Crypto Pay для будущей серверной интеграции.',
+      h('div', { class: 'ph-provider-row' },
+        h('div', { class: 'ph-provider-mark' }, 'C'),
+        h('div', { class: 'ph-provider-copy' },
+          h('strong', {}, 'Crypto Pay'),
+          h('span', { class: 'ph-muted' }, 'Собственные настройки продавца · режим DEMO')),
+        h('span', { class: 'ph-state' }, 'НЕ ПОДКЛЮЧЁН')));
+    content.replaceChildren(stats, h('div', { class: 'ph-two-col' }, quick, provider));
+  };
+  const renderProducts = () => {
+    const nameInput = h('input', {
+      class: 'ph-input', name: 'productName', required: true, maxlength: 90,
+      placeholder: 'Например, цифровой набор',
+    });
+    const amountInput = h('input', {
+      class: 'ph-input', name: 'amount', type: 'number', required: true,
+      min: '1', max: '1000000', step: '1', placeholder: '100',
+    });
+    const feedback = h('p', { class: 'ph-feedback', role: 'status' });
+    const form = h('form', { class: 'ph-product-form' },
+      h('label', { class: 'ph-field' }, h('span', {}, 'Название товара'), nameInput),
+      h('label', { class: 'ph-field' }, h('span', {}, 'Сумма в тестовых единицах'), amountInput),
+      h('div', { class: 'ph-form-foot' },
+        h('span', { class: 'ph-muted' }, 'Только DEMO — это не цена в криптовалюте.'),
+        h('button', { class: 'ph-button ph-button-primary', type: 'submit' }, 'Добавить товар')),
+      feedback);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      const amount = Number(amountInput.value);
+      if (!name || !Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) {
+        feedback.textContent = 'Укажи название и целую сумму от 1 до 1 000 000 DEMO-единиц.';
+        return;
+      }
+      state.products.unshift({
+        id: 'PROD-' + Date.now().toString(36).toUpperCase(),
+        name,
+        amount,
+        createdAt: new Date().toISOString(),
+      });
+      if (!persist()) {
+        feedback.textContent = 'Браузер не разрешил сохранить DEMO-данные.';
+        return;
+      }
+      toast('Демо-товар добавлен');
+      render();
+    });
+    const list = h('div', { class: 'ph-list' });
+    if (!state.products.length) {
+      list.append(h('div', { class: 'ph-empty' }, 'Товаров пока нет. Добавь первый тестовый товар выше.'));
+    } else {
+      for (const product of state.products) {
+        list.append(h('article', { class: 'ph-list-row' },
+          h('div', { class: 'ph-list-main' },
+            h('strong', {}, product.name),
+            h('span', { class: 'ph-muted' }, demoAmount(product.amount) + ' · ' + dateLabel(product.createdAt))),
+          h('div', { class: 'ph-row-actions' },
+            button('Создать DEMO-заказ', () => createDemoOrder(product), 'primary'),
+            button('Удалить', () => {
+              state.products = state.products.filter((item) => item.id !== product.id);
+              persist();
+              render();
+            }))));
+      }
+    }
+    content.replaceChildren(
+      panel('Новый товар', 'Создай тестовую карточку, чтобы проверить сценарий заказа.', form),
+      panel('Товары продавца', 'Данные не отправляются на сервер и видны только в этом браузере.', list));
+  };
+  const renderOrders = () => {
+    const list = h('div', { class: 'ph-list' });
+    if (!state.orders.length) {
+      list.append(h('div', { class: 'ph-empty' }, 'Заказов пока нет. Открой раздел «Товары» и создай DEMO-заказ.'));
+    } else {
+      for (const order of state.orders) {
+        list.append(h('article', { class: 'ph-order-row' },
+          h('div', { class: 'ph-list-main' },
+            h('strong', {}, order.productName || 'Тестовый товар'),
+            h('span', { class: 'ph-muted' }, order.id + ' · ' + dateLabel(order.createdAt)),
+            h('span', { class: 'ph-muted' }, demoAmount(order.amount))),
+          h('div', { class: 'ph-order-controls' },
+            h('span', { class: 'ph-state' }, statusLabel(order.status)),
+            order.status !== 'demo_confirmed'
+              ? button('Смоделировать DEMO-событие', () => {
+                  order.status = 'demo_confirmed';
+                  order.demoEventAt = new Date().toISOString();
+                  persist();
+                  render();
+                })
+              : h('span', { class: 'ph-muted' }, 'Только учебный сценарий'))));
+      }
+    }
+    content.replaceChildren(
+      panel('История DEMO-заказов', 'Эта история хранится локально. Она не подтверждает получение денег.', list),
+      h('p', { class: 'ph-warning' }, 'Нельзя использовать статус DEMO как доказательство реальной оплаты или выдавать товар на его основании.'));
+  };
+  const renderIntegration = () => {
+    const docs = h('a', {
+      class: 'ph-button',
+      href: 'https://help.cr.bot/ru/articles/10279948-crypto-pay-api',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    }, 'Документация Crypto Pay');
+    const providerCard = h('div', { class: 'ph-provider-card' },
+      h('div', { class: 'ph-provider-heading' },
+        h('div', { class: 'ph-provider-mark ph-provider-mark-large' }, 'C'),
+        h('div', { class: 'ph-provider-copy' },
+          h('h3', {}, 'Crypto Pay API'),
+          h('span', { class: 'ph-muted' }, 'Провайдер · демонстрационный макет')),
+        h('span', { class: 'ph-state' }, 'OFFLINE / DEMO')),
+      h('p', {}, 'В будущем каждый владелец продукта сможет выбрать свой платёжный аккаунт. Сейчас сетевые запросы, подключение токенов, создание счетов и приём уведомлений отключены.'),
+      h('div', { class: 'ph-disabled-secret' },
+        h('strong', {}, 'API-токен не запрашивается'),
+        h('span', { class: 'ph-muted' }, 'Не вставляй секретные ключи в браузер, чат или публичный репозиторий.')),
+      docs);
+    const checklist = h('ul', { class: 'ph-checklist' },
+      h('li', {}, 'Секреты интеграции должны храниться только на защищённом сервере.'),
+      h('li', {}, 'Каждый заказ должен быть связан с владельцем и конкретным товаром.'),
+      h('li', {}, 'Сервер должен самостоятельно проверять подлинность уведомлений и сверять сумму и валюту.'),
+      h('li', {}, 'Повторные уведомления не должны повторно выполнять одно и то же действие.'));
+    content.replaceChildren(
+      panel('Провайдер', 'Собственные платёжные настройки продавца — идея архитектуры, не активное подключение.', providerCard),
+      panel('Требования к безопасной реализации', 'Этот список описывает будущую серверную архитектуру.', checklist));
+  };
+  const render = () => {
+    tabBar.replaceChildren();
+    for (const [key, label] of tabs) {
+      tabBar.append(h('button', {
+        class: 'ph-tab' + (activeTab === key ? ' is-active' : ''),
+        type: 'button',
+        'aria-pressed': activeTab === key ? 'true' : 'false',
+        onclick: () => { activeTab = key; render(); },
+      }, label));
+    }
+    if (activeTab === 'overview') renderOverview();
+    else if (activeTab === 'products') renderProducts();
+    else if (activeTab === 'orders') renderOrders();
+    else renderIntegration();
+  };
+  const heading = h('header', { class: 'ph-header' },
+    h('div', {},
+      h('div', { class: 'ph-kicker' }, 'CHEATLAB / SELLER TOOLS'),
+      h('h1', {}, 'Payment Hub'),
+      h('p', { class: 'ph-muted' }, 'Панель платёжных интеграций и заказов продавца.')),
+    h('span', { class: 'ph-demo-label' }, 'DEMO ONLY · БЕЗ ДЕНЕГ'));
+  page.append(heading, tabBar, content,
+    h('footer', { class: 'ph-footer' },
+      h('span', {}, 'Локальная тестовая среда'),
+      button('Сбросить DEMO-данные', () => {
+        state = { products: [], orders: [] };
+        try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage may be disabled */ }
+        render();
+        toast('DEMO-данные очищены');
+      })));
+  render();
+  $view.replaceChildren(page);
+}
+
 // ---------------------------------------------------------------- router
 
 let renderToken = 0;
@@ -6724,6 +6962,8 @@ async function route() {
       await viewAuth(url);
     } else if (path === '/settings') {
       await viewSettings();
+    } else if (path === '/payment-hub') {
+      await viewPaymentHub();
     } else if (path === '/jailbreak-prompts' || path === '/jailbreak-prompts.html') {
       await viewJailbreakPrompts(url.searchParams.get('section') || 'catalog');
     } else if (path === '/admin' || path.startsWith('/admin/')) {
