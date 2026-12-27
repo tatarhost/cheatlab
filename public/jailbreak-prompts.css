@@ -238,3 +238,66 @@
  .jp-admin-section .jp-admin-toolbar{align-items:stretch;flex-direction:column}
  .jp-admin-section .jp-admin-toolbar>*{width:100%}
 }
+
+
+/* Company-first model browser: logo tile -> that company's full model list. */
+.jp-model-picker{display:grid;gap:12px;min-width:0}
+.jp-picker-tip{font-size:11px;line-height:1.5;color:var(--mute)}
+.jp-model-picker-controls{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:8px}
+.jp-company-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-height:300px;overflow:auto;padding:2px;scrollbar-width:thin}
+.jp-company-card{display:flex;min-width:0;min-height:92px;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:9px 6px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;text-align:center}
+.jp-company-card:hover{background:var(--fog);border-color:#888}
+.jp-company-card.is-active{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--fog)}
+.jp-company-card.has-selection:after{content:"✓ выбрано";font:9px var(--mono);color:var(--mute)}
+.jp-company-card-name{font-size:11px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.jp-company-card-count{font:9px var(--mono);color:var(--mute)}
+.jp-company-logo{display:grid;place-items:center;flex:none;overflow:hidden;border:1px solid var(--line);background:linear-gradient(145deg,#ffffff12,#ffffff02),var(--fog)}
+.jp-company-logo-tile{width:39px;height:39px}
+.jp-company-logo-small{width:22px;height:22px}
+.jp-company-logo-large{width:46px;height:46px}
+.jp-company-logo-image{display:block;width:72%;height:72%;object-fit:contain}
+.jp-company-logo-small .jp-company-logo-image{width:18px;height:18px}
+.jp-company-logo-large .jp-company-logo-image{width:32px;height:32px}
+.jp-company-fallback{font:700 11px var(--mono);letter-spacing:-.04em;color:var(--ink)}
+.jp-company-logo-large .jp-company-fallback{font-size:14px}
+.jp-company-model-panel{border:1px solid var(--line);background:var(--fog);padding:12px;min-width:0}
+.jp-company-model-head{display:grid;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.jp-active-company{display:flex;align-items:center;gap:10px}
+.jp-active-company>div{display:grid;gap:3px}
+.jp-active-company strong{font-size:13px}
+.jp-active-company span{font:10px var(--mono);color:var(--mute)}
+.jp-company-model-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-top:10px;max-height:230px;overflow:auto;scrollbar-width:thin}
+.jp-model-row{display:flex;align-items:center;gap:9px;min-width:0;min-height:39px;padding:7px 9px;border:1px solid var(--line);background:var(--paper);cursor:pointer}
+.jp-model-row:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.jp-model-row input{flex:none;width:15px;height:15px;accent-color:var(--ink)}
+.jp-model-row-copy{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;width:100%}
+.jp-model-row-copy strong{font-size:11px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.jp-model-state{flex:none;font:8px var(--mono);color:var(--mute);border:1px solid var(--line);padding:3px 4px;white-space:nowrap}
+.jp-model-state-preview{border-style:dashed}
+.jp-model-state-legacy{opacity:.75}
+.jp-picked-models{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.jp-picked-heading{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.jp-picked-heading strong{font:11px var(--mono)}
+.jp-picked-chips{display:flex;flex-wrap:wrap;gap:5px;max-height:94px;overflow:auto}
+.jp-picked-chip{display:flex;align-items:center;gap:5px;max-width:100%;padding:4px 6px;background:var(--fog);border:1px solid var(--line);font-size:10px}
+.jp-picked-chip span{overflow-wrap:anywhere}
+.jp-picked-chip button{border:0;background:transparent;color:var(--mute);font-size:15px;line-height:1;cursor:pointer}
+.jp-picked-more{align-self:center;color:var(--mute);font:10px var(--mono)}
+.jp-card-models .jp-company-logo-tile{width:35px;height:35px}
+.jp-card-models .jp-company-logo-image{width:22px;height:22px}
+.jp-card-models{max-width:180px;flex-wrap:wrap}
+.jp-model-copy span{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){
+ .jp-company-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:240px}
+ .jp-company-model-list{grid-template-columns:1fr;max-height:215px}
+ .jp-model-picker-controls{grid-template-columns:1fr}
+}
+@media(max-width:480px){
+ .jp-company-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .jp-company-card{min-height:84px;padding:7px 4px}
+ .jp-company-logo-tile{width:34px;height:34px}
+ .jp-company-card-name{font-size:10px}
+ .jp-model-picker-controls .input{width:100%}
+ .jp-company-model-panel{padding:9px}
+ .jp-picked-chips{max-height:120px}
+}
