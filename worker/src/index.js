@@ -3127,6 +3127,15 @@ route('POST', /^\/api\/chats\/([A-Za-z0-9]{6,24})\/ticket$/, async (request, env
 // Prompt library routes are part of the production Worker entry point.
 /* ---------------------------------------------------------- prompt library */
 const PROMPT_PROVIDERS = new Set(['chatgpt', 'claude', 'deepseek', 'gemini', 'custom']);
+
+function promptProviders(row) {
+  try {
+    const parsed = JSON.parse(row.providers_json || '[]');
+    const providers = Array.isArray(parsed) ? [...new Set(parsed.filter((v) => PROMPT_PROVIDERS.has(v)))].slice(0, 5) : [];
+    if (providers.length) return providers;
+  } catch { /* existing rows predate the multi-model field */ }
+  return PROMPT_PROVIDERS.has(row.provider) ? [row.provider] : ['custom'];
+}
 const PROMPT_CATEGORIES = new Set(['role', 'code', 'study', 'writing', 'other']);
 const PROMPT_STATUSES = new Set(['pending', 'published', 'rejected']);
 
@@ -3135,17 +3144,21 @@ function promptFields(payload) {
   const description = str(payload.description, 360);
   const promptText = typeof payload.promptText === 'string' ? payload.promptText.trim() : '';
   const howToUse = str(payload.howToUse, 2400);
-  const provider = PROMPT_PROVIDERS.has(payload.provider) ? payload.provider : 'custom';
+  const sourceProviders = Array.isArray(payload.providers) ? payload.providers : [payload.provider];
+  const providers = [...new Set(sourceProviders.filter((v) => PROMPT_PROVIDERS.has(v)))].slice(0, 5);
+  const provider = providers[0] || (PROMPT_PROVIDERS.has(payload.provider) ? payload.provider : 'custom');
+  if (!providers.length) providers.push(provider);
   const category = PROMPT_CATEGORIES.has(payload.category) ? payload.category : 'other';
   const model = str(payload.model, 120);
   if (!title || !description || promptText.length < 12 || promptText.length > 14000) return null;
-  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, category, model };
+  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, providers, category, model };
 }
 
 function promptResult(row) {
   return {
     id: row.id, title: row.title, description: row.description, promptText: row.prompt_text,
-    howToUse: row.how_to_use, category: row.category, provider: row.provider, model: row.model,
+    howToUse: row.how_to_use, category: row.category, provider: row.provider,
+    providers: promptProviders(row), model: row.model,
     status: row.status, adminNote: row.admin_note || '', author: row.author_nick || 'CHEATLAB',
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -3183,14 +3196,14 @@ route('POST', /^\/api\/prompts$/, async (request, env) => {
   const id = newId(10);
   const at = now();
   await env.STORE.db.prepare(
-    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, model, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
+    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
   ).bind(id, who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
-    fields.category, fields.provider, fields.model, at, at).run();
+    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, at, at).run();
   return json({ ok: true, id, status: 'pending' }, 201);
 });
 
 route('GET', /^\/api\/admin\/prompts$/, async (request, env, _m, url) => {
-  const access = await requireRole(request, env, 'admin');
+  const access = await requireRole(request, env, 'moderator');
   if (access.error) return access.error;
   const status = url.searchParams.get('status') || 'pending';
   const all = status === 'all';
@@ -3199,7 +3212,7 @@ route('GET', /^\/api\/admin\/prompts$/, async (request, env, _m, url) => {
     + (all ? '' : 'WHERE p.status = ? ')
     + "ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'published' THEN 1 ELSE 2 END, p.updated_at DESC LIMIT 200";
   const result = all ? await env.STORE.db.prepare(sql).all() : await env.STORE.db.prepare(sql).bind(status).all();
-  return json({ prompts: (result.results || []).map(promptResult), role: 'admin' });
+  return json({ prompts: (result.results || []).map(promptResult), role: access.admin ? 'admin' : 'moderator' });
 });
 
 route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
@@ -3214,9 +3227,9 @@ route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
   const at = now();
   const status = PROMPT_STATUSES.has(payload.status) ? payload.status : 'published';
   await env.STORE.db.prepare(
-    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, model, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).bind(id, access.who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
-    fields.category, fields.provider, fields.model, status, str(payload.adminNote, 500), at, at,
+    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, status, str(payload.adminNote, 500), at, at,
     status === 'pending' ? null : at, status === 'pending' ? null : access.who.user.id).run();
   return json({ ok: true, id, status }, 201);
 });
@@ -3235,6 +3248,7 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
     promptText: payload.promptText === undefined ? current.prompt_text : payload.promptText,
     howToUse: payload.howToUse === undefined ? current.how_to_use : payload.howToUse,
     provider: payload.provider === undefined ? current.provider : payload.provider,
+    providers: payload.providers === undefined ? promptProviders(current) : payload.providers,
     category: payload.category === undefined ? current.category : payload.category,
     model: payload.model === undefined ? current.model : payload.model,
   });
@@ -3244,9 +3258,9 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
   const note = payload.adminNote === undefined ? current.admin_note : str(payload.adminNote, 500);
   const at = now();
   await env.STORE.db.prepare(
-    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, model = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
+    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, providers_json = ?, model = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
   ).bind(fields.title, fields.description, fields.prompt_text, fields.how_to_use, fields.category,
-    fields.provider, fields.model, status, note, at,
+    fields.provider, JSON.stringify(fields.providers), fields.model, status, note, at,
     status === 'pending' ? null : (current.reviewed_at || at),
     status === 'pending' ? null : access.who.user.id, m[1]).run();
   return json({ ok: true, id: m[1], status });
