@@ -6057,6 +6057,180 @@ async function viewJailbreakPrompts(section = 'catalog') {
     custom: { label: 'Своя модель' },
   };
   const providerKeys = Object.keys(providerMeta);
+
+  const modelCatalog = window.CHEATLAB_PROMPT_MODEL_CATALOG || { companies: [] };
+  const modelCompanies = Array.isArray(modelCatalog.companies) ? modelCatalog.companies : [];
+  const companyById = new Map(modelCompanies.map((company) => [company.id, company]));
+  const modelById = new Map();
+  const modelIdFor = (company, name) => company.id + ':' + String(name)
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  for (const company of modelCompanies) {
+    for (const name of company.models || []) {
+      const id = modelIdFor(company, name);
+      modelById.set(id, {
+        id, name, companyId: company.id, companyName: company.name,
+        legacy: (company.legacy || []).includes(name),
+        preview: /preview/i.test(name),
+      });
+    }
+  }
+  const companyLogo = (company, size = 'tile') => {
+    const mark = (company.name || 'AI').split(/[\\s/]+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+    const image = company.logo
+      ? h('img', {
+          class: 'jp-company-logo-image',
+          src: appPath('/assets/models/companies/' + company.logo),
+          alt: company.name + ' logo',
+          loading: 'lazy',
+          decoding: 'async',
+        })
+      : h('span', { class: 'jp-company-fallback', text: mark });
+    return h('span', { class: 'jp-company-logo jp-company-logo-' + size + ' jp-company-' + company.id, role: 'img', 'aria-label': company.name }, image);
+  };
+  const modelRecord = (id) => modelById.get(id) || {
+    id, name: id, companyId: '', companyName: 'Другая модель', legacy: false, preview: false,
+  };
+  const summarizeModelIds = (ids, limit = 4) => {
+    const records = (Array.isArray(ids) ? ids : []).map(modelRecord);
+    return records.slice(0, limit).map((item) => item.name).join(' · ')
+      + (records.length > limit ? ' +' + (records.length - limit) : '');
+  };
+  const companyIdsForModels = (ids) => [...new Set((Array.isArray(ids) ? ids : [])
+    .map((id) => modelRecord(id).companyId).filter(Boolean))];
+  const providersForModels = (ids) => {
+    const mapping = { openai: 'chatgpt', anthropic: 'claude', google: 'gemini', deepseek: 'deepseek' };
+    const providers = [...new Set((ids || []).map((id) => mapping[modelRecord(id).companyId] || 'custom'))];
+    return providers.length ? providers.slice(0, 5) : ['custom'];
+  };
+  const makeModelPicker = (initialIds = []) => {
+    const selected = new Set((Array.isArray(initialIds) ? initialIds : []).filter((id) => modelById.has(id)));
+    let activeCompanyId = modelCompanies[0]?.id || '';
+    const root = h('div', { class: 'jp-model-picker' });
+    const controls = h('div', { class: 'jp-model-picker-controls' });
+    const companySearch = h('input', {
+      class: 'input', type: 'search', placeholder: 'Найти компанию или модель…',
+      'aria-label': 'Поиск компании или модели',
+    });
+    const regionFilter = h('select', { class: 'input', 'aria-label': 'Регион и тип модели' },
+      h('option', { value: 'all' }, 'Все компании'),
+      h('option', { value: 'global' }, 'Международные'),
+      h('option', { value: 'china' }, 'Китайские'),
+      h('option', { value: 'open' }, 'Open-source'),
+      h('option', { value: 'local' }, 'Локальные среды'));
+    controls.append(companySearch, regionFilter);
+    const companyGrid = h('div', { class: 'jp-company-grid', role: 'list', 'aria-label': 'Компании ИИ' });
+    const modelPanel = h('section', { class: 'jp-company-model-panel' });
+    const modelPanelHead = h('div', { class: 'jp-company-model-head' });
+    const modelSearch = h('input', {
+      class: 'input', type: 'search', placeholder: 'Фильтр моделей этой компании…',
+      'aria-label': 'Поиск моделей выбранной компании',
+    });
+    const modelList = h('div', { class: 'jp-company-model-list' });
+    const selection = h('div', { class: 'jp-picked-models' });
+    const renderSelection = () => {
+      selection.replaceChildren();
+      const ids = [...selected];
+      const label = h('div', { class: 'jp-picked-heading' },
+        h('strong', { text: ids.length + ' моделей выбрано' }),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { selected.clear(); renderSelection(); renderModelList(); } }, 'Очистить'));
+      selection.append(label);
+      const chips = h('div', { class: 'jp-picked-chips' });
+      for (const id of ids.slice(0, 24)) {
+        const item = modelRecord(id);
+        const chip = h('span', { class: 'jp-picked-chip' },
+          h('span', { text: item.name }),
+          h('button', { type: 'button', 'aria-label': 'Убрать ' + item.name, onclick: () => {
+            selected.delete(id);
+            renderSelection();
+            renderModelList();
+          } }, '×'));
+        chips.append(chip);
+      }
+      if (ids.length > 24) chips.append(h('span', { class: 'jp-picked-more', text: '+' + (ids.length - 24) + ' ещё' }));
+      selection.append(chips);
+    };
+    const renderModelList = () => {
+      const company = companyById.get(activeCompanyId);
+      modelPanelHead.replaceChildren();
+      modelList.replaceChildren();
+      if (!company) {
+        modelPanelHead.append(h('p', { class: 'jp-empty', text: 'Выбери компанию сверху, чтобы увидеть её модели.' }));
+        return;
+      }
+      const heading = h('div', { class: 'jp-active-company' },
+        companyLogo(company, 'large'),
+        h('div', {}, h('strong', { text: company.name }),
+          h('span', { text: (company.models || []).length + ' моделей в каталоге' })));
+      modelPanelHead.append(heading, modelSearch);
+      const q = modelSearch.value.trim().toLowerCase();
+      const names = (company.models || []).filter((name) => !q || name.toLowerCase().includes(q));
+      if (!names.length) {
+        modelList.append(h('p', { class: 'jp-empty', text: 'По этому запросу моделей нет.' }));
+      }
+      for (const name of names) {
+        const id = modelIdFor(company, name);
+        const record = modelRecord(id);
+        const check = h('input', { type: 'checkbox', checked: selected.has(id), value: id });
+        check.addEventListener('change', () => {
+          if (check.checked) selected.add(id);
+          else selected.delete(id);
+          renderSelection();
+        });
+        const state = record.preview
+          ? h('span', { class: 'jp-model-state jp-model-state-preview', text: 'Preview' })
+          : record.legacy
+            ? h('span', { class: 'jp-model-state jp-model-state-legacy', text: 'Старая версия' })
+            : null;
+        modelList.append(h('label', { class: 'jp-model-row' },
+          check,
+          h('span', { class: 'jp-model-row-copy' }, h('strong', { text: name }), state),
+        ));
+      }
+    };
+    const renderCompanies = () => {
+      const q = companySearch.value.trim().toLowerCase();
+      const region = regionFilter.value;
+      const rows = modelCompanies.filter((company) => {
+        const regionOk = region === 'all' || company.region === region;
+        const text = [company.name, ...(company.models || [])].join(' ').toLowerCase();
+        return regionOk && (!q || text.includes(q));
+      });
+      companyGrid.replaceChildren();
+      for (const company of rows) {
+        const active = company.id === activeCompanyId;
+        const selectedCount = (company.models || []).reduce((count, name) => count + (selected.has(modelIdFor(company, name)) ? 1 : 0), 0);
+        const button = h('button', {
+          class: 'jp-company-card' + (active ? ' is-active' : '') + (selectedCount ? ' has-selection' : ''),
+          type: 'button',
+          'aria-pressed': active ? 'true' : 'false',
+          onclick: () => {
+            activeCompanyId = company.id;
+            modelSearch.value = '';
+            renderCompanies();
+            renderModelList();
+          },
+        }, companyLogo(company, 'tile'),
+          h('span', { class: 'jp-company-card-name', text: company.name }),
+          h('span', { class: 'jp-company-card-count', text: selectedCount ? selectedCount + ' выбрано' : (company.models || []).length + ' моделей' }));
+        companyGrid.append(button);
+      }
+      if (!rows.length) companyGrid.append(h('p', { class: 'jp-empty', text: 'Компании не найдены.' }));
+      if (rows.length && !rows.some((company) => company.id === activeCompanyId)) activeCompanyId = rows[0].id;
+      renderModelList();
+    };
+    companySearch.addEventListener('input', renderCompanies);
+    regionFilter.addEventListener('change', renderCompanies);
+    modelSearch.addEventListener('input', renderModelList);
+    modelPanel.append(modelPanelHead, modelList);
+    root.append(
+      h('p', { class: 'jp-picker-tip', text: 'Нажми логотип компании — ниже откроется список всех её моделей. Можно выбирать версии сразу у нескольких компаний.' }),
+      controls, companyGrid, modelPanel, selection,
+    );
+    renderCompanies();
+    renderSelection();
+    return { element: root, getSelected: () => [...selected] };
+  };
+
   const modelLogo = (provider, size = 'tile') => {
     const meta = providerMeta[provider] || providerMeta.custom;
     const slug = provider === 'chatgpt' ? 'openai' : provider;
@@ -6163,27 +6337,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
     );
   };
 
-  const makeProviderChoices = (initial = ['chatgpt']) => {
-    const selected = new Set(initial);
-    const wrap = h('div', { class: 'jp-model-choice-grid' });
-    for (const key of providerKeys) {
-      const checkbox = h('input', {
-        type: 'checkbox',
-        value: key,
-        checked: selected.has(key),
-        'aria-label': providerMeta[key].label,
-      });
-      wrap.append(h('label', { class: 'jp-model-choice jp-model-choice-' + key },
-        checkbox,
-        modelLogo(key, 'small'),
-        h('span', { text: providerMeta[key].label }),
-      ));
-    }
-    return wrap;
-  };
-  const readProviderChoices = (wrap) => [...wrap.querySelectorAll('input[type="checkbox"]:checked')]
-    .map((input) => input.value)
-    .filter((key) => providerKeys.includes(key));
+
 
   const openPublishDialog = () => {
     if (!signedIn()) {
@@ -6203,7 +6357,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
     'aria-label': 'Закрыть',
     onclick: () => dialog.close(),
   }, '×');
-  const dialogProviderChoices = makeProviderChoices(['chatgpt']);
+  const dialogModelPicker = makeModelPicker([]);
   const dialogTitle = h('input', { class: 'input', required: true, maxlength: 90, placeholder: 'Например: Помощник по Python' });
   const dialogDescription = h('textarea', { class: 'input', required: true, rows: 2, maxlength: 360, placeholder: 'Коротко опиши, что делает промпт' });
   const dialogModel = h('input', { class: 'input', maxlength: 120, placeholder: 'Точная модель или версия (необязательно)' });
@@ -6223,7 +6377,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
       h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Описание' }), dialogDescription),
       h('div', { class: 'jp-field jp-field-wide' },
         h('span', { text: 'Для каких моделей подходит? Выбери одну или несколько.' }),
-        dialogProviderChoices),
+        dialogModelPicker.element),
       h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Точная модель / версия — необязательно' }), dialogModel),
       h('label', { class: 'jp-field' }, h('span', { text: 'Категория' }), dialogCategory),
       h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Текст промпта' }), dialogPrompt),
@@ -6235,11 +6389,12 @@ async function viewJailbreakPrompts(section = 'catalog') {
   dialogForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     dialogFeedback.textContent = '';
-    const providers = readProviderChoices(dialogProviderChoices);
-    if (!providers.length) {
-      dialogFeedback.textContent = 'Выбери хотя бы одну модель.';
+    const models = dialogModelPicker.getSelected();
+    if (!models.length) {
+      dialogFeedback.textContent = 'Выбери хотя бы одну компанию и модель из её списка.';
       return;
     }
+    const providers = providersForModels(models);
     dialogSubmit.disabled = true;
     try {
       await api('/api/prompts', { method: 'POST', body: {
@@ -6247,6 +6402,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
         description: dialogDescription.value,
         providers,
         provider: providers[0],
+        models,
         model: dialogModel.value,
         promptText: dialogPrompt.value,
         howToUse: dialogHowTo.value,
@@ -6280,13 +6436,9 @@ async function viewJailbreakPrompts(section = 'catalog') {
       placeholder: 'Поиск по названию, модели и описанию…',
       'aria-label': 'Поиск промптов',
     });
-    const providerFilter = h('select', { class: 'input jp-filter', 'aria-label': 'Фильтр по модели' },
-      h('option', { value: 'all' }, 'Все модели'),
-      h('option', { value: 'chatgpt' }, 'ChatGPT'),
-      h('option', { value: 'claude' }, 'Claude'),
-      h('option', { value: 'deepseek' }, 'DeepSeek'),
-      h('option', { value: 'gemini' }, 'Gemini'),
-      h('option', { value: 'custom' }, 'Своя модель'));
+    const companyFilter = h('select', { class: 'input jp-filter', 'aria-label': 'Фильтр по компании' },
+      h('option', { value: 'all' }, 'Все компании'),
+      ...modelCompanies.map((company) => h('option', { value: company.id }, company.name)));
     const categoryFilter = h('select', { class: 'input jp-filter', 'aria-label': 'Фильтр по категории' },
       h('option', { value: 'all' }, 'Все категории'),
       h('option', { value: 'role' }, 'Роли и стиль'),
@@ -6299,11 +6451,16 @@ async function viewJailbreakPrompts(section = 'catalog') {
     const renderCards = () => {
       const q = search.value.trim().toLowerCase();
       const rows = publicRows.filter((p) => {
-        const providers = Array.isArray(p.providers) && p.providers.length ? p.providers : [p.provider || 'custom'];
-        const providerOk = providerFilter.value === 'all' || providers.includes(providerFilter.value);
+        const modelIds = Array.isArray(p.models) ? p.models : [];
+        const companyIds = modelIds.length ? companyIdsForModels(modelIds) : [];
+        const legacyCompanyIds = (p.providers || []).map((key) => ({ chatgpt:'openai', claude:'anthropic', gemini:'google', deepseek:'deepseek' }[key])).filter(Boolean);
+        const effectiveCompanies = companyIds.length ? companyIds : legacyCompanyIds;
+        const companyOk = companyFilter.value === 'all' || effectiveCompanies.includes(companyFilter.value);
         const categoryOk = categoryFilter.value === 'all' || p.category === categoryFilter.value;
-        const text = [p.title, p.description, p.model, p.promptText, p.author, ...providers.map((v) => providerMeta[v]?.label || v)].join(' ').toLowerCase();
-        return providerOk && categoryOk && (!q || text.includes(q));
+        const text = [p.title, p.description, p.model, p.promptText, p.author,
+          ...modelIds.map((id) => { const item = modelRecord(id); return item.name + ' ' + item.companyName; }),
+          ...effectiveCompanies.map((id) => companyById.get(id)?.name || id)].join(' ').toLowerCase();
+        return companyOk && categoryOk && (!q || text.includes(q));
       });
       count.textContent = rows.length + ' промптов';
       cards.replaceChildren();
@@ -6312,16 +6469,24 @@ async function viewJailbreakPrompts(section = 'catalog') {
         return;
       }
       for (const p of rows) {
-        const providers = Array.isArray(p.providers) && p.providers.length ? p.providers : [p.provider || 'custom'];
-        const article = h('article', { class: 'jp-card jp-card-' + (providers[0] || 'custom') });
-        const logoStack = h('div', { class: 'jp-card-models', 'aria-label': 'Поддерживаемые модели' },
-          providers.map((provider) => modelLogo(provider, 'tile')));
-        const modelNames = providers.map((provider) => providerMeta[provider]?.label || provider).join(' · ');
+        const modelIds = Array.isArray(p.models) ? p.models : [];
+        const companyIds = modelIds.length ? companyIdsForModels(modelIds) : [];
+        const legacyCompanies = (p.providers || []).map((key) => ({ chatgpt:'openai', claude:'anthropic', gemini:'google', deepseek:'deepseek' }[key])).filter(Boolean);
+        const effectiveCompanies = companyIds.length ? companyIds : legacyCompanies;
+        const firstCompany = companyById.get(effectiveCompanies[0]);
+        const article = h('article', { class: 'jp-card jp-card-' + (firstCompany?.id || 'custom') });
+        const logoStack = h('div', { class: 'jp-card-models', 'aria-label': 'Компании и модели' },
+          effectiveCompanies.slice(0, 5).map((id) => {
+            const company = companyById.get(id);
+            return company ? companyLogo(company, 'tile') : modelLogo('custom', 'tile');
+          }));
+        const modelNames = modelIds.length ? summarizeModelIds(modelIds, 5)
+          : (p.providers || [p.provider || 'custom']).map((provider) => providerMeta[provider]?.label || provider).join(' · ');
         article.append(
           h('div', { class: 'jp-card-top' }, logoStack,
             h('div', { class: 'jp-model-copy' },
               h('strong', { text: modelNames }),
-              h('span', { text: p.model || 'Поддерживает выбранные модели' })),
+              h('span', { text: (modelIds.length ? modelIds.length + ' моделей выбрано' : p.model) || 'Совместимость указана автором' })),
             h('span', { class: 'jp-category' }, categoryMeta[p.category] || 'Другое')),
           h('h3', { text: p.title }),
           h('p', { class: 'jp-description', text: p.description }),
@@ -6342,9 +6507,9 @@ async function viewJailbreakPrompts(section = 'catalog') {
       }
     };
     search.addEventListener('input', renderCards);
-    providerFilter.addEventListener('change', renderCards);
+    companyFilter.addEventListener('change', renderCards);
     categoryFilter.addEventListener('change', renderCards);
-    main.append(h('div', { class: 'jp-toolbar' }, search, providerFilter, categoryFilter, count), cards);
+    main.append(h('div', { class: 'jp-toolbar' }, search, companyFilter, categoryFilter, count), cards);
     renderCards();
   }
 
@@ -6361,10 +6526,12 @@ async function viewJailbreakPrompts(section = 'catalog') {
         h('button', { class: 'btn btn-primary', type: 'button', onclick: openPublishDialog }, 'Опубликовать промпт')));
     } else {
       for (const p of mineRows) {
-        const providers = Array.isArray(p.providers) && p.providers.length ? p.providers : [p.provider || 'custom'];
+        const selectedNames = Array.isArray(p.models) && p.models.length
+          ? summarizeModelIds(p.models, 8)
+          : (p.providers || [p.provider || 'custom']).map((v) => providerMeta[v]?.label || v).join(' · ');
         panel.append(h('article', { class: 'jp-mine-row' },
           h('div', {}, h('strong', { text: p.title }),
-            h('p', { text: providers.map((v) => providerMeta[v]?.label || v).join(' · ') }),
+            h('p', { text: selectedNames }),
             h('p', { text: p.description }),
             p.adminNote ? h('p', { class: 'jp-admin-note', text: 'Комментарий модератора: ' + p.adminNote }) : null),
           h('span', { class: 'jp-status jp-status-' + p.status, text: statusMeta[p.status] || p.status })));
@@ -6400,8 +6567,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
       editor.replaceChildren();
       if (!selected) return;
       const seed = selected;
-      const currentProviders = Array.isArray(seed.providers) && seed.providers.length ? seed.providers : [seed.provider || 'chatgpt'];
-      const editProviders = makeProviderChoices(currentProviders);
+      const editModelPicker = makeModelPicker(Array.isArray(seed.models) ? seed.models : []);
       const title = h('input', { class: 'input', required: true, maxlength: 90, value: seed.title || '' });
       const description = h('textarea', { class: 'input', required: true, rows: 2, maxlength: 360 }, seed.description || '');
       const promptText = h('textarea', { class: 'input jp-large-textarea', required: true, rows: 8, maxlength: 14000 }, seed.promptText || '');
@@ -6420,7 +6586,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
         h('div', { class: 'jp-form-grid' },
           h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Название' }), title),
           h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Описание' }), description),
-          h('div', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Поддерживаемые модели' }), editProviders),
+          h('div', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Поддерживаемые компании и модели' }), editModelPicker.element),
           h('label', { class: 'jp-field' }, h('span', { text: 'Модель / версия' }), model),
           h('label', { class: 'jp-field' }, h('span', { text: 'Категория' }), category),
           h('label', { class: 'jp-field' }, h('span', { text: 'Статус проверки' }), status),
@@ -6430,15 +6596,16 @@ async function viewJailbreakPrompts(section = 'catalog') {
         feedback, save);
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const providers = readProviderChoices(editProviders);
-        if (!providers.length) {
+        const models = editModelPicker.getSelected();
+        if (!models.length) {
           feedback.textContent = 'Оставь выбранной хотя бы одну модель.';
           return;
         }
+        const providers = providersForModels(models);
         save.disabled = true;
         try {
           const payload = {
-            title: title.value, description: description.value, providers,
+            title: title.value, description: description.value, providers, models,
             provider: providers[0], model: model.value, promptText: promptText.value,
             howToUse: howToUse.value, category: category.value, status: status.value,
             adminNote: adminNote.value,
@@ -6465,17 +6632,19 @@ async function viewJailbreakPrompts(section = 'catalog') {
         return;
       }
       for (const p of rows) {
-        const providers = Array.isArray(p.providers) && p.providers.length ? p.providers : [p.provider || 'custom'];
+        const modelsSummary = Array.isArray(p.models) && p.models.length
+          ? summarizeModelIds(p.models, 5)
+          : (p.providers || [p.provider || 'custom']).map((v) => providerMeta[v]?.label || v).join(' · ');
         entries.append(h('article', { class: 'jp-admin-row' },
           h('div', {}, h('strong', { text: p.title }),
-            h('p', { text: (p.author || 'CHEATLAB') + ' · ' + providers.map((v) => providerMeta[v]?.label || v).join(' · ') })),
+            h('p', { text: (p.author || 'CHEATLAB') + ' · ' + modelsSummary })),
           h('span', { class: 'jp-status jp-status-' + p.status, text: statusMeta[p.status] || p.status }),
           h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { selected = p; renderEditor(); } }, 'Проверить')));
       }
     };
     filter.addEventListener('change', renderEntries);
     const newBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => {
-      selected = { title: '', description: '', promptText: '', howToUse: '', providers: ['chatgpt'], provider: 'chatgpt', category: 'other', model: '', status: 'published' };
+      selected = { title: '', description: '', promptText: '', howToUse: '', models: [], providers: ['custom'], provider: 'custom', category: 'other', model: '', status: 'published' };
       renderEditor();
     }}, 'Добавить промпт');
     panel.append(h('div', { class: 'jp-admin-toolbar' }, filter, newBtn), entries, editor);
