@@ -61,3 +61,13 @@
 .ph-beta-details strong{font-size:11px;color:var(--mute)}
 .ph-beta-details span{font:600 16px var(--mono)}
 @media(max-width:600px){.ph-beta-details{grid-template-columns:1fr}}
+
+/* Live payments: signed amounts and admin panel. */
+.ph-amount{font:600 13px var(--mono);white-space:nowrap}
+.ph-amount.is-plus{color:#0f7a4a}
+.ph-amount.is-minus{color:var(--danger)}
+.ph-admin-panel .ph-order-controls{flex:1;justify-content:flex-end;min-width:260px}
+.ph-admin-panel .ph-order-controls .ph-input{min-width:180px;flex:1}
+.ph-admin-panel .ph-feedback{flex-basis:100%;margin:0}
+.ph-warning + .ph-product-form{margin-top:2px}
+

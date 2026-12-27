@@ -79,6 +79,16 @@ new_sqlite_classes = ["KaggleTunnelDO"]
 # Worker secrets; browsers receive only short-lived credentials.
 # Without these secrets, calls fall back to STUN and may fail across some networks.
 
+# Crypto payments use Crypto Pay API (@CryptoBot). The API token is stored as a
+# Worker secret, never as a var:
+#   npx wrangler secret put PAYMENT_PROVIDER_SECRET --config .\wrangler.toml
+# The site creates invoices in USDT, credits balances and accepts withdrawals to
+# a wallet the seller saves first. The webhook is registered automatically on
+# the first invoice and is verified with the token; polling getInvoices is the
+# fallback when the webhook cannot be delivered.
+# Optional: PAYMENT_PROVIDER_URL = "https://testnet-pay.crypt.bot/api" for the
+# CryptoBot testnet.
+
 [triggers]
 crons = ["17 * * * *"]
 

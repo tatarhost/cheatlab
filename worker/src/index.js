@@ -11,6 +11,7 @@ import { PluginHost } from './plugins.js';
 import { handleAil } from './ail.js';
 import { handleKaggleAi } from './kaggle_ai.js';
 import { KaggleTunnelDO } from './kaggle_tunnel.js';
+import { handlePayments } from './payments.js';
 // Spinog Bank API retired; historical D1 records are retained.
 import {
   newId, newSecret, secretHash, secretMatches, normaliseClientId, authorTag,
@@ -3139,6 +3140,18 @@ function promptProviders(row) {
 const PROMPT_CATEGORIES = new Set(['role', 'code', 'study', 'writing', 'other']);
 const PROMPT_MODEL_ID_RE = /^[a-z0-9][a-z0-9._:-]{1,127}$/;
 const PROMPT_STATUSES = new Set(['pending', 'published', 'rejected']);
+// Prompt prices are USD cents; 0 is free. The upper bound is $10 000.
+const PROMPT_MAX_PRICE_CENTS = 1_000_000;
+const PROMPT_FEE_PERCENT = 5;
+
+/** Parses priceCents from a payload. Undefined keeps `fallback`; anything malformed returns null. */
+function promptPriceCents(value, fallback) {
+  if (value === undefined) return fallback;
+  if (value === null || value === '') return 0;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > PROMPT_MAX_PRICE_CENTS) return null;
+  return n;
+}
 
 function promptFields(payload) {
   const title = str(payload.title, 90);
@@ -3151,6 +3164,8 @@ function promptFields(payload) {
   const provider = providers[0];
   const category = PROMPT_CATEGORIES.has(payload.category) ? payload.category : 'other';
   const model = str(payload.model, 120);
+  const priceCents = promptPriceCents(payload.priceCents, 0);
+  if (priceCents === null) return null;
   let models = [];
   if (payload.models !== undefined) {
     if (!Array.isArray(payload.models) || payload.models.length > 250
@@ -3159,13 +3174,25 @@ function promptFields(payload) {
     if (!models.length) return null;
   }
   if (!title || !description || promptText.length < 12 || promptText.length > 14000) return null;
-  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, providers, category, model, models };
+  return { title, description, prompt_text: promptText, how_to_use: howToUse, provider, providers, category, model, models, price_cents: priceCents };
 }
 
-function promptResult(row) {
+/**
+ * Public shape of a prompt. `locked` means the caller has not bought it, so the
+ * text and the author's how-to stay on the server; the card still shows the
+ * title, description, models and price.
+ */
+function promptResult(row, { locked = false } = {}) {
+  const priceCents = Math.max(0, Math.trunc(Number(row.price_cents) || 0));
+  const isLocked = Boolean(locked) && priceCents > 0;
   return {
-    id: row.id, title: row.title, description: row.description, promptText: row.prompt_text,
-    howToUse: row.how_to_use, category: row.category, provider: row.provider,
+    id: row.id, title: row.title, description: row.description,
+    promptText: isLocked ? '' : row.prompt_text,
+    howToUse: isLocked ? '' : row.how_to_use,
+    locked: isLocked,
+    priceCents,
+    sellerCents: Math.floor((priceCents * (100 - PROMPT_FEE_PERCENT)) / 100),
+    category: row.category, provider: row.provider,
     providers: promptProviders(row), model: row.model,
     models: (() => {
       try {
@@ -3178,11 +3205,25 @@ function promptResult(row) {
   };
 }
 
-route('GET', /^\/api\/prompts$/, async (_request, env) => {
+route('GET', /^\/api\/prompts$/, async (request, env) => {
   const result = await env.STORE.db.prepare(
     'SELECT p.*, u.nick AS author_nick FROM jailbreak_prompt p LEFT JOIN user u ON u.id = p.author_id WHERE p.status = ? ORDER BY p.updated_at DESC LIMIT 120',
   ).bind('published').all();
-  return json({ prompts: (result.results || []).map(promptResult) });
+  const who = await identity(request, env);
+  let purchased = new Set();
+  if (who) {
+    const rows = await env.STORE.db.prepare('SELECT prompt_id FROM prompt_purchase WHERE user_id = ?').bind(who.user.id).all();
+    purchased = new Set((rows.results || []).map((row) => row.prompt_id));
+  }
+  const isAdmin = Boolean(who && adminOf(env, who.user.id));
+  return json({
+    prompts: (result.results || []).map((row) => {
+      const priceCents = Math.trunc(Number(row.price_cents) || 0);
+      const unlocked = priceCents <= 0 || isAdmin
+        || (who && (row.author_id === who.user.id || purchased.has(row.id)));
+      return promptResult(row, { locked: !unlocked });
+    }),
+  });
 });
 
 route('GET', /^\/api\/prompts\/mine$/, async (request, env) => {
@@ -3210,10 +3251,10 @@ route('POST', /^\/api\/prompts$/, async (request, env) => {
   const id = newId(10);
   const at = now();
   await env.STORE.db.prepare(
-    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, model_ids_json, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
+    "INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, model_ids_json, price_cents, status, admin_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?)",
   ).bind(id, who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
-    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), at, at).run();
-  return json({ ok: true, id, status: 'pending' }, 201);
+    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), fields.price_cents, at, at).run();
+  return json({ ok: true, id, status: 'pending', priceCents: fields.price_cents }, 201);
 });
 
 route('GET', /^\/api\/admin\/prompts$/, async (request, env, _m, url) => {
@@ -3241,11 +3282,11 @@ route('POST', /^\/api\/admin\/prompts$/, async (request, env) => {
   const at = now();
   const status = PROMPT_STATUSES.has(payload.status) ? payload.status : 'published';
   await env.STORE.db.prepare(
-    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, model_ids_json, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO jailbreak_prompt (id, author_id, title, description, prompt_text, how_to_use, category, provider, providers_json, model, model_ids_json, price_cents, status, admin_note, created_at, updated_at, reviewed_at, reviewer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).bind(id, access.who.user.id, fields.title, fields.description, fields.prompt_text, fields.how_to_use,
-    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), status, str(payload.adminNote, 500), at, at,
+    fields.category, fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), fields.price_cents, status, str(payload.adminNote, 500), at, at,
     status === 'pending' ? null : at, status === 'pending' ? null : access.who.user.id).run();
-  return json({ ok: true, id, status }, 201);
+  return json({ ok: true, id, status, priceCents: fields.price_cents }, 201);
 });
 
 route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m) => {
@@ -3271,6 +3312,7 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
     })() : payload.models,
     category: payload.category === undefined ? current.category : payload.category,
     model: payload.model === undefined ? current.model : payload.model,
+    priceCents: payload.priceCents === undefined ? (Number(current.price_cents) || 0) : payload.priceCents,
   });
   if (!fields) return fail(400, 'Проверь поля промпта.');
   const status = payload.status === undefined ? current.status : payload.status;
@@ -3278,12 +3320,12 @@ route('PATCH', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m
   const note = payload.adminNote === undefined ? current.admin_note : str(payload.adminNote, 500);
   const at = now();
   await env.STORE.db.prepare(
-    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, providers_json = ?, model = ?, model_ids_json = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
+    'UPDATE jailbreak_prompt SET title = ?, description = ?, prompt_text = ?, how_to_use = ?, category = ?, provider = ?, providers_json = ?, model = ?, model_ids_json = ?, price_cents = ?, status = ?, admin_note = ?, updated_at = ?, reviewed_at = ?, reviewer_id = ? WHERE id = ?',
   ).bind(fields.title, fields.description, fields.prompt_text, fields.how_to_use, fields.category,
-    fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), status, note, at,
+    fields.provider, JSON.stringify(fields.providers), fields.model, JSON.stringify(fields.models), fields.price_cents, status, note, at,
     status === 'pending' ? null : (current.reviewed_at || at),
     status === 'pending' ? null : access.who.user.id, m[1]).run();
-  return json({ ok: true, id: m[1], status });
+  return json({ ok: true, id: m[1], status, priceCents: fields.price_cents });
 });
 
 route('DELETE', /^\/api\/admin\/prompts\/([a-z0-9]{10})$/, async (request, env, m) => {
@@ -3362,6 +3404,13 @@ export default {
     if (url.pathname.startsWith('/api/ail/') || url.pathname.startsWith('/api/spisal/') || url.pathname.startsWith('/api/mcp/') || url.pathname.startsWith('/mcp/')) {
       const ailResponse = await handleAil(request, env);
       if (ailResponse) return withCors(ailResponse, origin);
+    }
+    // Crypto payments (CryptoBot). The webhook is authenticated by its HMAC
+    // signature, not by a site session or Origin, so it lives here next to the
+    // other self-authenticating prefix handlers.
+    if (url.pathname.startsWith('/api/payments/')) {
+      const payResponse = await handlePayments(request, env, { identity });
+      if (payResponse) return withCors(payResponse, origin);
     }
 
     if (request.method === 'OPTIONS') {

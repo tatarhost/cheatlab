@@ -6340,8 +6340,12 @@ async function viewJailbreakPrompts(section = 'catalog') {
     sideNav.append(button);
   }
   const sideFoot = h('div', { class: 'jp-side-foot' },
-    h('span', { class: 'jp-payment-status' }, 'PAYMENTS OFFLINE'),
-    h('p', { text: 'Платёжные операции пока недоступны. Не отправляйте деньги и не вводите платёжные данные.' }));
+    h('span', { class: 'jp-payment-status jp-payment-status-online' }, 'PAYMENTS ONLINE'),
+    h('p', { text: 'Платные промпты: оплата в USDT через CryptoBot. Автор получает 95% с каждой продажи.' }),
+    h('button', {
+      class: 'jp-side-link', type: 'button',
+      onclick: () => navigate('/payment-hub'),
+    }, icon('box', 'i i-sm'), h('span', { text: 'Открыть Payments' })));
   sidebar.append(sideTitle, sideNav, sideFoot);
 
   const main = h('main', { class: 'jp-main-panel' });
@@ -6383,6 +6387,10 @@ async function viewJailbreakPrompts(section = 'catalog') {
     h('option', { value: 'study' }, 'Обучение'),
     h('option', { value: 'writing' }, 'Творчество'),
     h('option', { value: 'other' }, 'Другое'));
+  const dialogPrice = h('input', {
+    class: 'input', type: 'number', min: '0', max: '10000', step: '0.01', placeholder: '0 — бесплатно',
+    'aria-label': 'Цена промпта в долларах',
+  });
   const dialogPrompt = h('textarea', { class: 'input jp-large-textarea', required: true, rows: 9, maxlength: 14000, placeholder: 'Вставь полный текст промпта…' });
   const dialogHowTo = h('textarea', { class: 'input', rows: 3, maxlength: 2400, placeholder: 'Куда вставить и как использовать этот промпт?' });
   const dialogFeedback = h('p', { class: 'jp-form-feedback', role: 'status' });
@@ -6396,6 +6404,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
         dialogModelPicker.element),
       h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Точная модель / версия — необязательно' }), dialogModel),
       h('label', { class: 'jp-field' }, h('span', { text: 'Категория' }), dialogCategory),
+      h('label', { class: 'jp-field' }, h('span', { text: 'Цена, USD (0 — бесплатно)' }), dialogPrice),
       h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Текст промпта' }), dialogPrompt),
       h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Инструкция по использованию' }), dialogHowTo)),
     dialogFeedback,
@@ -6408,6 +6417,11 @@ async function viewJailbreakPrompts(section = 'catalog') {
     const models = dialogModelPicker.getSelected();
     if (!models.length) {
       dialogFeedback.textContent = 'Выбери хотя бы одну компанию и модель из её списка.';
+      return;
+    }
+    const priceCents = usdToCents(String(dialogPrice.value || '0').trim() || '0');
+    if (priceCents === null || priceCents > 1000000) {
+      dialogFeedback.textContent = 'Укажи цену в долларах, например 0, 2.50 или 10. Максимум — 10000.';
       return;
     }
     const providers = providersForModels(models);
@@ -6423,6 +6437,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
         promptText: dialogPrompt.value,
         howToUse: dialogHowTo.value,
         category: dialogCategory.value,
+        priceCents,
       }});
       dialog.close();
       toast('Промпт отправлен на проверку');
@@ -6498,27 +6513,91 @@ async function viewJailbreakPrompts(section = 'catalog') {
           }));
         const modelNames = modelIds.length ? summarizeModelIds(modelIds, 5)
           : (p.providers || [p.provider || 'custom']).map((provider) => providerMeta[provider]?.label || provider).join(' · ');
+        const priceCents = Math.max(0, Math.trunc(Number(p.priceCents) || 0));
+        const isPaid = priceCents > 0;
+        const isLocked = Boolean(p.locked) && isPaid;
+        const priceBadge = isPaid
+          ? h('span', { class: 'jp-price ' + (isLocked ? 'is-locked' : 'is-owned'), text: isLocked ? usd(priceCents) : 'Доступ открыт · ' + usd(priceCents) })
+          : h('span', { class: 'jp-price is-free', text: 'Бесплатно' });
         article.append(
           h('div', { class: 'jp-card-top' }, logoStack,
             h('div', { class: 'jp-model-copy' },
               h('strong', { text: modelNames }),
               h('span', { text: (modelIds.length ? modelIds.length + ' моделей выбрано' : p.model) || 'Совместимость указана автором' })),
-            h('span', { class: 'jp-category' }, categoryMeta[p.category] || 'Другое')),
+            h('div', { class: 'jp-card-badges' }, priceBadge,
+              h('span', { class: 'jp-category' }, categoryMeta[p.category] || 'Другое'))),
           h('h3', { text: p.title }),
           h('p', { class: 'jp-description', text: p.description }),
           h('div', { class: 'jp-byline', text: 'Автор: ' + (p.author || 'CHEATLAB') + ' · ' + ago(p.updatedAt || p.createdAt) }),
-          h('details', { class: 'jp-details' },
-            h('summary', {}, 'Открыть текст промпта'),
-            h('pre', { class: 'jp-prompt-text' }, p.promptText || 'Текст не опубликован.')),
         );
-        if (p.howToUse) {
+        if (isLocked) {
+          article.append(h('div', { class: 'jp-locked-box' },
+            h('strong', { text: 'Платный промпт — ' + usd(priceCents) }),
+            h('p', { text: 'Текст промпта и инструкция откроются после оплаты. Автор получает ' + usd(p.sellerCents ?? Math.floor(priceCents * 95 / 100)) + ' с продажи.' })));
+        } else {
           article.append(h('details', { class: 'jp-details' },
-            h('summary', {}, 'Инструкция автора'),
-            h('p', { class: 'jp-howto', text: p.howToUse })));
+            h('summary', {}, 'Открыть текст промпта'),
+            h('pre', { class: 'jp-prompt-text' }, p.promptText || 'Текст не опубликован.')));
+          if (p.howToUse) {
+            article.append(h('details', { class: 'jp-details' },
+              h('summary', {}, 'Инструкция автора'),
+              h('p', { class: 'jp-howto', text: p.howToUse })));
+          }
         }
-        const copyBtn = h('button', { class: 'btn btn-primary btn-sm', type: 'button' }, 'Копировать промпт');
-        copyBtn.addEventListener('click', () => copy(p.promptText || '', 'Промпт скопирован'));
-        article.append(h('div', { class: 'jp-card-actions' }, copyBtn));
+        const actions = h('div', { class: 'jp-card-actions' });
+        if (isLocked) {
+          const purchaseBox = h('div', { class: 'jp-purchase-box' });
+          const buyBtn = h('button', { class: 'btn btn-primary btn-sm', type: 'button' }, signedIn() ? 'Купить за ' + usd(priceCents) : 'Войти и купить');
+          buyBtn.addEventListener('click', async () => {
+            if (!signedIn()) { navigate('/auth'); return; }
+            buyBtn.disabled = true;
+            try {
+              const result = await api('/api/payments/prompts/' + p.id + '/buy', { method: 'POST', body: {} });
+              if (result.paid) {
+                toast(result.already ? 'Промпт уже куплен' : 'Промпт открыт');
+                navigate('/jailbreak-prompts?section=catalog');
+                return;
+              }
+              const invoice = result.invoice;
+              purchaseBox.replaceChildren();
+              const statusLine = h('p', { class: 'jp-purchase-status', role: 'status', text: 'Счёт создан: ' + usd(invoice.amountCents) + ' ' + invoice.asset + '. Оплатите его в CryptoBot — промпт откроется автоматически.' });
+              let timer = null;
+              const checkPayment = async () => {
+                try {
+                  const check = await api('/api/payments/invoices/' + invoice.id);
+                  if (check.invoice?.status === 'paid') {
+                    if (timer) clearInterval(timer);
+                    toast('Оплата получена — промпт открыт');
+                    if (document.body.contains(purchaseBox)) navigate('/jailbreak-prompts?section=catalog');
+                  } else {
+                    statusLine.textContent = 'Счёт ещё не оплачен. Если вы только что оплатили — подождите несколько секунд.';
+                  }
+                } catch (err) {
+                  statusLine.textContent = err.message || 'Не удалось проверить оплату.';
+                }
+              };
+              timer = setInterval(() => {
+                if (!document.body.contains(purchaseBox)) { clearInterval(timer); return; }
+                checkPayment();
+              }, 4000);
+              const payLink = h('a', { class: 'btn btn-primary btn-sm', href: invoice.payUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Оплатить в CryptoBot');
+              const checkBtn = h('button', { class: 'btn btn-ghost btn-sm', type: 'button' }, 'Проверить оплату');
+              checkBtn.addEventListener('click', checkPayment);
+              purchaseBox.append(statusLine, h('div', { class: 'jp-card-actions' }, payLink, checkBtn));
+              buyBtn.disabled = false;
+            } catch (err) {
+              toast(err.message || 'Не удалось купить промпт', true);
+              buyBtn.disabled = false;
+            }
+          });
+          actions.append(buyBtn);
+          article.append(actions, purchaseBox);
+        } else {
+          const copyBtn = h('button', { class: 'btn btn-primary btn-sm', type: 'button' }, 'Копировать промпт');
+          copyBtn.addEventListener('click', () => copy(p.promptText || '', 'Промпт скопирован'));
+          actions.append(copyBtn);
+          article.append(actions);
+        }
         cards.append(article);
       }
     };
@@ -6595,6 +6674,10 @@ async function viewJailbreakPrompts(section = 'catalog') {
       const status = h('select', { class: 'input' },
         ['pending', 'published', 'rejected'].map((key) =>
           h('option', { value: key, selected: key === (seed.status || 'published') }, statusMeta[key])));
+      const price = h('input', {
+        class: 'input', type: 'number', min: '0', max: '10000', step: '0.01', placeholder: '0 — бесплатно',
+        value: ((Number(seed.priceCents) || 0) / 100).toFixed(2).replace(/\.00$/, ''),
+      });
       const adminNote = h('textarea', { class: 'input', rows: 2, maxlength: 500, placeholder: 'Комментарий автору — необязательно' }, seed.adminNote || '');
       const feedback = h('p', { class: 'jp-form-feedback', role: 'status' });
       const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Сохранить и применить статус');
@@ -6606,6 +6689,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
           h('label', { class: 'jp-field' }, h('span', { text: 'Модель / версия' }), model),
           h('label', { class: 'jp-field' }, h('span', { text: 'Категория' }), category),
           h('label', { class: 'jp-field' }, h('span', { text: 'Статус проверки' }), status),
+          h('label', { class: 'jp-field' }, h('span', { text: 'Цена, USD (0 — бесплатно)' }), price),
           h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Текст промпта' }), promptText),
           h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Инструкция по использованию' }), howToUse),
           h('label', { class: 'jp-field jp-field-wide' }, h('span', { text: 'Комментарий автору' }), adminNote)),
@@ -6617,6 +6701,11 @@ async function viewJailbreakPrompts(section = 'catalog') {
           feedback.textContent = 'Оставь выбранной хотя бы одну модель.';
           return;
         }
+        const priceCents = usdToCents(String(price.value || '0').trim() || '0');
+        if (priceCents === null || priceCents > 1000000) {
+          feedback.textContent = 'Укажи цену в долларах, например 0, 2.50 или 10. Максимум — 10000.';
+          return;
+        }
         const providers = providersForModels(models);
         save.disabled = true;
         try {
@@ -6624,7 +6713,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
             title: title.value, description: description.value, providers, models,
             provider: providers[0], model: model.value, promptText: promptText.value,
             howToUse: howToUse.value, category: category.value, status: status.value,
-            adminNote: adminNote.value,
+            adminNote: adminNote.value, priceCents,
           };
           if (seed.id) await api('/api/admin/prompts/' + seed.id, { method: 'PATCH', body: payload });
           else await api('/api/admin/prompts', { method: 'POST', body: payload });
@@ -6685,37 +6774,343 @@ async function viewJailbreakPrompts(section = 'catalog') {
 }
 
 
-/* ----------------------------------------------------------- payments beta page */
+/* ---------------------------------------------------------- crypto payments */
+
+const usd = (cents) => '$' + (Math.max(0, Math.trunc(Number(cents) || 0)) / 100).toFixed(2);
+function usdToCents(value) {
+  const raw = String(value ?? '').trim().replace(',', '.');
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(raw)) return null;
+  const [whole, frac = ''] = raw.split('.');
+  return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+}
+const shortWallet = (wallet) => {
+  const text = String(wallet || '');
+  return text.length > 18 ? text.slice(0, 8) + '…' + text.slice(-6) : text;
+};
+const INVOICE_STATUS_LABELS = { active: 'Ожидает оплаты', paid: 'Оплачен', expired: 'Истёк', cancelled: 'Отменён' };
+const WITHDRAWAL_STATUS_LABELS = { pending: 'В обработке', paid: 'Выплачено', rejected: 'Отклонено' };
+const LEDGER_KIND_LABELS = { topup: 'Пополнение', sale: 'Продажа', purchase: 'Покупка', withdrawal: 'Вывод', refund: 'Возврат' };
+
 async function viewPaymentHub() {
-  document.title = 'Payments Beta — CHEATLAB';
-  try { localStorage.removeItem('cheatlab.paymenthub.demo.v1'); } catch { /* storage may be disabled */ }
+  document.title = 'Payments — CHEATLAB';
   const page = h('section', { class: 'ph-page' });
   const heading = h('header', { class: 'ph-header' },
     h('div', {},
       h('div', { class: 'ph-kicker' }, 'CHEATLAB / PAYMENTS'),
       h('h1', {}, 'Payments'),
-      h('p', { class: 'ph-muted' }, 'Платёжная система CHEATLAB.')),
-    h('span', { class: 'ph-beta-label' }, 'BETA'));
-  const notice = h('section', { class: 'ph-panel ph-beta-panel', role: 'status' },
-    h('div', { class: 'ph-beta-title' },
-      h('span', { class: 'ph-beta-mark' }, '!'),
-      h('div', {},
-        h('h2', {}, 'PAYMENTS BETA'),
-        h('p', { class: 'ph-muted' }, 'Функция находится в разработке.'))),
-    h('p', {}, 'Приём платежей, создание платёжных счетов, подтверждение оплат и перечисление средств пока недоступны. Не отправляйте деньги и не вводите платёжные API-ключи на этой странице.'),
-    h('div', { class: 'ph-beta-details' },
-      h('div', {}, h('strong', {}, 'Комиссия платформы'), h('span', {}, '5%')),
-      h('div', {}, h('strong', {}, 'Доля продавца'), h('span', {}, '95%')),
-      h('div', {}, h('strong', {}, 'Статус'), h('span', {}, 'Разработка'))));
-  const info = h('section', { class: 'ph-panel' },
-    h('h3', {}, 'Что появится в Payments'),
-    h('ul', { class: 'ph-checklist' },
-      h('li', {}, 'Настройка платёжного провайдера на серверной стороне.'),
-      h('li', {}, 'Создание заказов и проверка статуса оплаты.'),
-      h('li', {}, 'История операций и расчёт комиссии маркетплейса.'),
-      h('li', {}, 'Защита от повторной обработки уведомлений.')));
-  page.append(heading, notice, info);
+      h('p', { class: 'ph-muted' }, 'Приём платежей и выплаты в криптовалюте через CryptoBot.')),
+    h('span', { class: 'ph-beta-label' }, 'CRYPTO'));
+  const body = h('div', { class: 'ph-content' });
+  page.append(heading, body);
   $view.replaceChildren(page);
+
+  if (!signedIn()) {
+    body.append(h('section', { class: 'ph-panel' },
+      h('h3', {}, 'Нужен аккаунт CHEATLAB'),
+      h('p', { class: 'ph-muted' }, 'Войдите, чтобы пополнять баланс, покупать платные промпты и выводить заработок автора на свой кошелёк.'),
+      h('div', { class: 'ph-quick-actions' },
+        h('button', { class: 'ph-button ph-button-primary', type: 'button', onclick: () => navigate('/auth') }, 'Войти'))));
+    return;
+  }
+
+  let data;
+  try {
+    data = await api('/api/payments/overview');
+  } catch (err) {
+    body.append(h('section', { class: 'ph-panel' },
+      h('h3', {}, 'Не удалось загрузить Payments'),
+      h('p', { class: 'ph-muted', text: err.message || 'Ошибка соединения с сервером.' })));
+    return;
+  }
+  const cfg = data.config;
+  const p = data.payments;
+  const stat = (label, value, hint) => h('div', { class: 'ph-stat' },
+    h('span', { class: 'ph-muted', text: label }),
+    h('strong', { class: 'ph-stat-value', text: value }),
+    hint ? h('span', { class: 'ph-muted', text: hint }) : null);
+
+  body.append(h('div', { class: 'ph-stat-grid' },
+    stat('Баланс', usd(p.balanceCents), 'Доступно для покупок и вывода'),
+    stat('Заработано', usd(p.earnedCents), 'Продажи промптов (95%)'),
+    stat('Потрачено', usd(p.spentCents), 'Купленные промпты'),
+    stat('На выводе', usd(p.pendingWithdrawalCents), 'Всего выведено: ' + usd(p.withdrawnCents))));
+
+  /* ------------------------------------------------------------- top-up */
+  const invoiceBox = h('div', { class: 'ph-list' });
+  const topupFeedback = h('p', { class: 'ph-feedback', role: 'status' });
+  const topupInput = h('input', {
+    class: 'ph-input', type: 'text', inputmode: 'decimal', placeholder: '10.00',
+    'aria-label': 'Сумма пополнения в долларах',
+  });
+  const topupButton = h('button', { class: 'ph-button ph-button-primary', type: 'submit' }, 'Создать счёт');
+  let pollTimer = null;
+  const stopPolling = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
+  const showInvoice = (invoice) => {
+    invoiceBox.replaceChildren();
+    stopPolling();
+    if (!invoice) return;
+    const statusLabel = h('span', { class: 'ph-state', text: INVOICE_STATUS_LABELS[invoice.status] || invoice.status });
+    const row = h('div', { class: 'ph-list-row' },
+      h('div', { class: 'ph-list-main' },
+        h('strong', { text: (invoice.purpose === 'prompt' ? 'Покупка промпта' : 'Пополнение баланса') + ' · ' + usd(invoice.amountCents) + ' ' + invoice.asset }),
+        h('span', { class: 'ph-muted', text: 'Счёт ' + invoice.id + ' · ' + when(invoice.createdAt) })),
+      statusLabel);
+    const actions = h('div', { class: 'ph-row-actions' });
+    if (invoice.status === 'active') {
+      actions.append(
+        h('a', { class: 'ph-button ph-button-primary', href: invoice.payUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Оплатить в CryptoBot'),
+        h('button', {
+          class: 'ph-button', type: 'button',
+          onclick: async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+              const result = await api('/api/payments/invoices/' + invoice.id);
+              if (result.invoice?.status === 'paid') {
+                stopPolling();
+                toast('Оплата получена');
+                await viewPaymentHub();
+              } else {
+                topupFeedback.textContent = 'Счёт ещё не оплачен. Если вы только что оплатили — подождите несколько секунд.';
+                button.disabled = false;
+              }
+            } catch (err) {
+              topupFeedback.textContent = err.message || 'Не удалось проверить счёт.';
+              button.disabled = false;
+            }
+          },
+        }, 'Проверить оплату'));
+    }
+    invoiceBox.append(row, actions);
+    if (invoice.status === 'active') {
+      invoiceBox.append(h('p', { class: 'ph-muted', text: 'Оплатите счёт в CryptoBot. После оплаты баланс пополнится автоматически — страница обновится сама.' }));
+      pollTimer = setInterval(async () => {
+        if (!document.body.contains(invoiceBox)) { stopPolling(); return; }
+        try {
+          const result = await api('/api/payments/invoices/' + invoice.id);
+          if (result.invoice?.status === 'paid') {
+            stopPolling();
+            toast('Оплата получена');
+            if (document.body.contains(invoiceBox)) await viewPaymentHub();
+          }
+        } catch { /* the next tick or the manual button will retry */ }
+      }, 4000);
+    }
+  };
+  const topupForm = h('form', { class: 'ph-product-form' },
+    h('label', { class: 'ph-field' }, h('span', {}, 'Сумма, USD (USDT)'), topupInput),
+    topupButton,
+    topupFeedback);
+  topupForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    topupFeedback.textContent = '';
+    const amountCents = usdToCents(topupInput.value);
+    if (amountCents === null) { topupFeedback.textContent = 'Введите сумму, например 10 или 10.50.'; return; }
+    if (amountCents < cfg.minTopupCents) { topupFeedback.textContent = 'Минимальная сумма пополнения — ' + usd(cfg.minTopupCents) + '.'; return; }
+    if (amountCents > cfg.maxTopupCents) { topupFeedback.textContent = 'Максимальная сумма пополнения — ' + usd(cfg.maxTopupCents) + '.'; return; }
+    topupButton.disabled = true;
+    try {
+      const result = await api('/api/payments/invoices', { method: 'POST', body: { amountCents } });
+      topupInput.value = '';
+      topupFeedback.textContent = 'Счёт создан. Оплатите его в CryptoBot — баланс пополнится автоматически.';
+      showInvoice(result.invoice);
+    } catch (err) {
+      topupFeedback.textContent = err.message || 'Не удалось создать счёт.';
+    } finally {
+      topupButton.disabled = false;
+    }
+  });
+
+  /* ------------------------------------------------------ payout wallet */
+  const walletFeedback = h('p', { class: 'ph-feedback', role: 'status' });
+  const methodSelect = h('select', { class: 'ph-input', 'aria-label': 'Сеть и валюта вывода' },
+    ...cfg.methods.map((m) => h('option', { value: m.key, selected: m.key === data.profile.method }, m.label)));
+  const walletPlaceholder = () => cfg.methods.find((m) => m.key === methodSelect.value)?.placeholder || '';
+  const walletInput = h('input', {
+    class: 'ph-input', type: 'text', spellcheck: 'false', autocomplete: 'off',
+    placeholder: walletPlaceholder(), value: data.profile.wallet || '',
+    'aria-label': 'Адрес кошелька для вывода',
+  });
+  methodSelect.addEventListener('change', () => { walletInput.placeholder = walletPlaceholder(); });
+  const walletButton = h('button', { class: 'ph-button ph-button-primary', type: 'submit' }, 'Сохранить кошелёк');
+  const walletForm = h('form', { class: 'ph-product-form' },
+    h('label', { class: 'ph-field' }, h('span', {}, 'Сеть и валюта'), methodSelect),
+    h('label', { class: 'ph-field' }, h('span', {}, 'Адрес кошелька'), walletInput),
+    h('div', { class: 'ph-form-foot' },
+      h('p', { class: 'ph-muted', text: 'Кошелёк нужен только для вывода. Средства отправляются на него после подтверждения заявки.' }),
+      walletButton),
+    walletFeedback);
+  walletForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    walletFeedback.textContent = '';
+    walletButton.disabled = true;
+    try {
+      await api('/api/payments/profile', { method: 'PUT', body: { method: methodSelect.value, wallet: walletInput.value.trim() } });
+      toast('Кошелёк сохранён');
+      await viewPaymentHub();
+    } catch (err) {
+      walletFeedback.textContent = err.message || 'Не удалось сохранить кошелёк.';
+      walletButton.disabled = false;
+    }
+  });
+
+  /* ---------------------------------------------------------- withdrawals */
+  const withdrawFeedback = h('p', { class: 'ph-feedback', role: 'status' });
+  const withdrawInput = h('input', {
+    class: 'ph-input', type: 'text', inputmode: 'decimal', placeholder: '5.00',
+    'aria-label': 'Сумма вывода в долларах',
+  });
+  const withdrawButton = h('button', { class: 'ph-button ph-button-primary', type: 'submit' }, 'Запросить вывод');
+  const withdrawPanel = h('section', { class: 'ph-panel' },
+    h('div', { class: 'ph-panel-heading' },
+      h('h3', {}, 'Вывод средств'),
+      h('p', { class: 'ph-muted', text: 'Минимум ' + usd(cfg.minWithdrawCents) + '. Комиссия платформы ' + cfg.feePercent + '% уже удержана из продаж.' })));
+  if (!data.profile.wallet) {
+    withdrawButton.disabled = true;
+    withdrawPanel.append(h('p', { class: 'ph-warning', text: 'Чтобы вывести свои деньги, сначала укажите свой кошелёк в блоке «Кошелёк для вывода».' }));
+  } else {
+    withdrawPanel.append(h('p', { class: 'ph-muted', text: 'Выплата пойдёт на ' + (cfg.methods.find((m) => m.key === data.profile.method)?.label || data.profile.method) + ': ' + data.profile.wallet }));
+  }
+  const withdrawForm = h('form', { class: 'ph-product-form' },
+    h('label', { class: 'ph-field' }, h('span', {}, 'Сумма к выводу, USD'), withdrawInput),
+    withdrawButton,
+    withdrawFeedback);
+  withdrawForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    withdrawFeedback.textContent = '';
+    if (!data.profile.wallet) { withdrawFeedback.textContent = 'Сначала укажите кошелёк для вывода средств.'; return; }
+    const amountCents = usdToCents(withdrawInput.value);
+    if (amountCents === null) { withdrawFeedback.textContent = 'Введите сумму, например 5 или 5.50.'; return; }
+    if (amountCents < cfg.minWithdrawCents) { withdrawFeedback.textContent = 'Минимальная сумма вывода — ' + usd(cfg.minWithdrawCents) + '.'; return; }
+    if (amountCents > p.balanceCents) { withdrawFeedback.textContent = 'На балансе недостаточно средств (доступно ' + usd(p.balanceCents) + ').'; return; }
+    withdrawButton.disabled = true;
+    try {
+      await api('/api/payments/withdrawals', { method: 'POST', body: { amountCents } });
+      toast('Заявка на вывод создана');
+      await viewPaymentHub();
+    } catch (err) {
+      withdrawFeedback.textContent = err.message || 'Не удалось создать заявку.';
+      withdrawButton.disabled = false;
+    }
+  });
+  withdrawPanel.append(withdrawForm);
+
+  body.append(h('div', { class: 'ph-two-col' },
+    h('section', { class: 'ph-panel' },
+      h('div', { class: 'ph-panel-heading' },
+        h('h3', {}, 'Пополнить баланс'),
+        h('p', { class: 'ph-muted', text: 'Оплата в USDT через CryptoBot (TON, TRC-20, ERC-20 и другие сети на выбор в боте). Минимум ' + usd(cfg.minTopupCents) + '.' })),
+      topupForm, invoiceBox),
+    h('section', { class: 'ph-panel' },
+      h('div', { class: 'ph-panel-heading' },
+        h('h3', {}, 'Кошелёк для вывода'),
+        h('p', { class: 'ph-muted', text: 'Укажите свой кошелёк — без него вывод средств недоступен.' })),
+      walletForm)));
+  body.append(h('div', { class: 'ph-two-col' }, withdrawPanel, h('section', { class: 'ph-panel' },
+    h('div', { class: 'ph-panel-heading' }, h('h3', {}, 'Заявки на вывод')),
+    (() => {
+      const list = h('div', { class: 'ph-list' });
+      if (!data.withdrawals.length) list.append(h('p', { class: 'ph-empty', text: 'Заявок на вывод пока нет.' }));
+      for (const w of data.withdrawals) {
+        list.append(h('div', { class: 'ph-order-row' },
+          h('div', { class: 'ph-list-main' },
+            h('strong', { text: usd(w.amountCents) + ' ' + w.asset }),
+            h('span', { class: 'ph-muted', text: w.methodLabel + ' · ' + shortWallet(w.wallet) + ' · ' + when(w.createdAt) }),
+            w.txHash ? h('span', { class: 'ph-muted', text: 'TX: ' + w.txHash }) : null,
+            w.status === 'rejected' && w.note ? h('span', { class: 'ph-muted', text: 'Причина: ' + w.note }) : null),
+          h('span', { class: 'ph-state', text: WITHDRAWAL_STATUS_LABELS[w.status] || w.status })));
+      }
+      return list;
+    })())));
+
+  /* ------------------------------------------------------------ history */
+  const ledgerList = h('div', { class: 'ph-list' });
+  if (!data.ledger.length) ledgerList.append(h('p', { class: 'ph-empty', text: 'Операций пока нет.' }));
+  for (const item of data.ledger) {
+    const sign = item.amountCents > 0 ? '+' : '−';
+    ledgerList.append(h('div', { class: 'ph-list-row' },
+      h('div', { class: 'ph-list-main' },
+        h('strong', { text: (LEDGER_KIND_LABELS[item.kind] || item.kind) + (item.note ? ' · ' + item.note : '') }),
+        h('span', { class: 'ph-muted', text: when(item.createdAt) })),
+      h('span', { class: 'ph-amount ' + (item.amountCents > 0 ? 'is-plus' : 'is-minus'), text: sign + usd(item.amountCents) })));
+  }
+  const invoiceList = h('div', { class: 'ph-list' });
+  if (!data.invoices.length) invoiceList.append(h('p', { class: 'ph-empty', text: 'Счетов пока нет.' }));
+  for (const invoice of data.invoices) {
+    invoiceList.append(h('div', { class: 'ph-list-row' },
+      h('div', { class: 'ph-list-main' },
+        h('strong', { text: (invoice.purpose === 'prompt' ? 'Покупка промпта' : 'Пополнение баланса') + ' · ' + usd(invoice.amountCents) + ' ' + invoice.asset }),
+        h('span', { class: 'ph-muted', text: 'Счёт ' + invoice.id + ' · ' + when(invoice.createdAt) })),
+      h('span', { class: 'ph-state', text: INVOICE_STATUS_LABELS[invoice.status] || invoice.status })));
+  }
+  body.append(h('div', { class: 'ph-two-col' },
+    h('section', { class: 'ph-panel' }, h('div', { class: 'ph-panel-heading' }, h('h3', {}, 'История операций')), ledgerList),
+    h('section', { class: 'ph-panel' }, h('div', { class: 'ph-panel-heading' }, h('h3', {}, 'Счета CryptoBot')), invoiceList)));
+
+  /* --------------------------------------------------------- admin panel */
+  if (data.isAdmin && data.admin) {
+    const admin = data.admin;
+    const provider = admin.provider || {};
+    const providerInfo = provider.ok
+      ? h('div', { class: 'ph-list' },
+          h('div', { class: 'ph-list-row' },
+            h('div', { class: 'ph-list-main' },
+              h('strong', { text: 'CryptoBot: ' + (provider.app?.name || 'приложение') }),
+              h('span', { class: 'ph-muted', text: provider.app?.username ? '@' + provider.app.username : 'Провайдер подключён' })),
+            h('span', { class: 'ph-state', text: 'ONLINE' })),
+          ...(provider.balance.length
+            ? provider.balance.map((b) => h('div', { class: 'ph-list-row' },
+                h('div', { class: 'ph-list-main' }, h('strong', { text: b.asset })),
+                h('span', { class: 'ph-amount', text: b.available })))
+            : [h('p', { class: 'ph-empty', text: 'На балансе приложения пока нет активов.' })]))
+      : h('p', { class: 'ph-warning', text: provider.error || 'Провайдер не настроен.' });
+    const pendingList = h('div', { class: 'ph-list' });
+    if (!admin.pendingWithdrawals.length) pendingList.append(h('p', { class: 'ph-empty', text: 'Нет заявок, ожидающих выплаты.' }));
+    for (const w of admin.pendingWithdrawals) {
+      const txInput = h('input', { class: 'ph-input', type: 'text', placeholder: 'Хеш транзакции выплаты', 'aria-label': 'Хеш транзакции выплаты' });
+      const feedback = h('p', { class: 'ph-feedback', role: 'status' });
+      const payButton = h('button', { class: 'ph-button ph-button-primary', type: 'button' }, 'Выплачено');
+      const rejectButton = h('button', { class: 'ph-button', type: 'button' }, 'Отклонить');
+      payButton.addEventListener('click', async () => {
+        feedback.textContent = '';
+        const txHash = txInput.value.trim();
+        if (txHash.length < 6) { feedback.textContent = 'Введите хеш транзакции выплаты.'; return; }
+        payButton.disabled = true;
+        try {
+          await api('/api/payments/admin/withdrawals/' + w.id + '/resolve', { method: 'POST', body: { action: 'paid', txHash } });
+          toast('Выплата подтверждена');
+          await viewPaymentHub();
+        } catch (err) { feedback.textContent = err.message || 'Не удалось подтвердить выплату.'; payButton.disabled = false; }
+      });
+      rejectButton.addEventListener('click', async () => {
+        if (!window.confirm('Отклонить заявку на ' + usd(w.amountCents) + '? Средства вернутся на баланс пользователя.')) return;
+        rejectButton.disabled = true;
+        try {
+          await api('/api/payments/admin/withdrawals/' + w.id + '/resolve', { method: 'POST', body: { action: 'rejected' } });
+          toast('Заявка отклонена, средства возвращены');
+          await viewPaymentHub();
+        } catch (err) { feedback.textContent = err.message || 'Не удалось отклонить заявку.'; rejectButton.disabled = false; }
+      });
+      pendingList.append(h('div', { class: 'ph-order-row' },
+        h('div', { class: 'ph-list-main' },
+          h('strong', { text: usd(w.amountCents) + ' ' + w.asset + ' → ' + w.methodLabel }),
+          h('span', { class: 'ph-muted', text: 'Пользователь: ' + (w.userNick || w.userId) + ' · ' + when(w.createdAt) }),
+          h('span', { class: 'ph-muted', text: 'Кошелёк: ' + w.wallet }),
+          h('button', { class: 'ph-button ph-button-primary', type: 'button', onclick: () => copy(w.wallet, 'Кошелёк скопирован') }, 'Копировать кошелёк')),
+        h('div', { class: 'ph-order-controls' }, txInput, payButton, rejectButton, feedback)));
+    }
+    body.append(h('section', { class: 'ph-panel ph-admin-panel' },
+      h('div', { class: 'ph-panel-heading' },
+        h('h3', {}, 'Администрирование выплат'),
+        h('p', { class: 'ph-muted', text: 'Выплата отправляется из приложения CryptoBot на указанный кошелёк. После перевода вставьте хеш транзакции и нажмите «Выплачено».' })),
+      providerInfo,
+      h('div', { class: 'ph-panel-heading' }, h('h3', {}, 'Ожидают выплаты'), h('p', { class: 'ph-muted', text: 'Заявок: ' + admin.pendingWithdrawals.length })),
+      pendingList));
+  }
+
+  body.append(h('footer', { class: 'ph-footer' },
+    h('span', { text: 'CHEATLAB Payments · CryptoBot · комиссия платформы ' + cfg.feePercent + '%, автору ' + (100 - cfg.feePercent) + '%' }),
+    h('span', { text: 'Курс: 1 USDT = $1.00' })));
 }
 
 // ---------------------------------------------------------------- router

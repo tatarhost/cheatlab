@@ -597,6 +597,7 @@ CREATE TABLE IF NOT EXISTS jailbreak_prompt (
   providers_json TEXT NOT NULL DEFAULT '[]',
   model TEXT NOT NULL DEFAULT '',
   model_ids_json TEXT NOT NULL DEFAULT '[]',
+  price_cents INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','published','rejected')),
   admin_note TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
@@ -606,3 +607,82 @@ CREATE TABLE IF NOT EXISTS jailbreak_prompt (
 );
 CREATE INDEX IF NOT EXISTS jailbreak_prompt_status_updated ON jailbreak_prompt(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS jailbreak_prompt_author_created ON jailbreak_prompt(author_id, created_at DESC);
+
+-- Crypto payments (mirrors migrations/0023_payments.sql).
+CREATE TABLE IF NOT EXISTS payment_profile (
+  user_id     TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+  method      TEXT NOT NULL DEFAULT '',
+  wallet      TEXT NOT NULL DEFAULT '',
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS payment_invoice (
+  id                   TEXT PRIMARY KEY,
+  user_id              TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  purpose              TEXT NOT NULL CHECK(purpose IN ('topup', 'prompt')),
+  prompt_id            TEXT REFERENCES jailbreak_prompt(id) ON DELETE SET NULL,
+  provider_invoice_id  INTEGER,
+  asset                TEXT NOT NULL DEFAULT 'USDT',
+  amount_cents         INTEGER NOT NULL CHECK(amount_cents > 0),
+  status               TEXT NOT NULL DEFAULT 'active'
+                       CHECK(status IN ('active', 'paid', 'expired', 'cancelled')),
+  pay_url              TEXT NOT NULL DEFAULT '',
+  hash                 TEXT NOT NULL DEFAULT '',
+  created_at           INTEGER NOT NULL,
+  paid_at              INTEGER,
+  credited             INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS payment_invoice_user_created
+  ON payment_invoice(user_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_invoice_provider
+  ON payment_invoice(provider_invoice_id);
+
+CREATE TABLE IF NOT EXISTS prompt_purchase (
+  prompt_id    TEXT NOT NULL REFERENCES jailbreak_prompt(id) ON DELETE CASCADE,
+  user_id      TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  price_cents  INTEGER NOT NULL,
+  invoice_id   TEXT NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  PRIMARY KEY (prompt_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS prompt_purchase_user ON prompt_purchase(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS payment_ledger (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  kind           TEXT NOT NULL CHECK(kind IN ('topup', 'sale', 'purchase', 'withdrawal', 'refund')),
+  amount_cents   INTEGER NOT NULL,
+  invoice_id     TEXT,
+  prompt_id      TEXT,
+  withdrawal_id  TEXT,
+  note           TEXT NOT NULL DEFAULT '',
+  created_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS payment_ledger_user_created
+  ON payment_ledger(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS payment_withdrawal (
+  id                    TEXT PRIMARY KEY,
+  user_id               TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  method                TEXT NOT NULL,
+  asset                 TEXT NOT NULL,
+  network               TEXT NOT NULL,
+  wallet                TEXT NOT NULL,
+  amount_cents          INTEGER NOT NULL CHECK(amount_cents > 0),
+  status                TEXT NOT NULL DEFAULT 'pending'
+                        CHECK(status IN ('pending', 'paid', 'rejected')),
+  tx_hash               TEXT NOT NULL DEFAULT '',
+  admin_note            TEXT NOT NULL DEFAULT '',
+  created_at            INTEGER NOT NULL,
+  processed_at          INTEGER,
+  processed_by          TEXT
+);
+CREATE INDEX IF NOT EXISTS payment_withdrawal_user_created
+  ON payment_withdrawal(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS payment_withdrawal_status_created
+  ON payment_withdrawal(status, created_at);
+
+CREATE TABLE IF NOT EXISTS payment_setting (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
+);
