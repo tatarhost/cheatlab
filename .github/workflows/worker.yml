@@ -26,6 +26,7 @@ jobs:
         run: |
           node --experimental-sqlite test/app-login.test.mjs
           node --experimental-sqlite test/mcp.test.mjs
+          node --experimental-sqlite test/prompts.test.mjs
 
       - name: Test Spisal Groq configuration and syntax
         working-directory: worker
