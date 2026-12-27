@@ -6688,6 +6688,7 @@ async function viewJailbreakPrompts(section = 'catalog') {
 /* ----------------------------------------------------------- payments beta page */
 async function viewPaymentHub() {
   document.title = 'Payments Beta — CHEATLAB';
+  try { localStorage.removeItem('cheatlab.paymenthub.demo.v1'); } catch { /* storage may be disabled */ }
   const page = h('section', { class: 'ph-page' });
   const heading = h('header', { class: 'ph-header' },
     h('div', {},
