@@ -596,6 +596,7 @@ CREATE TABLE IF NOT EXISTS jailbreak_prompt (
   provider TEXT NOT NULL DEFAULT 'custom',
   providers_json TEXT NOT NULL DEFAULT '[]',
   model TEXT NOT NULL DEFAULT '',
+  model_ids_json TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','published','rejected')),
   admin_note TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
