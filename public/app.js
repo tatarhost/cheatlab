@@ -6050,11 +6050,29 @@ async function viewGigacode() {
 async function viewJailbreakPrompts() {
   document.title = 'Jailbreak-промпты — CHEATLAB';
   const providerMeta = {
-    chatgpt: { label: 'ChatGPT', mark: 'GPT' },
-    claude: { label: 'Claude', mark: 'C' },
-    deepseek: { label: 'DeepSeek', mark: 'DS' },
-    gemini: { label: 'Gemini', mark: 'G' },
-    custom: { label: 'Своя модель', mark: 'MODEL' },
+    chatgpt: { label: 'ChatGPT' },
+    claude: { label: 'Claude' },
+    deepseek: { label: 'DeepSeek' },
+    gemini: { label: 'Gemini' },
+    custom: { label: 'Своя модель' },
+  };
+  const modelLogo = (provider, size = 'tile') => {
+    const meta = providerMeta[provider] || providerMeta.custom;
+    const slug = provider === 'chatgpt' ? 'openai' : provider;
+    const image = provider === 'custom'
+      ? h('span', { class: 'jp-custom-symbol', 'aria-hidden': 'true' }, '✳')
+      : h('img', {
+          class: 'jp-brand-svg',
+          src: appPath('/assets/models/' + slug + '.svg'),
+          alt: meta.label + ' logo',
+          loading: 'lazy',
+          decoding: 'async',
+        });
+    return h('span', {
+      class: 'jp-brand-icon jp-brand-icon-' + size + ' jp-brand-' + provider,
+      role: 'img',
+      'aria-label': meta.label,
+    }, image);
   };
   const categoryMeta = {
     role: 'Роли и стиль', code: 'Разработка', study: 'Обучение',
@@ -6121,7 +6139,7 @@ async function viewJailbreakPrompts() {
     for (const p of rows) {
       const meta = providerMeta[p.provider] || providerMeta.custom;
       const article = h('article', { class: 'jp-card jp-card-' + p.provider });
-      const logo = h('div', { class: 'jp-model-tile jp-model-' + p.provider }, h('span', { text: meta.mark }));
+      const logo = modelLogo(p.provider, 'tile');
       const modelText = h('div', { class: 'jp-model-copy' },
         h('strong', { text: meta.label }),
         h('span', { text: p.model || 'Модель не указана' }));
@@ -6161,7 +6179,7 @@ async function viewJailbreakPrompts() {
       ['chatgpt', 'claude', 'deepseek', 'gemini', 'custom'].map((key) => {
         const m = providerMeta[key];
         return h('div', { class: 'jp-provider-chip jp-provider-' + key },
-          h('span', { class: 'jp-provider-mark', text: m.mark }), h('span', { text: m.label }));
+          modelLogo(key, 'small'), h('span', { text: m.label }));
       })),
   );
   page.append(heading);
