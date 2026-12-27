@@ -51,3 +51,10 @@
 @media(max-width:760px){.ph-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ph-two-col{grid-template-columns:1fr}.ph-header{align-items:flex-start;flex-direction:column}.ph-product-form{grid-template-columns:1fr}.ph-list-row,.ph-order-row{align-items:flex-start;flex-direction:column}.ph-order-controls{justify-content:flex-start}.ph-form-foot{align-items:flex-start;flex-direction:column}}
 
 .ph-nav-demo{margin-left:auto;border:1px solid currentColor;padding:1px 3px;font:9px var(--mono);opacity:.7}
+
+/* Marketplace fee policy: 5% platform / 95% seller, demo ledger only. */
+
+.ph-commission-rule{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid var(--line)}
+.ph-commission-rule strong{font:700 22px var(--mono);letter-spacing:-.04em}
+.ph-stat-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1000px){.ph-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
