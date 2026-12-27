@@ -6083,6 +6083,10 @@ async function viewJailbreakPrompts(section = 'catalog') {
           alt: company.name + ' logo',
           loading: 'lazy',
           decoding: 'async',
+          onerror: (event) => {
+            const fallback = h('span', { class: 'jp-company-fallback', text: mark });
+            event.currentTarget.replaceWith(fallback);
+          },
         })
       : h('span', { class: 'jp-company-fallback', text: mark });
     return h('span', { class: 'jp-company-logo jp-company-logo-' + size + ' jp-company-' + company.id, role: 'img', 'aria-label': company.name }, image);
@@ -6168,8 +6172,14 @@ async function viewJailbreakPrompts(section = 'catalog') {
         modelSearch.focus();
         try { modelSearch.setSelectionRange(searchCursor, searchCursor); } catch { /* some input types do not expose selection ranges */ }
       }
-      const q = modelSearch.value.trim().toLowerCase();
-      const names = (company.models || []).filter((name) => !q || name.toLowerCase().includes(q));
+      const q = modelSearch.value.trim().toLocaleLowerCase();
+      const globalQuery = companySearch.value.trim().toLocaleLowerCase();
+      const companyMatches = (company.name || '').toLocaleLowerCase().includes(globalQuery);
+      const names = (company.models || []).filter((name) => {
+        const normalized = name.toLocaleLowerCase();
+        return (!q || normalized.includes(q))
+          && (!globalQuery || companyMatches || normalized.includes(globalQuery));
+      });
       if (!names.length) {
         modelList.append(h('p', { class: 'jp-empty', text: 'По этому запросу моделей нет.' }));
       }
