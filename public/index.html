@@ -50,6 +50,7 @@ document.write('<base href="' +
 <link rel="stylesheet" href="flasher.css?v=5">
 <link rel="stylesheet" href="jailbreak-prompts.css?v=7">
 <link rel="stylesheet" href="payment-hub.css?v=4">
+<link rel="stylesheet" href="liquid-glass.css?v=1">
 <script src="humancheck.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/hash-wasm@4"></script>
 
@@ -66,6 +67,7 @@ document.write('<base href="' +
     t = 'dark';
     localStorage.setItem('cheatlab.theme', 'dark');
     document.documentElement.dataset.theme = t;
+    document.documentElement.dataset.visualStyle = localStorage.getItem("cheatlab.visualStyle") === "liquid" ? "liquid" : "classic";
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0a0a0a');
   } catch (e) {}
@@ -224,6 +226,10 @@ document.write('<base href="' +
         <svg class="i" aria-hidden="true"><use href="#i-sun" id="themeIcon"/></svg>
         <span id="themeLabel">Тёмная тема</span>
       </button>
+      <button class="rail-stat theme-toggle style-toggle" id="styleToggleDesktop" type="button" aria-label="Переключить стиль интерфейса" aria-pressed="false">
+        <svg class="i" aria-hidden="true"><use href="#i-palette"/></svg>
+        <span id="styleToggleLabel">Стиль: Классика</span>
+      </button>
       <button class="rail-stat theme-toggle background-motion-toggle" id="motionToggleDesktop" type="button" aria-label="Анимация фонового видео" aria-pressed="true">
         <svg class="i" aria-hidden="true"><use href="#i-video"/></svg>
         <span>Остановить фон</span>
@@ -241,6 +247,7 @@ document.write('<base href="' +
       </form>
       <div class="topbar-actions">
         <button class="theme-toggle-mobile" id="themeToggleMobile" type="button" aria-label="Сменить тему" title="Сменить тему"><svg class="i"><use href="#i-palette"/></svg></button>
+        <button class="theme-toggle-mobile style-toggle-mobile" id="styleToggleMobile" type="button" aria-label="Переключить стиль интерфейса" title="Включить жидкое стекло" aria-pressed="false"><svg class="i"><use href="#i-palette"/></svg></button>
         <button class="theme-toggle-mobile background-motion-toggle" id="motionToggleMobile" type="button" aria-label="Анимация фонового видео" aria-pressed="true" title="Остановить фоновую анимацию"><svg class="i"><use href="#i-video"/></svg></button>
         <a class="btn btn-primary" href="./new"><svg class="i"><use href="#i-plus"/></svg>Опубликовать</a>
       </div>
@@ -276,10 +283,11 @@ document.write('<base href="' +
 
   <script src="studio.js?v=7"></script>
   <script src="prompt-model-catalog.js?v=2"></script>
-  <script src="app.js?v=85" type="module"></script>
+  <script src="app.js?v=86" type="module"></script>
   <script src="motion.js?v=3"></script>
   <script src="brutalist.js?v=9"></script>
   <script src="background-motion.js?v=2"></script>
+  <script src="liquid-glass.js?v=1"></script>
   <script src="new-year.js?v=1"></script>
   <script src="release.js?v=9"></script>
 </body>

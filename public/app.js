@@ -856,6 +856,16 @@ async function viewSettings() {
   ));
   const prefs = h('section', { class: 'panel site-preferences' },
     h('h2', { text: 'Внешний вид' }),
+    h('div', { class: 'visual-style-picker' },
+      h('div', { class: 'visual-style-heading' },
+        h('strong', { text: 'Стиль интерфейса' }),
+        h('small', { text: 'Выбери классический вид или стеклянные панели с анимацией слияния.' })
+      ),
+      h('div', { class: 'visual-style-options' },
+        h('button', { type: 'button', class: 'visual-style-choice', 'data-visual-style-choice': 'classic' }, 'Классика'),
+        h('button', { type: 'button', class: 'visual-style-choice', 'data-visual-style-choice': 'liquid' }, 'Жидкое стекло')
+      )
+    ),
     h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Тёмная тема' }), h('small', { text: 'Монохромный чёрный интерфейс' })), h('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': 'Тёмная тема включена' })),
     h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Интерактивная сетка' }), h('small', { text: 'Постоянная тонкая сетка на фоне сайта' })), h('input', { type: 'checkbox', id: 'gridSetting', checked: localStorage.getItem('cheatlab.grid') !== 'off' })),
     h('label', { class: 'setting-row' }, h('span', {}, h('strong', { text: 'Реакция на курсор' }), h('small', { text: 'Подсветка квадратов вокруг указателя' })), h('input', { type: 'checkbox', id: 'cursorSetting', checked: localStorage.getItem('cheatlab.cursor') !== 'off' })),
@@ -875,6 +885,9 @@ async function viewSettings() {
   );
   const accountPanel = info ? h('section', { class: 'panel account-settings' }, h('h2', { text: 'Безопасность аккаунта' }), emailText, twoFactor, form) : h('p', { class: 'hint', text: 'Войди в аккаунт, чтобы открыть настройки почты и безопасности.' });
   $view.replaceChildren(head, prefs, accountPanel);
+  $view.querySelectorAll('[data-visual-style-choice]').forEach((button) => {
+    button.addEventListener('click', () => applyVisualStyle(button.dataset.visualStyleChoice));
+  });
   [['gridSetting','cheatlab.grid'],['motionSetting','cheatlab.motion'],['cursorSetting','cheatlab.cursor'],['compactSetting','cheatlab.compact']].forEach(([id,key]) => {
     const control = $view.querySelector('#'+id); if (!control) return;
     control.addEventListener('change', () => { localStorage.setItem(key, control.checked ? 'on' : 'off'); window.dispatchEvent(new CustomEvent('cheatlab:settings-change')); document.documentElement.classList.toggle('compact-ui', localStorage.getItem('cheatlab.compact') === 'on'); });
@@ -7201,6 +7214,46 @@ async function route() {
   window.scrollTo(0, 0);
 }
 
+const VISUAL_STYLE_KEY = 'cheatlab.visualStyle';
+
+function applyVisualStyle(next, options = {}) {
+  next = next === 'liquid' ? 'liquid' : 'classic';
+  document.documentElement.dataset.visualStyle = next;
+  if (options.persist !== false) {
+    try { localStorage.setItem(VISUAL_STYLE_KEY, next); } catch { /* private mode */ }
+  }
+  const liquid = next === 'liquid';
+  document.querySelectorAll('[data-visual-style-choice]').forEach((button) => {
+    const selected = button.dataset.visualStyleChoice === next;
+    button.classList.toggle('is-active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  const desktop = document.getElementById('styleToggleDesktop');
+  const mobile = document.getElementById('styleToggleMobile');
+  if (desktop) {
+    desktop.setAttribute('aria-pressed', String(liquid));
+    desktop.title = liquid ? 'Вернуться к классическому стилю' : 'Включить жидкое стекло';
+    const label = document.getElementById('styleToggleLabel');
+    if (label) label.textContent = liquid ? 'Стиль: Жидкое стекло' : 'Стиль: Классика';
+  }
+  if (mobile) {
+    mobile.setAttribute('aria-pressed', String(liquid));
+    mobile.title = liquid ? 'Вернуться к классическому стилю' : 'Включить жидкое стекло';
+  }
+  window.dispatchEvent(new CustomEvent('cheatlab:visual-style-change', { detail: { style: next } }));
+}
+
+function initVisualStyle() {
+  let selected = 'classic';
+  try { selected = localStorage.getItem(VISUAL_STYLE_KEY) === 'liquid' ? 'liquid' : 'classic'; } catch { /* private mode */ }
+  applyVisualStyle(selected, { persist: false });
+  for (const button of [document.getElementById('styleToggleDesktop'), document.getElementById('styleToggleMobile')].filter(Boolean)) {
+    button.addEventListener('click', () => {
+      applyVisualStyle(document.documentElement.dataset.visualStyle === 'liquid' ? 'classic' : 'liquid');
+    });
+  }
+}
+
 const THEME_KEY = 'cheatlab.theme';
 
 /** Strict monochrome theme: dark and paper-white inverse only. */
@@ -7281,6 +7334,7 @@ function initTheme() {
 })();
 
 async function boot() {
+  initVisualStyle();
   initTheme();
   // the footer link must point at the API origin, not at the static site
   const apiLink = document.getElementById('apiLink');
