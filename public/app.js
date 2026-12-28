@@ -885,6 +885,7 @@ async function viewSettings() {
   );
   const accountPanel = info ? h('section', { class: 'panel account-settings' }, h('h2', { text: 'Безопасность аккаунта' }), emailText, twoFactor, form) : h('p', { class: 'hint', text: 'Войди в аккаунт, чтобы открыть настройки почты и безопасности.' });
   $view.replaceChildren(head, prefs, accountPanel);
+  applyVisualStyle(document.documentElement.dataset.visualStyle === 'liquid' ? 'liquid' : 'classic', { persist: false });
   $view.querySelectorAll('[data-visual-style-choice]').forEach((button) => {
     button.addEventListener('click', () => applyVisualStyle(button.dataset.visualStyleChoice));
   });

@@ -1,5 +1,20 @@
 /* CHEATLAB — Liquid Glass visual style.
    This file is scoped to data-visual-style="liquid"; the classic theme is untouched. */
+.theme-toggle-mobile.style-toggle-mobile { display: none !important; }
+@media (max-width: 900px) {
+  .theme-toggle-mobile.style-toggle-mobile {
+    display: grid !important;
+    place-items: center;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 11px !important;
+    color: var(--ink);
+    background: var(--fog);
+  }
+}
+
 :root[data-visual-style="liquid"] {
   color-scheme: dark;
   --paper: rgba(8, 10, 17, .78);
