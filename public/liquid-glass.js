@@ -226,3 +226,423 @@
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-visual-style', 'data-theme'] });
   sync();
 })();
+
+
+/* CHEATLAB Liquid Glass module bridge.
+   This extends the existing WebGL background renderer instead of installing a
+   second theme engine. The app's existing data-visual-style/localStorage keys
+   remain the source of truth. */
+(() => {
+  "use strict";
+
+  const root = document.documentElement;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const PRESERVE = [
+    "pre", "code", "svg", "path", "img", "picture", "video", "canvas", "iframe",
+    "input[type='color']", "input[type='checkbox']", "input[type='radio']",
+    "button", "a", "[data-lg-preserve]", ".brand-logo", ".brand-bitmap", ".avatar",
+    ".jp-model-tile", ".jp-brand-icon", ".jp-company-logo", ".jp-company-logo-image",
+    ".jp-prompt-text", ".ph-provider-mark", ".ph-beta-mark"
+  ].join(",");
+
+  let observer = null;
+  let scanTimer = 0;
+  let pointerFrame = 0;
+  let lastPointer = null;
+
+  function isActive() {
+    return root.dataset.visualStyle === "liquid";
+  }
+
+  function motionIsOff() {
+    let storedOff = false;
+    try { storedOff = localStorage.getItem("cheatlab.motion") === "off"; } catch (_) {}
+    return reducedMotion.matches || storedOff || root.dataset.lgMotion === "off";
+  }
+
+  function setMotionAttribute() {
+    root.dataset.lgMotion = motionIsOff() ? "off" : "on";
+  }
+
+  function parseColor(value) {
+    if (!value) return null;
+    const rgb = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+    if (rgb) {
+      return {
+        r: Number(rgb[1]),
+        g: Number(rgb[2]),
+        b: Number(rgb[3]),
+        a: rgb[4] === undefined ? 1 : Number(rgb[4])
+      };
+    }
+    const hex = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const raw = hex[1].length === 3 ? hex[1].split("").map(c => c + c).join("") : hex[1];
+      return {
+        r: parseInt(raw.slice(0, 2), 16),
+        g: parseInt(raw.slice(2, 4), 16),
+        b: parseInt(raw.slice(4, 6), 16),
+        a: 1
+      };
+    }
+    return null;
+  }
+
+  function isOpaqueDark(value) {
+    const c = parseColor(value);
+    if (!c || c.a < 0.88) return false;
+    const luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    return luminance <= 36;
+  }
+
+  function surfaceKind(el, rect) {
+    const tag = el.tagName.toLowerCase();
+    const cls = typeof el.className === "string" ? el.className.toLowerCase() : "";
+    const role = el.getAttribute("role") || "";
+    if (tag === "dialog" || role === "dialog" || /modal|sheet|popover|dropdown|dialog/.test(cls)) return "modal";
+    if (tag === "aside" || /sidebar|prompt-hub|drawer/.test(cls)) return "sidebar";
+    if (/hero|banner/.test(cls) || (rect.width >= Math.min(600, window.innerWidth * 0.72) && rect.height >= 120 && rect.height <= 430)) return "hero";
+    if (tag === "article" || /card|prompt|post|tile|item/.test(cls)) return "card";
+    return "panel";
+  }
+
+  function scan(rootNode = document) {
+    if (!isActive() || !document.body) return;
+    const selector = "section, article, aside, main > div, .view > div, div, form, dialog, [role='dialog'], header, nav";
+    const candidates = [];
+    if (rootNode instanceof Element && rootNode.matches(selector)) candidates.push(rootNode);
+    if (rootNode.querySelectorAll) candidates.push(...rootNode.querySelectorAll(selector));
+
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    for (const el of candidates) {
+      if (!el.isConnected || el === document.body || el === root) continue;
+      if (el.hasAttribute("data-lg-surface")) continue;
+      if (el.matches(PRESERVE) || el.closest(PRESERVE)) continue;
+      if (el.closest("pre, code, svg, [data-lg-preserve]")) continue;
+      if (el.closest(".jp-model-tile, .jp-brand-icon, .jp-company-logo, .jp-prompt-text")) continue;
+
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) < 0.08) continue;
+      if (!isOpaqueDark(style.backgroundColor)) continue;
+
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 96 || rect.height < 40) continue;
+      if (rect.width >= viewportWidth * 0.985 && rect.height >= viewportHeight * 0.96) continue;
+      if (el.matches(".app, .main, .view, .rail, .topbar, .mobile-floating-nav")) continue;
+
+      el.setAttribute("data-lg-surface", surfaceKind(el, rect));
+      el.setAttribute("data-lg-runtime-surface", "1");
+    }
+  }
+
+  function clearRuntimeSurfaces() {
+    document.querySelectorAll('[data-lg-runtime-surface="1"]').forEach(el => {
+      el.removeAttribute("data-lg-runtime-surface");
+      el.removeAttribute("data-lg-surface");
+    });
+  }
+
+  function scheduleScan() {
+    if (!isActive() || scanTimer) return;
+    scanTimer = window.setTimeout(() => {
+      scanTimer = 0;
+      scan();
+    }, 160);
+  }
+
+  function stopObserver() {
+    if (observer) observer.disconnect();
+    observer = null;
+    if (scanTimer) window.clearTimeout(scanTimer);
+    scanTimer = 0;
+  }
+
+  function startObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(scheduleScan);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "hidden", "open"]
+    });
+  }
+
+  function sync() {
+    setMotionAttribute();
+    if (isActive()) {
+      startObserver();
+      scan();
+    } else {
+      stopObserver();
+      clearRuntimeSurfaces();
+    }
+  }
+
+  function setTheme(theme) {
+    const next = theme === "liquid" || theme === "liquid-glass" ? "liquid" : "classic";
+    root.dataset.visualStyle = next;
+    try { localStorage.setItem("cheatlab.visualStyle", next); } catch (_) {}
+    window.dispatchEvent(new CustomEvent("cheatlab:visual-style-change", { detail: { style: next } }));
+    sync();
+  }
+
+  function setMotion(enabled) {
+    try { localStorage.setItem("cheatlab.motion", enabled ? "on" : "off"); } catch (_) {}
+    root.dataset.lgMotion = enabled && !reducedMotion.matches ? "on" : "off";
+    window.dispatchEvent(new CustomEvent("cheatlab:settings-change"));
+    scheduleScan();
+  }
+
+  if (finePointer.matches) {
+    document.addEventListener("pointermove", event => {
+      if (!isActive() || motionIsOff()) return;
+      const target = event.target instanceof Element ? event.target.closest("[data-lg-surface]") : null;
+      if (!target) return;
+      lastPointer = { target, x: event.clientX, y: event.clientY };
+      if (pointerFrame) return;
+      pointerFrame = requestAnimationFrame(() => {
+        pointerFrame = 0;
+        if (!lastPointer || !lastPointer.target.isConnected) return;
+        const rect = lastPointer.target.getBoundingClientRect();
+        lastPointer.target.style.setProperty("--lg-mx", (lastPointer.x - rect.left).toFixed(1) + "px");
+        lastPointer.target.style.setProperty("--lg-my", (lastPointer.y - rect.top).toFixed(1) + "px");
+      });
+    }, { passive: true });
+  }
+
+  window.addEventListener("cheatlab:visual-style-change", sync);
+  window.addEventListener("cheatlab:settings-change", setMotionAttribute);
+  window.addEventListener("resize", scheduleScan, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopObserver();
+    else sync();
+  });
+  reducedMotion.addEventListener?.("change", sync);
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-visual-style", "data-theme"] });
+  window.addEventListener("storage", event => {
+    if (event.key === "cheatlab.visualStyle" || event.key === "cheatlab.motion") sync();
+  });
+
+  window.CheatlabGlass = {
+    setTheme,
+    setMotion,
+    rescan: () => scan(),
+    isActive
+  };
+
+  sync();
+})();
+
+
+/* CHEATLAB Liquid Glass module bridge.
+   This extends the existing WebGL background renderer instead of installing a
+   second theme engine. The app's existing data-visual-style/localStorage keys
+   remain the source of truth. */
+(() => {
+  "use strict";
+
+  const root = document.documentElement;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const PRESERVE = [
+    "pre", "code", "svg", "path", "img", "picture", "video", "canvas", "iframe",
+    "input[type='color']", "input[type='checkbox']", "input[type='radio']",
+    "button", "a", "[data-lg-preserve]", ".brand-logo", ".brand-bitmap", ".avatar",
+    ".jp-model-tile", ".jp-brand-icon", ".jp-company-logo", ".jp-company-logo-image",
+    ".jp-prompt-text", ".ph-provider-mark", ".ph-beta-mark"
+  ].join(",");
+
+  let observer = null;
+  let scanTimer = 0;
+  let pointerFrame = 0;
+  let lastPointer = null;
+
+  function isActive() {
+    return root.dataset.visualStyle === "liquid";
+  }
+
+  function motionIsOff() {
+    let storedOff = false;
+    try { storedOff = localStorage.getItem("cheatlab.motion") === "off"; } catch (_) {}
+    return reducedMotion.matches || storedOff || root.dataset.lgMotion === "off";
+  }
+
+  function setMotionAttribute() {
+    root.dataset.lgMotion = motionIsOff() ? "off" : "on";
+  }
+
+  function parseColor(value) {
+    if (!value) return null;
+    const rgb = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+    if (rgb) {
+      return {
+        r: Number(rgb[1]),
+        g: Number(rgb[2]),
+        b: Number(rgb[3]),
+        a: rgb[4] === undefined ? 1 : Number(rgb[4])
+      };
+    }
+    const hex = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const raw = hex[1].length === 3 ? hex[1].split("").map(c => c + c).join("") : hex[1];
+      return {
+        r: parseInt(raw.slice(0, 2), 16),
+        g: parseInt(raw.slice(2, 4), 16),
+        b: parseInt(raw.slice(4, 6), 16),
+        a: 1
+      };
+    }
+    return null;
+  }
+
+  function isOpaqueDark(value) {
+    const c = parseColor(value);
+    if (!c || c.a < 0.88) return false;
+    const luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    return luminance <= 36;
+  }
+
+  function surfaceKind(el, rect) {
+    const tag = el.tagName.toLowerCase();
+    const cls = typeof el.className === "string" ? el.className.toLowerCase() : "";
+    const role = el.getAttribute("role") || "";
+    if (tag === "dialog" || role === "dialog" || /modal|sheet|popover|dropdown|dialog/.test(cls)) return "modal";
+    if (tag === "aside" || /sidebar|prompt-hub|drawer/.test(cls)) return "sidebar";
+    if (/hero|banner/.test(cls) || (rect.width >= Math.min(600, window.innerWidth * 0.72) && rect.height >= 120 && rect.height <= 430)) return "hero";
+    if (tag === "article" || /card|prompt|post|tile|item/.test(cls)) return "card";
+    return "panel";
+  }
+
+  function scan(rootNode = document) {
+    if (!isActive() || !document.body) return;
+    const selector = "section, article, aside, main > div, .view > div, div, form, dialog, [role='dialog'], header, nav";
+    const candidates = [];
+    if (rootNode instanceof Element && rootNode.matches(selector)) candidates.push(rootNode);
+    if (rootNode.querySelectorAll) candidates.push(...rootNode.querySelectorAll(selector));
+
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    for (const el of candidates) {
+      if (!el.isConnected || el === document.body || el === root) continue;
+      if (el.hasAttribute("data-lg-surface")) continue;
+      if (el.matches(PRESERVE) || el.closest(PRESERVE)) continue;
+      if (el.closest("pre, code, svg, [data-lg-preserve]")) continue;
+      if (el.closest(".jp-model-tile, .jp-brand-icon, .jp-company-logo, .jp-prompt-text")) continue;
+
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) < 0.08) continue;
+      if (!isOpaqueDark(style.backgroundColor)) continue;
+
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 96 || rect.height < 40) continue;
+      if (rect.width >= viewportWidth * 0.985 && rect.height >= viewportHeight * 0.96) continue;
+      if (el.matches(".app, .main, .view, .rail, .topbar, .mobile-floating-nav")) continue;
+
+      el.setAttribute("data-lg-surface", surfaceKind(el, rect));
+      el.setAttribute("data-lg-runtime-surface", "1");
+    }
+  }
+
+  function clearRuntimeSurfaces() {
+    document.querySelectorAll('[data-lg-runtime-surface="1"]').forEach(el => {
+      el.removeAttribute("data-lg-runtime-surface");
+      el.removeAttribute("data-lg-surface");
+    });
+  }
+
+  function scheduleScan() {
+    if (!isActive() || scanTimer) return;
+    scanTimer = window.setTimeout(() => {
+      scanTimer = 0;
+      scan();
+    }, 160);
+  }
+
+  function stopObserver() {
+    if (observer) observer.disconnect();
+    observer = null;
+    if (scanTimer) window.clearTimeout(scanTimer);
+    scanTimer = 0;
+  }
+
+  function startObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(scheduleScan);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "hidden", "open"]
+    });
+  }
+
+  function sync() {
+    setMotionAttribute();
+    if (isActive()) {
+      startObserver();
+      scan();
+    } else {
+      stopObserver();
+      clearRuntimeSurfaces();
+    }
+  }
+
+  function setTheme(theme) {
+    const next = theme === "liquid" || theme === "liquid-glass" ? "liquid" : "classic";
+    root.dataset.visualStyle = next;
+    try { localStorage.setItem("cheatlab.visualStyle", next); } catch (_) {}
+    window.dispatchEvent(new CustomEvent("cheatlab:visual-style-change", { detail: { style: next } }));
+    sync();
+  }
+
+  function setMotion(enabled) {
+    try { localStorage.setItem("cheatlab.motion", enabled ? "on" : "off"); } catch (_) {}
+    root.dataset.lgMotion = enabled && !reducedMotion.matches ? "on" : "off";
+    window.dispatchEvent(new CustomEvent("cheatlab:settings-change"));
+    scheduleScan();
+  }
+
+  if (finePointer.matches) {
+    document.addEventListener("pointermove", event => {
+      if (!isActive() || motionIsOff()) return;
+      const target = event.target instanceof Element ? event.target.closest("[data-lg-surface]") : null;
+      if (!target) return;
+      lastPointer = { target, x: event.clientX, y: event.clientY };
+      if (pointerFrame) return;
+      pointerFrame = requestAnimationFrame(() => {
+        pointerFrame = 0;
+        if (!lastPointer || !lastPointer.target.isConnected) return;
+        const rect = lastPointer.target.getBoundingClientRect();
+        lastPointer.target.style.setProperty("--lg-mx", (lastPointer.x - rect.left).toFixed(1) + "px");
+        lastPointer.target.style.setProperty("--lg-my", (lastPointer.y - rect.top).toFixed(1) + "px");
+      });
+    }, { passive: true });
+  }
+
+  window.addEventListener("cheatlab:visual-style-change", sync);
+  window.addEventListener("cheatlab:settings-change", setMotionAttribute);
+  window.addEventListener("resize", scheduleScan, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopObserver();
+    else sync();
+  });
+  reducedMotion.addEventListener?.("change", sync);
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-visual-style", "data-theme"] });
+  window.addEventListener("storage", event => {
+    if (event.key === "cheatlab.visualStyle" || event.key === "cheatlab.motion") sync();
+  });
+
+  window.CheatlabGlass = {
+    setTheme,
+    setMotion,
+    rescan: () => scan(),
+    isActive
+  };
+
+  sync();
+})();

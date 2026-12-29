@@ -1,0 +1,338 @@
+/* ==========================================================================
+   CHEATLAB — Liquid Glass module surfaces.
+   This stylesheet is intentionally scoped to the existing data-visual-style
+   switch. The classic monochrome interface and every business function remain
+   untouched. Loaded after brutalist.css and all module stylesheets.
+   ========================================================================== */
+
+html[data-visual-style="liquid"] {
+  --lg-canvas: #050814;
+  --lg-surface-base: rgba(12, 17, 29, .58);
+  --lg-surface-elevated: rgba(18, 25, 42, .56);
+  --lg-surface-hero: rgba(15, 22, 39, .58);
+  --lg-surface-sidebar: rgba(10, 15, 27, .64);
+  --lg-surface-modal: rgba(14, 20, 34, .82);
+  --lg-surface-input: rgba(8, 12, 22, .56);
+  --lg-ink: #f5f7ff;
+  --lg-ink-secondary: rgba(232, 239, 255, .76);
+  --lg-ink-muted: rgba(210, 222, 248, .56);
+  --lg-border-soft: rgba(255,255,255,.10);
+  --lg-border: rgba(255,255,255,.17);
+  --lg-border-strong: rgba(255,255,255,.30);
+  --lg-shadow-sm: 0 8px 26px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.14);
+  --lg-shadow-md: 0 18px 48px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.18);
+  --lg-shadow-lg: 0 30px 80px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.20);
+  --lg-blur: 24px;
+  --lg-blur-heavy: 32px;
+  --lg-radius-hero: 28px;
+  --lg-radius-panel: 24px;
+  --lg-radius-card: 22px;
+  --lg-radius-modal: 28px;
+  --lg-radius-control: 14px;
+  --lg-ease: cubic-bezier(.22,1,.36,1);
+}
+
+html[data-visual-style="liquid"][data-theme="light"] {
+  --lg-canvas: #edf1fb;
+  --lg-surface-base: rgba(255,255,255,.56);
+  --lg-surface-elevated: rgba(255,255,255,.66);
+  --lg-surface-hero: rgba(255,255,255,.62);
+  --lg-surface-sidebar: rgba(248,250,255,.68);
+  --lg-surface-modal: rgba(250,252,255,.88);
+  --lg-surface-input: rgba(255,255,255,.56);
+  --lg-ink: #172033;
+  --lg-ink-secondary: rgba(35,48,77,.76);
+  --lg-ink-muted: rgba(35,48,77,.60);
+  --lg-border-soft: rgba(39,55,88,.10);
+  --lg-border: rgba(39,55,88,.16);
+  --lg-border-strong: rgba(39,55,88,.24);
+  --lg-shadow-sm: 0 8px 26px rgba(49,65,105,.08), inset 0 1px 0 rgba(255,255,255,.78);
+  --lg-shadow-md: 0 18px 48px rgba(49,65,105,.10), inset 0 1px 0 rgba(255,255,255,.84);
+  --lg-shadow-lg: 0 30px 80px rgba(49,65,105,.13), inset 0 1px 0 rgba(255,255,255,.86);
+}
+
+html[data-visual-style="liquid"] .view,
+html[data-visual-style="liquid"] .main,
+html[data-visual-style="liquid"] .foot {
+  background: transparent !important;
+}
+
+/* Shared containers used by the main app and its modules. */
+html[data-visual-style="liquid"] :is(
+  .panel, .card, .notice, .auth-card, .site-preferences, .account-settings,
+  .settings-card, .settings-panel, .admin-card, .admin-panel, .chat-panel,
+  .mail-panel, .mail-reader, .publish-panel, .editor-panel, .profile-card,
+  .download-card, .post-card, .script-card, .app-card, .file-card, .media-card,
+  .video-card, .image-card, .wrapped-card, .flasher-panel, .pockettube-panel,
+  .gigacode-panel, .music-panel, .surface-card, .dropzone
+) {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(340px circle at var(--lg-mx, 50%) var(--lg-my, 0%), rgba(157,196,255,.10), transparent 68%),
+    linear-gradient(145deg, rgba(255,255,255,.105), rgba(255,255,255,.035) 58%, rgba(92,139,210,.045)) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+  box-shadow: var(--lg-shadow-md) !important;
+}
+
+html[data-visual-style="liquid"][data-theme="light"] :is(
+  .panel, .card, .notice, .auth-card, .site-preferences, .account-settings,
+  .settings-card, .settings-panel, .admin-card, .admin-panel, .chat-panel,
+  .mail-panel, .mail-reader, .publish-panel, .editor-panel, .profile-card,
+  .download-card, .post-card, .script-card, .app-card, .file-card, .media-card,
+  .video-card, .image-card, .wrapped-card, .flasher-panel, .pockettube-panel,
+  .gigacode-panel, .music-panel, .surface-card, .dropzone
+) {
+  background:
+    radial-gradient(340px circle at var(--lg-mx, 50%) var(--lg-my, 0%), rgba(111,153,220,.11), transparent 68%),
+    linear-gradient(145deg, rgba(255,255,255,.88), rgba(255,255,255,.50)) !important;
+  border-color: var(--lg-border) !important;
+}
+
+/* Five surface levels used by the safe runtime detector. */
+html[data-visual-style="liquid"] [data-lg-surface] {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(320px circle at var(--lg-mx, 50%) var(--lg-my, 8%), rgba(157,196,255,.105), transparent 68%),
+    linear-gradient(145deg, rgba(255,255,255,.105), rgba(255,255,255,.035) 58%, rgba(92,139,210,.045)) !important;
+  border: 1px solid var(--lg-border) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+  box-shadow: var(--lg-shadow-sm) !important;
+  transition: background .28s var(--lg-ease), border-color .28s var(--lg-ease), box-shadow .28s var(--lg-ease);
+}
+html[data-visual-style="liquid"] [data-lg-surface="hero"] {
+  background: linear-gradient(145deg, rgba(26,40,68,.70), rgba(12,17,29,.56)) !important;
+  border-radius: var(--lg-radius-hero) !important;
+  border-color: var(--lg-border-strong) !important;
+  box-shadow: var(--lg-shadow-lg) !important;
+}
+html[data-visual-style="liquid"] [data-lg-surface="card"] {
+  border-radius: var(--lg-radius-card) !important;
+}
+html[data-visual-style="liquid"] [data-lg-surface="sidebar"] {
+  background: var(--lg-surface-sidebar) !important;
+  border-radius: var(--lg-radius-panel) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+}
+html[data-visual-style="liquid"] [data-lg-surface="panel"] {
+  background-color: var(--lg-surface-elevated) !important;
+  border-radius: var(--lg-radius-panel) !important;
+}
+html[data-visual-style="liquid"] [data-lg-surface="modal"] {
+  background: var(--lg-surface-modal) !important;
+  border-radius: var(--lg-radius-modal) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(205%);
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(205%);
+  box-shadow: var(--lg-shadow-lg) !important;
+}
+html[data-visual-style="liquid"] [data-lg-surface]:hover {
+  border-color: var(--lg-border-strong) !important;
+}
+
+/* Exact classes from the real Jailbreak Prompt Hub implementation. */
+html[data-visual-style="liquid"] :is(.jp-hero, .jp-hero-compact) {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(620px circle at 88% 8%, rgba(77,163,255,.20), transparent 52%),
+    linear-gradient(145deg, rgba(22,33,58,.70), rgba(12,17,29,.56)) !important;
+  border: 1px solid var(--lg-border-strong) !important;
+  border-radius: var(--lg-radius-hero) !important;
+  box-shadow: var(--lg-shadow-lg) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  backdrop-filter: blur(28px) saturate(195%);
+}
+html[data-visual-style="liquid"] :is(.jp-card, .jp-content-panel, .jp-guide, .jp-submit-section, .jp-admin-section) {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(420px circle at 8% 0%, rgba(95,151,230,.105), transparent 58%),
+    linear-gradient(145deg, rgba(255,255,255,.095), rgba(255,255,255,.035) 62%),
+    var(--lg-surface-base) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+}
+html[data-visual-style="liquid"] .jp-sidebar {
+  background:
+    radial-gradient(260px circle at 12% 0%, rgba(77,163,255,.12), transparent 62%),
+    var(--lg-surface-sidebar) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-panel) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%);
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%);
+}
+html[data-visual-style="liquid"] :is(.jp-tabs, .jp-login-box, .jp-admin-row, .jp-admin-editor, .jp-company-card, .jp-guide-step, .jp-locked-box) {
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.085), rgba(255,255,255,.025)),
+    rgba(12,17,29,.42) !important;
+  border-color: var(--lg-border) !important;
+  border-radius: 15px !important;
+  box-shadow: var(--lg-shadow-sm) !important;
+}
+html[data-visual-style="liquid"] :is(.jp-tab, .jp-side-link) {
+  border-radius: 12px !important;
+  transition: background .22s ease, color .22s ease, border-color .22s ease, transform .22s ease;
+}
+html[data-visual-style="liquid"] :is(.jp-tab.is-active, .jp-side-link.is-active) {
+  color: #f7faff !important;
+  background: linear-gradient(135deg, rgba(93,159,255,.32), rgba(141,103,225,.22)) !important;
+  border: 1px solid rgba(166,201,255,.32) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.17), 0 8px 24px rgba(0,0,0,.18) !important;
+}
+html[data-visual-style="liquid"] :is(.jp-dialog, .jp-dialog-heading) {
+  color: var(--lg-ink) !important;
+  background: linear-gradient(145deg, rgba(22,31,52,.92), rgba(10,15,27,.88)) !important;
+  border-color: var(--lg-border-strong) !important;
+  border-radius: var(--lg-radius-modal) !important;
+  box-shadow: var(--lg-shadow-lg) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(205%);
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(205%);
+}
+html[data-visual-style="liquid"] .jp-dialog::backdrop {
+  background: rgba(3,6,14,.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* Actual Payment Hub classes (ph-*), not generic guessed names. */
+html[data-visual-style="liquid"] :is(.ph-stat, .ph-panel, .ph-provider-card, .ph-beta-panel, .ph-disabled-secret) {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(360px circle at 8% 0%, rgba(77,163,255,.11), transparent 60%),
+    linear-gradient(145deg, rgba(255,255,255,.095), rgba(255,255,255,.03)),
+    var(--lg-surface-base) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+}
+html[data-visual-style="liquid"] :is(.ph-empty, .ph-warning) {
+  background: rgba(16,24,40,.58) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: 14px !important;
+}
+html[data-visual-style="liquid"] .ph-tabs {
+  border-color: var(--lg-border) !important;
+}
+html[data-visual-style="liquid"] .ph-tab {
+  border-radius: 12px !important;
+}
+html[data-visual-style="liquid"] .ph-tab.is-active {
+  color: #f5f8ff !important;
+  background: linear-gradient(135deg, rgba(93,159,255,.32), rgba(141,103,225,.22)) !important;
+  border-color: rgba(166,201,255,.30) !important;
+}
+html[data-visual-style="liquid"] .ph-button {
+  color: var(--lg-ink) !important;
+  background: rgba(255,255,255,.075) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12) !important;
+}
+html[data-visual-style="liquid"] .ph-button-primary {
+  color: #101827 !important;
+  background: linear-gradient(135deg, #f8fbff, #c8d9f2) !important;
+  border-color: rgba(255,255,255,.72) !important;
+}
+
+/* Buttons, controls and focus rings across all modules. */
+html[data-visual-style="liquid"] :is(.btn, .ph-button, .jp-tab, .jp-side-link, .jp-company-card, .tab, .chip, .pill, [role="button"]) {
+  transition: transform .20s cubic-bezier(.22,1,.36,1), background .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+html[data-visual-style="liquid"] :is(.btn, .ph-button, .jp-tab, .jp-side-link, .jp-company-card):not(:disabled):active {
+  transform: scale(.985);
+}
+html[data-visual-style="liquid"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid rgba(112,177,255,.82) !important;
+  outline-offset: 3px !important;
+}
+html[data-visual-style="liquid"] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea, select
+) {
+  color: var(--lg-ink) !important;
+  background: var(--lg-surface-input) !important;
+  border-color: var(--lg-border) !important;
+  border-radius: var(--lg-radius-control) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+html[data-visual-style="liquid"] :is(pre, .jp-prompt-text, code) {
+  background-color: rgba(5,9,17,.88);
+  color: #eef3ff;
+  border-radius: 13px !important;
+  border-color: rgba(255,255,255,.14);
+}
+
+/* Keep intentionally dark brand tiles, logos, icons and code samples intact. */
+html[data-visual-style="liquid"] :is(
+  .jp-model-tile, .jp-brand-icon, .jp-company-logo, .jp-prompt-text,
+  .ph-provider-mark, .ph-beta-mark, .brand-bitmap, .brand-logo
+) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-visual-style="liquid"] :is(img, video, canvas, svg, iframe, pre, code, [data-lg-preserve]) {
+  filter: none;
+}
+
+/* Standalone modules use the same glass token set if the preference was saved. */
+html[data-visual-style="liquid"] :is(.tw-card, .tw-hero, .tw-panel, .pt-card, .pt-panel, .player-card, .workspace, .hero) {
+  color: var(--lg-ink);
+  background: linear-gradient(145deg, rgba(255,255,255,.10), rgba(255,255,255,.035)), var(--lg-surface-base) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+}
+
+/* Motion follows the existing CHEATLAB setting and operating-system preference. */
+html[data-visual-style="liquid"][data-lg-motion="off"] *,
+html[data-visual-style="liquid"][data-lg-motion="off"] *::before,
+html[data-visual-style="liquid"][data-lg-motion="off"] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+}
+@media (max-width: 767px) {
+  html[data-visual-style="liquid"] :is(.jp-hero, .jp-card, .jp-sidebar, .jp-content-panel, .ph-panel, .ph-stat) {
+    max-width: 100%;
+  }
+  html[data-visual-style="liquid"] .jp-sidebar {
+    position: relative;
+    top: auto;
+  }
+  html[data-visual-style="liquid"] :is(.jp-dialog, .modal, [role="dialog"]) {
+    max-width: calc(100vw - 24px);
+  }
+  html[data-visual-style="liquid"] .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+@media (max-width: 900px) {
+  html[data-visual-style="liquid"] .mobile-floating-nav {
+    background: rgba(11,15,25,.78) !important;
+    border: 1px solid var(--lg-border) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--lg-shadow-md) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    backdrop-filter: blur(26px) saturate(180%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-visual-style="liquid"] *,
+  html[data-visual-style="liquid"] *::before,
+  html[data-visual-style="liquid"] *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
