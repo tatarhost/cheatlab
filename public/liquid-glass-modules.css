@@ -336,3 +336,12 @@ html[data-visual-style="liquid"][data-lg-motion="off"] *::after {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Standalone HTML modules sit directly under body (the SPA shell uses .app).
+   Keep their content above the fixed WebGL canvas without touching fixed
+   utility elements such as the skip link or toast. */
+html[data-visual-style="liquid"] body > :is(header, main, footer) {
+  position: relative;
+  z-index: 1;
+}
