@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#080b09">
 <meta name="referrer" content="no-referrer">
 <title>Ключ входа — CHEATLAB</title>
+<script>try{document.documentElement.dataset.visualStyle=localStorage.getItem('cheatlab.visualStyle')==='liquid'?'liquid':'classic';}catch(_){}</script>
+<link rel="stylesheet" href="liquid-glass.css?v=1">
+<link rel="stylesheet" href="liquid-glass-modules.css?v=1">
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080b09;color:#f3f7f4}*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0,#183322 0,#080b09 58%)}
@@ -42,4 +45,5 @@ small{display:block;color:#9aa99e;line-height:1.5;margin-top:16px}
  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(value);status.textContent='Ключ скопирован'}catch{status.textContent='Выделите ключ и скопируйте вручную'}});
 })();
 </script>
+<script src="liquid-glass.js?v=2"></script>
 </body></html>

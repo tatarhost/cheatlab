@@ -345,3 +345,119 @@ html[data-visual-style="liquid"] body > :is(header, main, footer) {
   position: relative;
   z-index: 1;
 }
+
+
+/* Additional real modules surfaced by the static audit. */
+html[data-visual-style="liquid"] :is(
+  .view:has(.page-head) .list > *,
+  .view:has(.page-head) .empty,
+  .download-release,
+  .download-detail,
+  .site-preferences,
+  .account-settings,
+  .chat-wrap,
+  .training-panel,
+  .session-row,
+  .kaggle-ai-gpu-row,
+  .kaggle-ai-message,
+  .kaggle-ai-chat-log
+) {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(360px circle at var(--lg-mx, 50%) var(--lg-my, 0%), rgba(120,175,255,.10), transparent 68%),
+    linear-gradient(145deg, rgba(255,255,255,.095), rgba(255,255,255,.03)),
+    var(--lg-surface-base) !important;
+  border-color: var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+}
+
+/* TikTok Wrapped: the slide is the main visual card, not the video canvas. */
+html[data-visual-style="liquid"] :is(.tw-hero, .tw .slide, .tw .controls, .tw .dots) {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(500px circle at 14% 0%, rgba(87,145,239,.14), transparent 60%),
+    linear-gradient(145deg, rgba(255,255,255,.10), rgba(255,255,255,.035)),
+    var(--lg-surface-base) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(190%);
+}
+html[data-visual-style="liquid"] .tw-hero {
+  border-radius: var(--lg-radius-hero) !important;
+  box-shadow: var(--lg-shadow-lg) !important;
+}
+html[data-visual-style="liquid"] .tw .slide.active {
+  animation: cl-liquid-appear .42s var(--lg-ease) both;
+}
+
+/* PocketTube: interface surfaces become glass; the actual playback/capture
+   viewport stays black so video frames and fullscreen broadcast remain true-black. */
+html[data-visual-style="liquid"] :is(.pt-card, .pt-panel, .callout, .compat, .help, .howto, .message, .placeholder) {
+  color: var(--lg-ink);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.10), rgba(255,255,255,.035)),
+    var(--lg-surface-base) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-sm) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+}
+html[data-visual-style="liquid"] .stage,
+html[data-visual-style="liquid"] #pt-player-panel,
+html[data-visual-style="liquid"] #pt-capture-canvas,
+html[data-visual-style="liquid"] body.broadcasting main,
+html[data-visual-style="liquid"] body.broadcasting #pt-player-panel {
+  background: #000 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* AIL Music and GigaCode work surfaces. */
+html[data-visual-style="liquid"] :is(.mixer, .player, .training, .training-grid, .note, .output, .compare-result, .qr-stage, .drop, .compression-choice, .spec-row, .stats) {
+  color: var(--lg-ink) !important;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.095), rgba(255,255,255,.03)),
+    var(--lg-surface-base) !important;
+  border-color: var(--lg-border) !important;
+  border-radius: var(--lg-radius-card) !important;
+  box-shadow: var(--lg-shadow-sm) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(185%);
+}
+html[data-visual-style="liquid"] :is(.qr-stage, .compare-result pre, .output pre, .jp-prompt-text, pre, code) {
+  background-color: var(--lg-surface-code) !important;
+}
+
+/* Standalone account authorization pages share the same ambient canvas. */
+html[data-visual-style="liquid"] body > main {
+  color: var(--lg-ink) !important;
+  background:
+    radial-gradient(420px circle at 15% 0%, rgba(80,140,235,.13), transparent 62%),
+    linear-gradient(145deg, rgba(255,255,255,.11), rgba(255,255,255,.035)),
+    var(--lg-surface-base) !important;
+  border: 1px solid var(--lg-border) !important;
+  border-radius: var(--lg-radius-hero) !important;
+  box-shadow: var(--lg-shadow-lg) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(190%);
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(190%);
+}
+html[data-visual-style="liquid"] body > main :is(.status, .secondary, .btn) {
+  border-color: var(--lg-border) !important;
+  border-radius: var(--lg-radius-control) !important;
+}
+html[data-visual-style="liquid"] body > main pre {
+  background: rgba(5,9,17,.88) !important;
+  color: #a9f2bc;
+}
+
+@media (max-width: 767px) {
+  html[data-visual-style="liquid"] :is(.tw .slide, .callout, .compat, .training-panel, .session-row) {
+    border-radius: 16px !important;
+  }
+}
