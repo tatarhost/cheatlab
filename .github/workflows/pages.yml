@@ -35,6 +35,9 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+          echo "Checking scripts/audit-liquid-glass.mjs"
+          node --check scripts/audit-liquid-glass.mjs
+          node scripts/audit-liquid-glass.mjs
 
       - name: Upload static site
         uses: actions/upload-pages-artifact@v5.0.0
