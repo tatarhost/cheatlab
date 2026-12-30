@@ -264,7 +264,9 @@
   }
 
   function setMotionAttribute() {
-    root.dataset.lgMotion = motionIsOff() ? "off" : "on";
+    const next = motionIsOff() ? "off" : "on";
+    // Do not write an unchanged value: this element is observed for changes.
+    if (root.dataset.lgMotion !== next) root.dataset.lgMotion = next;
   }
 
   function parseColor(value) {
